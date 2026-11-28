@@ -117,7 +117,11 @@ pub async fn create(
         return Err(AppError::Conflict("已归档的内容不能加入项目".to_string()));
     }
 
-    let mastery = rules::ensure_mastery_level(payload.target_mastery_level.unwrap_or(0))?;
+    // 未提供即「未设目标」：不落 0，否则目标等于 L0，任何评价都会自动达标（M06 §6）
+    let mastery = match payload.target_mastery_level {
+        Some(value) => Some(rules::ensure_mastery_level(value)?),
+        None => None,
+    };
     let priority = rules::ensure_priority(payload.priority.unwrap_or(3))?;
     let auto_review = payload.auto_review_enabled.unwrap_or(false);
 
@@ -201,7 +205,11 @@ pub async fn update(
     }
 
     if let Some(level) = payload.target_mastery_level {
-        let level = rules::ensure_mastery_level(level)?;
+        // 三态：`None`（字段缺失）不改，`Some(None)` 清除目标，`Some(Some(n))` 更新
+        let level = match level {
+            Some(value) => Some(rules::ensure_mastery_level(value)?),
+            None => None,
+        };
         if level != current.target_mastery_level {
             separated
                 .push("target_mastery_level = ")

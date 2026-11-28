@@ -34,11 +34,24 @@ const navItems: { to: string; label: string; paths: string[] }[] = [
     paths: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z", "M12 7.5V12l3 2"],
   },
   {
+    to: "/mastery",
+    label: "掌握度评价",
+    paths: ["M4 19h16", "m6 15 4-4 3 3 5-6"],
+  },
+  {
     to: "/plans",
     label: "学习计划",
     paths: [
       "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z",
       "M8 3v4M16 3v4M4 10h16",
+    ],
+  },
+  {
+    to: "/ai",
+    label: "AI 分析",
+    paths: [
+      "M12 3.5 13.9 8.6 19 10.5l-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9Z",
+      "M18.5 15.5l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7Z",
     ],
   },
   { to: "/reports", label: "报告", paths: ["M6 20v-6M12 20V6M18 20v-9", "M3 20h18"] },

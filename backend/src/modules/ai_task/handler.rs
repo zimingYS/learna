@@ -1,0 +1,26 @@
+//! M12 AI 分析 HTTP 层。
+
+use axum::Extension;
+use axum::extract::State;
+
+use crate::app_state::AppState;
+use crate::modules::ai_task::dto::{AiStatusData, AnalysisData, AnalyzeRequest};
+use crate::modules::ai_task::service;
+use crate::shared::types::UserId;
+use crate::shared::{ApiReply, RequestId};
+
+pub async fn analyze(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    axum::Json(payload): axum::Json<AnalyzeRequest>,
+) -> ApiReply<AnalysisData> {
+    ApiReply(service::analyze(&state, user_id.0, payload).await, req_id)
+}
+
+pub async fn status(
+    State(state): State<AppState>,
+    Extension(req_id): Extension<RequestId>,
+) -> ApiReply<AiStatusData> {
+    ApiReply(Ok(service::status(&state).await), req_id)
+}

@@ -77,13 +77,13 @@
 | M03 | 学习内容管理 | `content` `project_content` | §4.2 | `learning_contents` `content_relations` `project_contents` `content_tags` `learning_content_tags` | §6 | P1 | ✅ 后端 + 前端已完成（2026-11-28）；附件移出内容域（ADR-009） |
 | M04 | 学习规划与调度 | `roadmap` `task` `schedule`(P3) | §4.1（35 项）、§4.6 | `project_goals` `roadmaps` `stages` `milestones` `learning_tasks` `task_dependencies` `goal_stages` `daily_learning_goals` `scheduled_activities` | §4.4、§4.5、§5.2、§11.1、§11.4 | P0（规划）/ P3（调度） | ✅ 规划部分后端 + 前端已完成；调度未设计 |
 | M05 | 学习活动与证据 | `learning_session` `evidence` | §4.3（13 项） | `learning_sessions` `session_projects` `session_contents` `task_sessions` `learning_evidence` | §11.2、§11.3 | P1 | ✅ 后端 + 前端已完成（2026-11-28）；过渡 `/records` 已下线 |
-| M06 | 掌握度评价 | `mastery`(待建) | §4.4（掌握度） | `mastery_assessments` `overall_mastery_assessments` `overall_mastery` | §7 | P2 | ⬜ 未开始 |
+| M06 | 掌握度评价 | `mastery` | §4.4（掌握度） | `mastery_assessments` `mastery_assessment_evidence`（阶段一）；`overall_mastery_assessments` `overall_mastery`（阶段三未建） | §7 | P2 | ✅ 阶段一已完成（2026-11-28）：自评→认定→历史→`achieved` 联动；系统评价（阈值未定）与总体掌握未开始 |
 | M07 | 复习管理 | `review`(待建) | §4.4（复习） | `review_items` `review_records` `review_shares` `review_policies` `review_reschedule_histories` | §8 | P2 | ⬜ 未开始 |
 | M08 | 题库与练习 | `question`(待建) `practice`(待建) | §4.4（错题部分） | `questions` `question_versions` `question_options` `question_assets` `question_knowledge_points` `question_sets` `question_set_items` `practice_sessions` `practice_answers` `wrong_question_states` `question_review_histories` | §9 | P2 | ⬜ 未设计 |
 | M09 | 实践成果档案 | `artifact`(待建) | §4.5 | `artifacts` `artifact_assets` `artifact_links` `artifact_content_relations` | §10 | P2 | ⬜ 未开始 |
 | M10 | 生活记录 | `life_log`(待建) | §4.7 | `sleep_records` `exercise_records` `meal_records` `body_measurements` `ai_data_permissions` | §12 | P3 | ⬜ 未设计（可选模块） |
 | M11 | 数据分析 | `report` | §4.8（分析） | 无自有表（只读聚合） | §13 | P2 | 🟡 空壳，无数据源 |
-| M12 | AI 智能服务 | `ai_task` `plan_change` + `ai-service/` | §4.8（AI） | `change_proposals` ＋ ⚠ `ai_tasks`（v1 不需要） | §14 | P3 | 🟡 骨架 + 5 个 501 占位 |
+| M12 | AI 智能服务 | `ai_task` `plan_change` + `ai-service/` | §4.8（AI） | `change_proposals` ＋ ⚠ `ai_tasks`（v1 不需要） | §14 | P3 | 🟡 分析链路已通（5 类同步分析 + status）；提案 / 路线生成仍 501 |
 
 状态标记：✅ 已实现并可用 ｜ 🔶 过渡实现（非正式契约）｜ 🟡 空壳或骨架 ｜ ⬜ 未开始
 表标记：⚠ = **ERD 尚未定义**。V1.2 之后仅剩 `ai_tasks` 一处（v1 不需要），其余全部已进 ERD。

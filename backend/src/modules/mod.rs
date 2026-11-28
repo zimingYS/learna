@@ -4,6 +4,7 @@ pub mod auth;
 pub mod content;
 pub mod evidence;
 pub mod learning_session;
+pub mod mastery;
 pub mod plan_change;
 pub mod project;
 pub mod project_content;

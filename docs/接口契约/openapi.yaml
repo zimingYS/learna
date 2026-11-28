@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "1.7.0"
+  version: "1.9.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -37,7 +37,13 @@ info:
       有效时长 = `min(用户上报, 区间分钟数)`，超区间 422。
     - 学习活动删除为**软删**（`deleted_at`），对客户端表现为 404；所有聚合必须排除软删行。
       软删标记本身不对外暴露（ADR-007 契约最小承诺）。
-    - 其余未确认业务接口（mastery / reviews / AI 提案等）不收录于此。
+    - AI 分析（`/ai/analysis`、`/ai/status`）**后端已实现**（2026-11-28），依据见
+      docs/模块设计/M12-AI智能服务模块.md。v1 只做**同步分析 + 不落库**：响应即全部产物，
+      服务端没有 AI 结果表，「AI 结论未经用户确认就改动学习数据」在结构上不可能发生。
+    - AI 取数与模型调用全在 Rust 侧完成：Python 只收 Rust 已按 owner 过滤的数据快照，
+      不接受 `user_id`、不查业务库。模型未配置返回 503、调用失败返回 502，
+      其余业务端点不依赖 AI（PRD §14.3）。
+    - 其余未确认业务接口（mastery 的系统评价与总体掌握 / reviews / AI 提案 / 路线生成等）不收录于此。
   license:
     name: PolyForm Noncommercial 1.0.0
 servers:
@@ -72,6 +78,10 @@ tags:
     description: 正式学习活动与三类关联（后端已实现 2026-11-28）
   - name: evidence
     description: 学习证据（文本 / 链接 / 测试结果，后端已实现 2026-11-28）
+  - name: ai
+    description: AI 学习分析（同步、不落库，后端已实现 2026-11-28）
+  - name: mastery-assessments
+    description: L0–L4 掌握度评价（自评 / 系统 / 认定三方分离，后端已实现 2026-11-28）
 
 paths:
   /healthz:
@@ -2219,6 +2229,207 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/v1/mastery-assessments:
+    x-learna-module: mastery
+    x-learna-status: designed
+    get:
+      tags: [mastery-assessments]
+      summary: 掌握度评价历史
+      description: |
+        排序固定 `assessed_at DESC, id DESC`——**最新一条即当前认定**（M06 §4 方案 A）。
+        三个过滤条件可叠加（AND），用于「某内容在某项目里」/「某内容跨项目」/「某项目全部」三种视角。
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: project_content_id
+          in: query
+          description: 精确到「某项目中的某内容」
+          schema:
+            type: string
+            format: uuid
+        - name: content_id
+          in: query
+          description: 跨项目看同一份内容的评价历史
+          schema:
+            type: string
+            format: uuid
+        - name: project_id
+          in: query
+          description: 该项目下全部内容的评价历史
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 评价历史（每个关联的当前认定 = 该关联下第一条 `confirmed_at` 非空的行）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MasteryAssessmentListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [mastery-assessments]
+      summary: 记录一次自评
+      description: |
+        首次评价时**当前认定等级初始采用用户自评**（PRD §7.2），因此这一行本身就是已确认的认定
+        （`confirmed_at` 非空）。之后每次自评再追加一行，历史不覆盖。
+
+        请求里没有 `system_level` / `recognized_level` 的写入通道：系统评价是服务端结论，
+        认定等级是它的投影。偷偷传这两个字段返回 422（统一信封，不是纯文本）。
+
+        状态联动（M06 §6）：设了目标且认定 ≥ 目标 → `project_contents.current_status = achieved`
+        （`achieved_at` 只在首次达成时写）；认定回落到目标以下 → 退回 `learning`
+        （`achieved_at` 保留为「曾经达成」的事实）；未设目标 → **不推断**，只能带
+        `declare_achieved=true` 显式宣告（此时若已设目标则 422）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMasteryAssessmentRequest"
+      responses:
+        "200":
+          description: 新建的评价（含本次引用的证据）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MasteryAssessmentEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: |
+            `project_content_id` 不存在或不属于当前用户（越权与不存在同为 404）；
+            `evidence_ids` 里有任何一条不属于当前用户。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/mastery-assessments/{assessment_id}:
+    x-learna-module: mastery
+    x-learna-status: designed
+    parameters:
+      - $ref: "#/components/parameters/AssessmentId"
+    get:
+      tags: [mastery-assessments]
+      summary: 评价详情
+      responses:
+        "200":
+          description: 详情（含理由与关联证据）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MasteryAssessmentEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/mastery-assessments/{assessment_id}/confirm:
+    x-learna-module: mastery
+    x-learna-status: designed
+    parameters:
+      - $ref: "#/components/parameters/AssessmentId"
+    post:
+      tags: [mastery-assessments]
+      summary: 确认系统评价
+      description: |
+        追加一条认定行（`recognized_level` 取系统值、`assessment_method = user_confirm`、
+        证据随行延续），原建议行只被打上 `confirmed_at`（「已消费」），其等级字段**不改**。
+        系统评价变化不会自动覆盖认定——必须先经过这一步（PRD §7.2）。
+
+        不提供请求体：确认的含义是接受系统结论，不允许改值。
+        阶段一没有系统评价（L0–L4 阈值未定），因此真实数据上必然 409。
+      responses:
+        "200":
+          description: 新的认定行
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MasteryAssessmentEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "该条评价不含系统评价，或已确认过（code: CONFLICT）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /api/v1/ai/status:
+    x-learna-module: ai-service
+    x-learna-status: designed
+    get:
+      tags: [ai]
+      summary: AI 能力状态
+      description: |
+        **刻意永不返回 5xx**：ai-service 不可达、`LLM_*` 未配置，统一表达为
+        `available=false` + `reason`。状态查询是给前端做降级提示用的，
+        若它自己也是 502，前端就只能显示通用错误，无法告诉用户「是模型没配」还是「服务挂了」。
+      responses:
+        "200":
+          description: 状态（可用与不可用都走 200）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiStatusEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/ai/analysis:
+    x-learna-module: ai-service
+    x-learna-status: designed
+    post:
+      tags: [ai]
+      summary: 发起一次学习分析
+      description: |
+        同步接口：一次分析通常 10~30 秒，Rust 侧对 ai-service 的超时是 90 秒。
+        取数与归属校验全在 Rust 完成，Python 只负责「提示词 + 模型 + 结构校验」。
+
+        **不落库**：响应即全部产物，没有 AI 结果表可查；AI 建议也不会写回
+        学习内容 / 学习活动 / 掌握度（M12 §5，PRD §14.3）。
+
+        `context` 回执本次实际读取的条数与 `truncated`，用户据此判断结论的依据范围（PRD §16.4）；
+        `data_note` 非空时前端必须显式展示，不能让用户误以为是完整结论。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiAnalyzeRequest"
+      responses:
+        "200":
+          description: 分析结果
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiAnalysisEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "`project_id` 不存在或不属于当前用户（code: NOT_FOUND，两者同为 404）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          description: |
+            `analysis_type` 非法、`period_days` 越界（1–365），或统计区间内没有任何可分析数据
+            （code: VALIDATION_ERROR）。**空数据在调用模型之前就被拦下**，不浪费一次模型往返。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2351,6 +2562,14 @@ components:
       schema:
         type: string
         format: uuid
+    AssessmentId:
+      name: assessment_id
+      in: path
+      required: true
+      description: 掌握度评价 UUID
+      schema:
+        type: string
+        format: uuid
     Cascade:
       name: cascade
       in: query
@@ -2384,6 +2603,23 @@ components:
             $ref: "#/components/schemas/ErrorEnvelope"
     InternalError:
       description: "内部错误（code: INTERNAL_ERROR）"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    UpstreamError:
+      description: |
+        上游调用失败（code: UPSTREAM_ERROR）：模型超时、模型服务报错、返回结构不合约定、
+        或 ai-service 不可达。**其余业务端点不受影响**（PRD §14.3）。
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    ServiceUnavailable:
+      description: |
+        依赖能力未就绪（code: SERVICE_UNAVAILABLE）：ai-service 在线但 `LLM_BASE_URL` /
+        `LLM_API_KEY` / `LLM_MODEL` 缺项，或内部 Token 未配置。与 502 刻意区分——
+        502 要去查网络与网关，503 是补一行配置。
       content:
         application/json:
           schema:
@@ -2444,6 +2680,7 @@ components:
             - CONFLICT
             - RATE_LIMITED
             - UPSTREAM_ERROR
+            - SERVICE_UNAVAILABLE
             - INTERNAL_ERROR
             - HASH_ERROR
         message:
@@ -3735,7 +3972,6 @@ components:
         - project_id
         - content_id
         - current_status
-        - target_mastery_level
         - priority
         - auto_review_enabled
         - linked_at
@@ -3752,9 +3988,12 @@ components:
         current_status:
           $ref: "#/components/schemas/ProjectContentStatus"
         target_mastery_level:
-          type: integer
+          type: ["integer", "null"]
           minimum: 0
           maximum: 4
+          description: |
+            `null` = **未设置**目标掌握等级。此时不自动推断达标，只能由用户在掌握度评价里
+            显式宣告（M06 §6）；L0 是合法的目标值，不能拿它当「未设置」的哨兵。
         priority:
           type: integer
           minimum: 1
@@ -3802,8 +4041,8 @@ components:
     CreateProjectContentRequest:
       type: object
       description: |
-        默认值：`current_status=not_started`、`target_mastery_level=0`、`priority=3`、
-        `auto_review_enabled=false`、`linked_at=now()`。项目与内容任一非本人 → 404。
+        默认值：`current_status=not_started`、`target_mastery_level=null`（未设目标）、
+        `priority=3`、`auto_review_enabled=false`、`linked_at=now()`。项目与内容任一非本人 → 404。
       required: [project_id, content_id]
       properties:
         project_id:
@@ -3813,9 +4052,10 @@ components:
           type: string
           format: uuid
         target_mastery_level:
-          type: integer
+          type: ["integer", "null"]
           minimum: 0
           maximum: 4
+          description: 不传或传 null 都表示「未设目标」，不会写成 L0
         priority:
           type: integer
           minimum: 1
@@ -3828,13 +4068,14 @@ components:
       description: |
         `current_status` 只接受 `not_started` / `learning` / `reviewing` / `waived`；提交
         `achieved` 返回 409（掌握结论由 M06 评价流程写入，D-27）。同态提交幂等且不刷新
-        `updated_at`。
+        `updated_at`。`target_mastery_level` 走三态：字段缺失＝不变、显式 `null`＝清除目标、
+        给值＝更新（ADR-002）。
       properties:
         current_status:
           type: string
           enum: [not_started, learning, reviewing, waived]
         target_mastery_level:
-          type: integer
+          type: ["integer", "null"]
           minimum: 0
           maximum: 4
         priority:
@@ -4251,3 +4492,359 @@ components:
         external_url:
           type: ["string", "null"]
           format: uri
+
+    # ==================== 掌握度评价域 ====================
+
+    MasteryLevel:
+      type: integer
+      minimum: 0
+      maximum: 4
+      description: |
+        掌握等级 0–4（PRD §7.1）：0 尚未掌握 / 1 初步掌握 / 2 基本掌握 / 3 熟练掌握 /
+        4 迁移应用。**L0 是合法等级而不是「未设置」**——「未设目标」只能用
+        `target_mastery_level: null` 表达，拿 0 当哨兵会让「目标是 L0」与「没定目标」无法区分。
+
+    DisagreementStatus:
+      type: string
+      description: |
+        自评与系统评价的比较结果（PRD §7.2）。三档边界（相差几级算 mild / significant）
+        **尚未确认**；阶段一没有系统评价，因此字段实际恒为 null。
+      enum: [none, mild, significant]
+
+    MasteryAssessmentItem:
+      type: object
+      description: |
+        一条评价记录，**只追加不覆盖**。三个等级列是三条独立事实线而非一个值的三个副本：
+        `system_level` 是系统说的、`self_level` 是用户说的、`recognized_level` 是最终认账的。
+        合起来存就无法回答「这个等级是谁给的、用户认不认」（PRD §7.2）。
+
+        当前认定等级 = 该 `project_content_id` 下按 `assessed_at DESC` 第一条
+        `confirmed_at` 非空的行的 `recognized_level`（M06 §4 方案 A）。
+      required:
+        - id
+        - project_content_id
+        - recognized_level
+        - assessment_method
+        - assessed_at
+        - evidence
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_content_id:
+          type: string
+          format: uuid
+          description: 评价作用在「某项目里的某内容」；同一内容在两个项目里可以有不同认定
+        self_level:
+          type: ["integer", "null"]
+          minimum: 0
+          maximum: 4
+          description: 用户自评值；系统建议行没有这一项
+        system_level:
+          type: ["integer", "null"]
+          minimum: 0
+          maximum: 4
+          description: 系统评价值；阶段一（L0–L4 阈值未定）恒为 null
+        recognized_level:
+          $ref: "#/components/schemas/MasteryLevel"
+        disagreement_status:
+          oneOf:
+            - $ref: "#/components/schemas/DisagreementStatus"
+            - type: "null"
+          description: |
+            `null` 与 `none` **语义不同**：`null` 是「还没比较」（缺一方等级，比不出来），
+            `none` 是「比较过且一致」。把未比较写成 none 就是伪造一致性，所以该列可空。
+        assessment_reason:
+          type: ["string", "null"]
+          maxLength: 2000
+          description: 用户填写的理由；系统建议行为判定依据文本。全空白会被归一为 null
+        assessment_method:
+          type: string
+          description: |
+            评价来源，**服务端自由文本**（DB 列是 `VARCHAR(80)`，无枚举约束）。阶段一只有两个值：
+            `self_report` = 用户自评；`user_confirm` = 用户确认了系统结论。方法如实记录——
+            结论恰好相同也不能把「确认」改写成「自评」。
+
+            阶段二的算法来源会写成 `rule:<版本>`，因此这里**刻意不用 `enum`**：契约承诺的是
+            「来源字符串如实反映产生方式」，不是「永远只有两个取值」（ADR-007 契约最小承诺）。
+        assessed_at:
+          type: string
+          format: date-time
+        confirmed_at:
+          type: ["string", "null"]
+          format: date-time
+          description: |
+            该行等级被采信的时刻。`null` = 仍是待确认的建议（阶段一不会出现，自评即刻生效）；
+            非空 = 已生效。确认系统评价时只给原建议行写这个字段，它的等级字段原样保留。
+        evidence:
+          type: array
+          description: 本次评价引用的证据（M05）；随行返回，前端不必按条再查一轮
+          items:
+            $ref: "#/components/schemas/EvidenceItem"
+
+    MasteryAssessmentListData:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MasteryAssessmentItem"
+        total:
+          type: integer
+          format: int64
+
+    MasteryAssessmentEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/MasteryAssessmentItem"
+
+    MasteryAssessmentListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/MasteryAssessmentListData"
+
+    CreateMasteryAssessmentRequest:
+      type: object
+      description: |
+        **只开自评通道**。`system_level` / `recognized_level` 刻意不在契约里：能写就等于
+        允许用户伪造「系统说我 L4」。偷偷提交这两个字段返回 422（统一信封，不是静默忽略，
+        也不是 axum 的纯文本 `JsonRejection`）。
+
+        请求成功即产生一条 `confirmed_at` 非空的记录——首次评价的认定等级直接采用自评值。
+      required: [project_content_id, self_level]
+      properties:
+        project_content_id:
+          type: string
+          format: uuid
+        self_level:
+          $ref: "#/components/schemas/MasteryLevel"
+        assessment_reason:
+          type: ["string", "null"]
+          maxLength: 2000
+        evidence_ids:
+          type: array
+          maxItems: 20
+          description: |
+            引用的 M05 证据；重复 id 会去重而不是报错。任一条不属于当前用户 → 整单 404。
+          items:
+            type: string
+            format: uuid
+        declare_achieved:
+          type: boolean
+          default: false
+          description: |
+            仅在**未设目标**时使用：用户显式宣告该内容达标。已设目标时自动判定，提交
+            `true` 反而 422——两种判定依据不能同时生效（M06 §6）。
+
+    # ==================== AI 分析域 ====================
+
+    AiAnalysisType:
+      type: string
+      description: |
+        首批五类学习分析（M12 v1）。未知值返回 422 并列出可选值，不做静默兜底。
+      enum:
+        - session_summary
+        - content_analysis
+        - problem_analysis
+        - achievement_summary
+        - next_steps
+
+    AiLevel:
+      type: string
+      description: |
+        结论轻重分级；问题严重度与建议优先级共用。三值而非连续分数：
+        「0.73 严重度」既不可校验也不可解释，`high/medium/low` 用户能直接读懂。
+      enum: [high, medium, low]
+
+    AiFinding:
+      type: object
+      description: 一条观察
+      required: [title, detail]
+      properties:
+        title:
+          type: string
+        detail:
+          type: string
+        evidence:
+          type: array
+          description: 支撑该观察的数据点（如「3 次活动提到同一类错误」）
+          items:
+            type: string
+
+    AiProblem:
+      type: object
+      description: 一个问题 / 困难
+      required: [title, detail, severity]
+      properties:
+        title:
+          type: string
+        detail:
+          type: string
+        severity:
+          $ref: "#/components/schemas/AiLevel"
+        evidence:
+          type: array
+          items:
+            type: string
+
+    AiSuggestion:
+      type: object
+      description: |
+        一条建议。**只是文本建议**：不落库、不改学习数据，采纳与否由用户自己决定（M12 §5）。
+      required: [action, rationale, priority]
+      properties:
+        action:
+          type: string
+          description: 建议做什么
+        rationale:
+          type: string
+          description: 为什么这么建议（须能追溯到 `context` 里的数据）
+        priority:
+          $ref: "#/components/schemas/AiLevel"
+        related:
+          type: ["string", "null"]
+          description: 关联的项目 / 内容 / 任务名，便于用户定位
+
+    AiContextSummary:
+      type: object
+      description: |
+        本次实际读取的数据范围回执（PRD §16.4：用户要能判断结论依据）。
+        计数与送进模型的数据同源，不另算一套口径。
+      required:
+        - period_days
+        - session_count
+        - total_minutes
+        - content_count
+        - evidence_count
+        - task_count
+        - truncated
+      properties:
+        period_days:
+          type: integer
+        project_id:
+          type: ["string", "null"]
+          format: uuid
+          description: 请求限定了项目时回显，否则为 null（覆盖全部项目）
+        session_count:
+          type: integer
+          format: int64
+          description: 区间内活动**总数**（未截断；与 `total_minutes` 同源）
+        total_minutes:
+          type: integer
+          format: int64
+          description: 区间内有效时长合计（全量求和，非采样）
+        content_count:
+          type: integer
+          format: int64
+        evidence_count:
+          type: integer
+          format: int64
+        task_count:
+          type: integer
+          format: int64
+        truncated:
+          type: boolean
+          description: |
+            为 true 表示数据超过单次上限，只分析了最近的一部分
+            （活动 30 / 内容 40 / 证据 20 / 任务 20）。前端须显式提示，避免用户误读为全量结论。
+
+    AiAnalysis:
+      type: object
+      required:
+        - analysis_type
+        - headline
+        - findings
+        - problems
+        - suggestions
+        - model
+        - generated_at
+        - context
+      properties:
+        analysis_type:
+          $ref: "#/components/schemas/AiAnalysisType"
+        headline:
+          type: string
+          description: 一句话结论
+        findings:
+          type: array
+          items:
+            $ref: "#/components/schemas/AiFinding"
+        problems:
+          type: array
+          items:
+            $ref: "#/components/schemas/AiProblem"
+        suggestions:
+          type: array
+          items:
+            $ref: "#/components/schemas/AiSuggestion"
+        data_note:
+          type: ["string", "null"]
+          description: 数据局限说明；非空时前端必须显式展示
+        model:
+          type: string
+          description: 实际响应的模型名（由上游返回，便于复现与对账）
+        generated_at:
+          type: string
+          format: date-time
+        context:
+          $ref: "#/components/schemas/AiContextSummary"
+
+    AiStatus:
+      type: object
+      required: [available]
+      properties:
+        available:
+          type: boolean
+          description: "`LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` 三项齐备且 ai-service 可达时为 true"
+        model:
+          type: ["string", "null"]
+        reason:
+          type: ["string", "null"]
+          description: 不可用的具体原因（缺配置 / 服务不可达）；可用时为 null
+
+    AiAnalyzeRequest:
+      type: object
+      required: [analysis_type]
+      properties:
+        analysis_type:
+          $ref: "#/components/schemas/AiAnalysisType"
+        period_days:
+          type: ["integer", "null"]
+          minimum: 1
+          maximum: 365
+          default: 30
+          description: 统计窗口天数；越界返回 422，**不静默 clamp**
+        project_id:
+          type: ["string", "null"]
+          format: uuid
+          description: 限定到某个项目（含其主要项目与关联项目）；不给则覆盖全部项目
+        focus:
+          type: ["string", "null"]
+          description: 用户额外关注点，原样进提示词；超出 200 字符按字符截断（不报错）
+
+    AiAnalysisEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AiAnalysis"
+
+    AiStatusEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AiStatus"

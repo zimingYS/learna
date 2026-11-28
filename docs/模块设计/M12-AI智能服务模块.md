@@ -1,8 +1,8 @@
 # M12 AI 智能服务模块
 
-**契约状态：** §4.8 AI 提案接口 ❓ 未设计；内部端点 5 个 501 占位（roadmaps / plans / learning / reports / documents）
-**实现状态：** Rust 侧 `ai_task` / `plan_change` 空壳 + `AiClient` ✅ 可用；Python 侧骨架可启动、内部鉴权 ✅ fail-closed（启动期 + 请求期双闸门）、端点未实现
-**依据：** PRD §14（AI 能力与密钥管理）、§3.2（AI 深度学习分析属后续版本）、§18 第 16 项（占位接口契约未定）；ERD §5.5 `ChangeProposal`；TAD §6.4（异步任务机制）、§11.9
+**契约状态：** 学习分析 2 端点 ✅ **已实现**（`POST /api/v1/ai/analysis`、`GET /api/v1/ai/status`）；AI 提案接口 ❓ 未设计；内部端点中 `learning/analyze` + `status` 已实现，其余 4 个仍为 501 占位
+**实现状态：** Rust `ai_task` ✅ 分析链路可用（取数 + 编排 + 结构二次校验，不写业务表）；`AiClient` ✅ 90s 超时、GET/POST；Python `ai-service` ✅ LLM provider 抽象 + 严格 Schema + Prompt 管理，内部鉴权 fail-closed（启动期 + 请求期双闸门）；`plan_change` 🟡 仍为空壳
+**依据：** PRD §14（AI 能力与密钥管理）、§16.4（可解释性）、§3.2（AI 深度学习分析属后续版本）、§18 第 16 项；ERD §5.5 `ChangeProposal`；TAD §6.4（异步任务机制）、§11.9
 
 ## 1. 职责与边界
 
@@ -10,10 +10,10 @@
 
 | 层 | 职责 | 状态 |
 |---|---|---|
-| Rust `ai_task` | 发起 AI 任务、轮询/等待结果、把产出写入**草稿态**资源 | 🟡 空壳 |
-| Rust `plan_change` | 变更提案：AI 建议的调整（改期、调优先级、阶段切换），须用户确认才生效 | 🟡 空壳 |
-| Rust `AiClient` | 调 Python 内部端点，30s 超时、错误截断、内部 token | ✅ 可用 |
-| Python `ai-service` | LLM 调用、提示词、结构化输出校验、密钥管理 | 🟡 骨架 |
+| Rust `ai_task` | 取本用户学习数据 → 调 Python → 二次校验结构 → 返回。**不写任何业务表** | ✅ 分析链路可用 |
+| Rust `plan_change` | 变更提案：AI 建议的调整（改期、调优先级、阶段切换），须用户确认才生效 | 🟡 空壳（本阶段未动） |
+| Rust `AiClient` | 调 Python 内部端点，90s 超时、错误截断、内部 token，GET/POST 双方法 | ✅ 可用 |
+| Python `ai-service` | LLM 调用、提示词、结构化输出校验、密钥管理 | ✅ 学习分析可用 |
 
 **能力清单（PRD §14.1 九项，按落地成本排序）**：
 
@@ -28,6 +28,20 @@
 | 7 | 分析错题和薄弱知识点 | M08（模型未锁定） | ⑥ |
 | 8 | 生成练习题候选 | M08 | ⑥ |
 | 9 | 分析学习趋势 | M11（无数据源） | ⑦ |
+
+**v1 已落地的能力（2026-11-28）**：与上表不同，这五项是**对已有数据的回顾性分析**，不产生新的领域对象，因此不依赖 M04/M06/M08/M11 的未决契约：
+
+| 能力 | `analysis_type` | 输入 | 输出侧重 |
+|---|---|---|---|
+| 学习记录总结 | `session_summary` | `learning_sessions` | 学了什么 / 投入多久 / 产出什么 |
+| 学习内容分析 | `content_analysis` | `learning_contents` + `project_contents` | 类型分布、状态分布、覆盖与推进 |
+| 问题与困难分析 | `problem_analysis` | `sessions.problems` + 停滞任务 + 证据缺口 | 卡点、停滞、可量化的异常 |
+| 学习成果总结 | `achievement_summary` | 时长 + 活动 + `learning_evidence` | 可验证的产出，不做鼓励式评价 |
+| 后续学习建议 | `next_steps` | 上述全部 | 可立即执行的动作 + 依据 |
+
+五类共用同一份输出结构（`headline` / `findings` / `problems` / `suggestions` / `data_note`），差异只在提示词侧重点。共用结构的理由：Rust 与前端各只需一套 DTO；分开会让五个几乎相同的结构在三种语言里各维护一遍，而用户看不出区别。
+
+**为什么先做分析而不是路线生成**：§10 原建议先做「路线生成」，理由是 M04 契约已冻结。但那条链路的产物要落 `roadmaps` + `stages` 两张表并处理 `draft` 状态机，属于「AI 直接产出业务对象」；本阶段的硬约束是「AI 建议与正式业务数据严格分离、不得未经确认修改数据」。分析类能力天然满足——**没有落库目标，就没有越权写入口**。
 
 **不做什么**（红线，违反即设计失败）：
 
@@ -44,13 +58,15 @@
 ## 2. 目录与文件形态
 
 ```text
-backend/src/modules/ai_task/        🟡 空 mod.rs
-├── mod.rs
-├── dto.rs                          # 待建：AiTaskRequest / AiTaskResult
-├── handler.rs                      # 待建：发起 / 查询
-└── service.rs                      # 待建：编排 AiClient + 落草稿
+backend/src/modules/ai_task/        ✅ 分析链路
+├── mod.rs                          # 只做声明 + re-export，不写逻辑
+├── dto.rs                          # 对外契约 / 对内报文 / 取数行结构，三组刻意分开
+├── handler.rs                      # POST /ai/analysis、GET /ai/status
+├── service.rs                      # 编排：校验 → 取数 → 调 Python → 二次确认（不写业务表）
+├── context.rs                      # 五条取数 SQL：owner 过滤 + 软删排除 + 条数/文本限量
+└── rules.rs                        # 类型解析、窗口边界、字符截断、空数据拦截（纯函数 + 单测）
 
-backend/src/modules/plan_change/    🟡 空 mod.rs
+backend/src/modules/plan_change/    🟡 空 mod.rs（本阶段未动）
 ├── mod.rs
 ├── dto.rs                          # 待建：ProposalItem / AcceptProposalRequest
 ├── handler.rs                      # 待建：列表 / 详情 / accept / reject
@@ -59,20 +75,32 @@ backend/src/modules/plan_change/    🟡 空 mod.rs
 
 backend/src/infrastructure/ai_client/   ✅
 ├── mod.rs                          # pub use client::AiClient
-└── client.rs                       # new / post_internal（30s 超时、错误截断、token）
+└── client.rs                       # new / post_internal / get_internal（90s 超时、错误截断、token）
 
-ai-service/                         🟡 骨架（鉴权已收紧）
-├── app/main.py                     # FastAPI 实例 + lifespan 启动闸门 + /healthz + 挂 /internal
+backend/src/router/ai.rs            ✅ 挂到 /api/v1/ai，随业务路由一起过 auth 中间件
+
+ai-service/                         ✅ 学习分析可用
+├── app/main.py                     # FastAPI + lifespan 闸门（内部 token / 提示词模板）+ /healthz
 ├── app/api/internal/
 │   ├── router.py                   # prefix=/internal，统一 require_internal_token
 │   ├── auth.py                     # X-Internal-Token 校验（fail-closed），错误走 ApiResponse 信封
+│   ├── deps.py                     # get_llm_client：测试可注入 MockTransport，端点代码不变
+│   ├── errors.py                   # LlmError → 统一信封；provider 原始响应只进日志
+│   ├── learning.py                 # POST /internal/learning/analyze   ✅ 真实实现
+│   ├── status.py                   # GET  /internal/status            ✅ 只回 llm_configured + model
 │   ├── roadmaps.py                 # POST /internal/roadmaps/generate        → 501
 │   ├── plans.py                    # POST /internal/plans/propose-adjustment → 501
-│   ├── learning.py                 # POST /internal/learning/analyze         → 501
 │   ├── reports.py                  # POST /internal/reports/generate         → 501
 │   └── documents.py                # POST /internal/documents/parse          → 501
+├── app/llm/
+│   ├── client.py                   # OpenAI 兼容 /chat/completions，强制 json_object
+│   └── errors.py                   # NotConfigured / Timeout / UpstreamError / OutputInvalid
+├── app/prompts/
+│   ├── registry.py                 # 模板加载 + 占位符渲染 + 启动期完整性检查
+│   └── templates/                  # _system.md + 5 个分析类型各一份（.md 随 app 打包）
+├── app/schemas/analysis.py         # 请求 / LLM 输出模型，全部 extra="forbid"
 ├── app/schemas/base.py             # ApiResponse + schema_version="v1"
-└── app/config/settings.py          # pydantic-settings（ai_service_token + internal_token 归一化）
+└── app/config/settings.py          # 内部 token + LLM 三要素（base_url / api_key / model）
 ```
 
 **为什么 Python 侧不按业务模块拆**：Python 的职责是「文本进、结构化 JSON 出」，它**不理解领域模型**——它不知道什么是 `superseded` 路线，也不需要知道。按业务拆成 12 个包会诱导把领域规则写进提示词与 Python 代码，形成两套规则。现状的「按端点类型拆（roadmaps / plans / learning / reports / documents）」是对的：一个端点对应一类产出结构。
@@ -83,6 +111,8 @@ ai-service/                         🟡 骨架（鉴权已收紧）
 
 | 方法 | 路径 | 状态 |
 |---|---|---|
+| POST | `/api/v1/ai/analysis` | ✅ 已实现（同步，30s 级等待） |
+| GET | `/api/v1/ai/status` | ✅ 已实现（永不 5xx，供前端降级提示） |
 | POST | `/api/v1/ai/roadmaps/generate` | ❓ |
 | POST | `/api/v1/ai/plans/propose` | ❓ |
 | GET | `/api/v1/ai/tasks/{id}` | ❓（若走异步） |
@@ -91,16 +121,29 @@ ai-service/                         🟡 骨架（鉴权已收紧）
 | POST | `/api/v1/proposals/{id}/accept` | ❓ |
 | POST | `/api/v1/proposals/{id}/reject` | ❓ |
 
+**`POST /api/v1/ai/analysis` 要点**：
+
+| 项 | 取值 |
+|---|---|
+| 请求 | `{ analysis_type, period_days?, project_id?, focus? }` |
+| `analysis_type` | `session_summary / content_analysis / problem_analysis / achievement_summary / next_steps` |
+| `period_days` | 1–365，缺省 30，越界 422（不静默 clamp） |
+| 响应 | `{ analysis_type, headline, findings[], problems[], suggestions[], data_note, model, generated_at, context{} }` |
+| `context` | 本次实际读取的计数与 `truncated` 标记（PRD §16.4：用户要能判断依据） |
+| 分级 | `problem.severity` / `suggestion.priority` 统一用 `high / medium / low` 三值 |
+| 落库 | **无**。响应即全部产物，服务端不保存分析结果（见 §5） |
+
 **对内（Rust → Python）**：
 
 | 端点 | 状态 |
 |---|---|
+| `POST /internal/learning/analyze` | ✅ 已实现 |
+| `GET /internal/status` | ✅ 已实现（只回 `llm_configured` + `model`，不回 key 连掩码都不回） |
 | `POST /internal/roadmaps/generate` | 501 |
 | `POST /internal/plans/propose-adjustment` | 501 |
-| `/internal/learning/*` | 空 router |
 | `/internal/reports/*` | 空 router |
 | `/internal/documents/*` | 空路由 |
-| `GET /healthz` | ✅ 返回 `{"status":"ok"}` |
+| `GET /healthz` | ✅ 返回 `{"status":"ok"}`（免鉴权，供存活探针） |
 
 **内外信封刻意不同**：
 
@@ -115,15 +158,15 @@ Rust 的 `post_internal` 只判断 HTTP 状态与反序列化，**不解析 `cod
 
 | # | 待决策 | 影响 |
 |---|---|---|
-| 1 | **AI 线形态**（P0-③ 未启动） | 见 §10 阻塞 1。这是整个模块的总闸 |
-| 2 | **同步 vs 异步** | v1 单用户建议同步（30s 超时）；长任务（整本书解析）需 `ai_tasks` 表 + 轮询 |
-| 3 | **先做哪些能力** | 见 §1，建议路线生成 + 任务规划先行 |
-| 4 | **提案 payload 的结构** | `content_create / roadmap_change / schedule_change / mastery_change` 四类的 schema 全部未定 |
-| 5 | **提案过期规则** | `expired` 需时间依据（不能「查的时候判断」），过期时长未定 |
-| 6 | **`accepted` 与 `applied` 的失败处理** | 应用失败回 `accepted` 还是新增 `failed` 状态 |
-| 7 | **provider 与模型选择** | `settings.py` 只有 `ai_service_token`，缺 provider key、模型名、超时、重试 |
-| 8 | **成本与配额** | 是否需要记录 token 消耗、设置日限额 |
-| 9 | **降级策略** | AI 不可用时前端如何表现（PRD §14.3「允许用户继续使用不依赖 AI 的核心功能」） |
+| 1 | **AI 线形态**（P0-③ 未启动） | ✅ 已解除：本阶段定为「分析类 + 同步 + 不落库」，见 §1 |
+| 2 | **同步 vs 异步** | ✅ v1 定同步：一次分析 10~30s，30s 级等待用户可接受；整本书解析一类长任务仍待定（需 `ai_tasks` 表） |
+| 3 | **先做哪些能力** | ✅ 已定：五类学习分析先落地，路线生成延后（理由见 §1） |
+| 4 | **提案 payload 的结构** | ⬜ 仍未定，`change_proposals` 无 Migration，依赖 `plan_change` |
+| 5 | **提案过期规则** | ⬜ 仍未定（建议按 §6 采纳「不做 `expired` 状态，只回 `is_expired`」） |
+| 6 | **`accepted` 与 `applied` 的失败处理** | ⬜ 仍未定 |
+| 7 | **provider 与模型选择** | ✅ 已关闭：OpenAI 兼容三要素 + 超时 + 输出上限，见 §5 配置表 |
+| 8 | **成本与配额** | 🟡 部分：已记录 `prompt_tokens` / `completion_tokens` 到日志与响应，但无日限额 |
+| 9 | **降级策略** | ✅ 已实现：`GET /ai/status` 永不 5xx，前端据此禁用入口并显示原因；核心业务端点不依赖 AI |
 
 ## 4. 调用链与分层
 
@@ -186,7 +229,42 @@ A 的代价与 M02 的 `purge` 级联同构（`README.md` §2 依赖规则 2 已
 
 ## 5. 数据与不变量
 
-**唯一相关表：`change_proposals`（ERD §5.5）**：
+**本阶段无任何新表**。ERD 没有「AI 分析结果」表，§10 也明确「不要为将来建空表」，因此分析结果**不落库**：响应即全部产物，用户要留存就手动写进 `learning_sessions` 的四段式。
+
+这个决定同时消掉三类风险：
+
+| 风险 | 不落库后 |
+|---|---|
+| AI 结论被当成事实数据 | 不可能——没有存放位置 |
+| 分析结果与业务数据不一致（改了记录，旧分析还在） | 不可能——分析永远反映生成那一刻的数据 |
+| 需要设计分析结果的保留期与清理策略 | 不需要 |
+
+代价是「历史分析不可回看」。这是**有意的取舍**：三天前的 AI 建议，价值低于「用当前数据重新分析一次」的成本。
+
+**LLM 配置（仅 ai-service 读取）**：
+
+| 变量 | 必填 | 说明 |
+|---|---|---|
+| `LLM_BASE_URL` | ✅ | OpenAI 兼容端点，末尾斜杠自动归一 |
+| `LLM_API_KEY` | ✅ | 只在服务端 `.env`；不进前端产物、不进日志、不进 Git |
+| `LLM_MODEL` | ✅ | 模型名，原样透传 |
+| `LLM_TIMEOUT_SECONDS` | — | 默认 60；**必须小于** Rust `AiClient` 的 90s，否则出现「模型还在生成、Rust 已放弃」 |
+| `LLM_MAX_OUTPUT_TOKENS` | — | 默认 2048 |
+
+三项缺一即视为「未配置」：`/internal/status` 返回 `llm_configured: false`，分析端点 503 且 message 明说缺哪三项。
+
+**数据最小化（送进模型的内容）**：
+
+| 维度 | 上限 | 理由 |
+|---|---|---|
+| 学习活动 | 30 条（按 `started_at` 倒序） | 超上下文窗口；且越久远的活动对当前建议贡献越小 |
+| 学习内容 | 40 条（仅 `status='active'`） | 归档内容不该参与分析 |
+| 学习证据 | 20 条 | 证据是补充材料，不是主体 |
+| 任务 | 20 条（未完成优先，`blocked` 排最前） | 「下一步建议」最需要这部分 |
+| 单段文本 | 300 字符（按字符不按字节） | 按字节切会把中文切成乱码 |
+| 窗口 | 1–365 天 | 越界 422，不静默 clamp |
+
+**唯一相关表：`change_proposals`（ERD §5.5，本阶段未建）**：
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
@@ -252,7 +330,33 @@ A 的代价与 M02 的 `purge` 级联同构（`README.md` §2 依赖规则 2 已
 | 提案已过期 | `Conflict` | 409 | 若保留 `expired` 状态 |
 | `payload` 结构非法 / 含禁止字段 | `Validation` | 422 | `payload.rs` 白名单 |
 | `payload` 合法但违反领域规则（如把 `superseded` 路线改为 active） | `Conflict` | 409 | 由目标领域裁决 |
-| AI 能力未配置（无 provider key） | `Upstream` / 503 | 502/503 | 需决策 9；message 必须明说「AI 未配置」，不得伪装成通用错误 |
+| AI 能力未配置（无 provider key） | `Unavailable` | 503 | ✅ 已实现；message 必须明说缺哪几项，不得伪装成通用错误 |
+
+**两层错误码（实现现状）**：
+
+Python 侧（内部信封；Rust 只读 HTTP 状态，不解析 `code`）：
+
+| code | HTTP | 触发 | Rust 映射为 |
+|---|---|---|---|
+| `AI_NOT_CONFIGURED` | 503 | LLM 三要素缺任一 | 503 `SERVICE_UNAVAILABLE` |
+| `AI_UPSTREAM_TIMEOUT` | 504 | 模型侧超时 | 502 `UPSTREAM_ERROR` |
+| `AI_UPSTREAM_ERROR` | 502 | 连接失败 / 非 2xx（401、403 时 message 附「密钥无效或权限不足」） | 502 |
+| `AI_OUTPUT_INVALID` | 502 | 非 JSON / 顶层非对象 / 结构不合约定（message 带字段级原因） | 502 |
+| `40101` | 401 | 内部 token 缺失或不匹配 | 502 |
+| `INTERNAL_AUTH_UNCONFIGURED` | 503 | 内部 token 未配置（启动期已拦，此处为纵深防御） | 503 |
+
+Rust 侧（对外信封）：
+
+| 场景 | 变体 | HTTP | code |
+|---|---|---|---|
+| ai-service 非 2xx / 不可达 / 反序列化失败 | `Upstream` | 502 | `UPSTREAM_ERROR` |
+| ai-service 503（能力未就绪） | `Unavailable` | 503 | `SERVICE_UNAVAILABLE` |
+| 分析类型非法 / 窗口越界 / 空数据 | `Validation` | 422 | `VALIDATION_ERROR` |
+| `project_id` 不存在或非本人 | `NotFound` | 404 | `NOT_FOUND` |
+
+**为什么新增 `Unavailable` 而不复用 `Upstream`**：502 的语义是「上游返回了坏响应」，503 是「上游在线但能力没开」。混用会让「模型没配」看起来像网关故障，排查方向直接错一层。
+
+**`GET /ai/status` 是唯一的例外**：它从不返回 5xx——能力不可用时仍回 200，只是 `available=false` 带 `reason`。状态查询若自己也抛错，前端就只能显示通用错误，无法告诉用户「是模型没配」还是「服务挂了」。
 
 ## 8. 事务边界
 
@@ -276,54 +380,78 @@ A 的代价与 M02 的 `purge` 级联同构（`README.md` §2 依赖规则 2 已
 
 ## 9. 测试策略
 
-| 层 | 方式 |
+| 层 | 现状 |
 |---|---|
-| `AiClient` | 单测：`base_url` 为空 → 构造失败；非 2xx → `Upstream`；token 缺失 → 不 panic 且不带 header；超时 30s |
-| `ai-service` | `tests/test_smoke.py` 已有：`/healthz` 200；`/internal/*` 无 token 401 |
-| 提案流程 | 集成测试：提案 → 接受 → 应用 → 审计；重复接受 409；payload 非法 422；payload 合法但违反领域规则 409 |
-| **LLM 调用** | **不测真实模型**。用固定响应桩（或 `respx` 拦 httpx），只验「结构解析 + 落库 + 错误映射」 |
-| 降级 | ai-service 不可达时，学习管理的全部核心端点仍正常（PRD §14.3） |
+| Rust `rules.rs` | ✅ 7 个单测：类型解析与候选项文案、窗口边界、中文字符截断、空串转 `None`、空数据拦截 |
+| Rust 集成 `tests/ai_analysis_flow.rs` | ✅ 12 个用例，起本地 axum 桩走真实 HTTP |
+| Python `tests/` | ✅ 53 个用例；LLM 用 `httpx.MockTransport` 拦截，不连真实模型 |
+| 端到端 `scripts/dev/m12_e2e.py` | ✅ 真实 HTTP 打本地后端 + 真实业务数据，按 LLM 配置状态分两档断言 |
+| **LLM 真实调用** | ✅ 手工验证通过（2026-11-28，DeepSeek `deepseek-chat`）：五类分析各跑一次，输出结构与数据溯源均符合约定（结论见 §10）。**不进自动化测试**：桩能覆盖结构解析与错误映射，模型输出质量不属于回归范畴 |
 
-**必测的三条**：
+**Rust 集成测试覆盖的 12 条**：
 
-1. **AI 返回的路线是 `draft` 而非 `active`**——这条防的是「AI 直接生效」。
-2. **接受提案时 payload 违反领域规则 → 409 且提案仍为 `pending`**（事务回滚，状态未被改）。
-3. **ai-service 挂掉后，`/api/v1/projects` 等核心端点全部正常**（PRD §14.3 的降级要求）。
+| 用例 | 断言 |
+|---|---|
+| 只送本人数据 | 桩捕获的请求体含本人项目/内容/活动/证据，**不含**他人任何字段 |
+| 越权项目筛选 | 他人 `project_id` → 404，且不触达桩 |
+| 空数据 | 422 且桩调用次数为 0（不白烧一次模型调用） |
+| AI 不可达 | 502，且 `/projects`、`/learning-sessions` 仍 200（PRD §14.3） |
+| 输出多字段 | 502（`deny_unknown_fields` 作为第二道闸） |
+| 类型回显不一致 | 502（防端点错配导致用户拿到别的结论） |
+| 模型未配置 | **503** 而非 502，message 含 `LLM_BASE_URL` |
+| 非法类型 / 窗口越界 | 422，message 列出可选项 |
+| 响应结构 | `context` 计数与 `generated_at` 正确 |
+| 软删活动 | 不进上下文，同时保留的内容仍在 |
+| status 三态 | 已配置 / 未配置 / 不可达，均 200 |
+| 未认证 | 401 且带 `request_id` |
+
+**Python 侧覆盖**：正常结构化返回、真实业务字段确实进提示词、密钥只出现在 `Authorization` 而不进 prompt、未配置 503、超时 504、不可达 502、provider 401 时原文不外泄、非 JSON 502、多字段/缺字段/非法枚举 502、超量列表截断到上限、模板缺失启动失败、模板占位符完整性。
+
+**本阶段没有的三条**（属提案流程，`plan_change` 未实现）：「AI 路线必须是 `draft`」「接受提案违反领域规则 → 409 且仍 `pending`」「提案应用写审计」。
 
 ## 10. 实现状态与缺口
 
-**已实现**：`AiClient`（超时、错误截断、token 警告）、FastAPI 骨架、内部 token 中间件、统一信封、5 个子路由 + 2 个 501 占位、smoke 测试。
+**已实现（2026-11-28）**：
+
+| 项 | 状态 |
+|---|---|
+| `AiClient` | ✅ 90s 超时、`get_internal` / `post_internal`、错误截断 200 字符、未配 token 时省略 header |
+| Rust `ai_task` | ✅ 取数（5 条 SQL：owner 过滤 + 软删排除 + 限量）、编排、结构二次校验、不写业务表 |
+| Rust `router/ai.rs` | ✅ `/api/v1/ai/analysis`、`/api/v1/ai/status`，随业务路由统一过 auth |
+| Python LLM 抽象 | ✅ OpenAI 兼容、`response_format=json_object`、四类错误分类 |
+| Python Prompt 管理 | ✅ 6 个模板文件 + registry + 启动期完整性检查 |
+| Python 严格 Schema | ✅ `extra="forbid"`；超量/超长规范化，缺失/类型/枚举报错 |
+| Python 内部鉴权 | ✅ 双闸 fail-closed（启动期 + 请求期） |
+| 前端 | ✅ `/ai` 页面、状态横幅、五类选择、结构化结果、确认入口跳转 |
+| 端到端 | ✅ `scripts/dev/m12_e2e.py`（真实 HTTP + 真实业务数据） |
+| **真实模型调用** | ✅ 2026-11-28 实测 DeepSeek `deepseek-chat`：五类分析全部返回合约定结构；`context` 计数与库内数据逐项吻合；分析前后活动条数与时长不变 |
+
+**真实模型实测记录（2026-11-28）**：以 1 个项目 / 2 条内容 / 1 次 80 分钟练习 / 1 条错题证据
+为输入，五类分析各调用一次，全部通过。质量侧有两点值得记住：
+
+1. **溯源到位**：`findings[].evidence` 会回引具体数据行（如「第 3 题卡了 15 分钟」），
+   `data_note` 会主动声明「30 天窗口内仅 1 次记录，无法给出频次或排期类结论」——
+   这正是 §5 要求「数据局限必须显式说明」想要的效果，不是靠提示词硬约束出来的漂亮话。
+2. **上游返回的 `model` 可能与请求值不同**（请求 `deepseek-chat`，响应里是 `deepseek-flash`），
+   因为 provider 会回填实际服务的模型别名。因此契约里 `model` 定义为「上游返回的原值，便于复现与对账」，
+   **前端只展示不校验**；不要去断言它等于 `LLM_MODEL`。
 
 **缺口（按阻塞程度）**：
 
 | # | 缺口 | 影响 |
 |---|---|---|
-| 1 | **AI 线形态未设计**（P0-③ 未启动） | **整个域无法开工**。需先定：哪些能力先做、同步还是异步、失败重试与降级策略、密钥管理与成本上限 |
-| 2 | **`change_proposals` 无 Migration** | `plan_change` 无从下手 |
-| 3 | **无 LLM provider 抽象** | `settings.py` 只有 `ai_service_token`；缺 provider key、模型名、超时、重试 |
-| 4 | **无结构化输出校验** | LLM 返回的 JSON 需 pydantic 模型校验，否则脏数据直接进库 |
-| 5 | **无配额与成本控制** | 个人工具风险低，但至少记录 token 消耗，否则无法判断异常 |
-| 6 | **5 个子路由中 3 个空** | `learning.py` / `reports.py` / `documents.py` 只有空 router |
-| 7 | **Rust 侧两个模块全是空 `mod.rs`** | 无 DTO、无 handler、无 service |
-| 8 | 无审计表 | 提案应用无法追溯（`README.md` §6.4） |
+| 1 | **`change_proposals` 无 Migration** | `plan_change` 无从下手，AI 建议无法转成可执行的变更 |
+| 2 | **无效输出不重试** | 结构不合直接 502，一次失败即一次付费调用浪费；重试需把校验错误回喂模型；实测五类各一次未触发 |
+| 3 | **无成本上限** | 已有 token 用量日志，但无日限额或熔断 |
+| 4 | **分析结果不可回看** | 有意取舍，见 §5 |
+| 5 | **真实模型未进 CI** | `.env` 里没有密钥就无法回归；`m12_e2e.py` 会自动降级到「未配置」档位而不是失败，因此 CI 里它只能证明链路通，不能证明模型通 |
+| 6 | 其余 4 个子路由仍 501 | roadmaps / plans / reports / documents |
 
-**建议的落地路径（成本最低的切口）**：
+**下一阶段建议顺序**：
 
-先做「**路线生成**」一条端到端链路：
+1. ~~先跑通真实模型~~ **已完成（2026-11-28）**：五类分析实测通过，输出质量足以支撑下一步；
+2. 再决定要不要做**输出修复重试**——这是提升可用性性价比最高的一步（当前实测未遇到无效输出，可先观察真实使用中的失败率再决定）；
+3. 然后才是 `change_proposals` + 「把建议转成学习任务」：**这一步才开始产生业务写入**，必须同时配审计与用户确认流；
+4. `plan_change` 落地前不要动 `roadmaps` 的 AI 生成，两条路会争同一张表。
 
-```text
-POST /api/v1/ai/roadmaps/generate
-  → Python 生成结构化阶段草案
-  → Rust 校验后写 draft 路线
-  → 用户在前端点「确认」→ 走已有的 M04 confirm 契约
-```
-
-选它的三个理由：
-
-1. **契约已冻结**（M04 的 35 项），AI 产物有明确的落点，不需要新设计接口；
-2. **风险可控**：产出是 `draft`，用户不确认就不生效，最坏情况是「AI 生成得不好，删掉重来」；
-3. **验证价值高**：一条链路能同时验证密钥管理、结构化输出校验、错误降级、审计四件事。
-
-`plan_change`（变更提案）复杂得多——它要对接 4 类领域规则、要区分 `accepted`/`applied`、要处理过期与重试。**建议延后到路线生成跑通之后**，那时对 AI 输出的可信度已有实际体感。
-
-**一个必须提前定的工程约束**：Python 侧的结构化输出校验必须是**严格模式**（`extra='forbid'`），否则 LLM 多返回一个字段就会让 Rust 的 `serde` 反序列化失败或静默忽略。前者表现为 502，后者表现为「AI 说要改 3 个阶段，实际只改了 1 个」——后者更难排查。
+**一条已经落实的工程约束**：Python 侧的结构化校验是**严格模式**（`extra="forbid"`）。若放宽，LLM 多返回一个字段就会被 Rust 的 `serde` 静默忽略——表现为「AI 说要改 3 个阶段，实际只改了 1 个」，比 502 难排查得多。Rust 侧再用 `deny_unknown_fields` 兜一层，两侧都不依赖「模型会守规矩」。

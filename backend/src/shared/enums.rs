@@ -286,3 +286,42 @@ string_enum! {
         TestResult => "test_result",
     }
 }
+
+string_enum! {
+    /// AI 分析结论的轻重分级；问题严重度与建议优先级共用同一组字面值。
+    ///
+    /// 三值而非连续分数：模型给出的「0.73 严重度」既不可校验也不可解释，
+    /// 而 high/medium/low 能被用户直接读懂（PRD §16.4）。
+    AiLevel {
+        High => "high",
+        Medium => "medium",
+        Low => "low",
+    }
+}
+
+string_enum! {
+    /// 首批 AI 分析类型（M12 v1），与 Python `AnalysisType` 逐字对应。
+    ///
+    /// 请求体里仍用 `String` 接收、由 `ai_task::rules` 转 422——直接反序列化成枚举
+    /// 会让 axum 的 `JsonRejection` 返回纯文本，破坏统一信封。
+    AiAnalysisType {
+        SessionSummary => "session_summary",
+        ContentAnalysis => "content_analysis",
+        ProblemAnalysis => "problem_analysis",
+        AchievementSummary => "achievement_summary",
+        NextSteps => "next_steps",
+    }
+}
+
+string_enum! {
+    /// 自评与系统评价的分歧程度（ERD §5.4）。
+    ///
+    /// 只在**两侧都有等级**时才谈得上分歧，其余情况存 NULL 表示「未比较」——
+    /// 与 `none`（比较过且一致）是两件事。把「没系统评价」写成 `none` 就是伪造一致性
+    /// （PRD §7.2）。三档的具体差值边界仍未定（M06 待决策 5），阶段一不产生该值。
+    DisagreementStatus {
+        None => "none",
+        Mild => "mild",
+        Significant => "significant",
+    }
+}

@@ -52,6 +52,13 @@ pub enum AppError {
     #[error("upstream error: {0}")]
     Upstream(String),
 
+    /// 依赖能力暂不可用（503）：上游在线但能力未就绪，与「网关错误」区分开。
+    ///
+    /// 典型场景是 ai-service 起来了但 `LLM_*` 未配置。若也映射成 502，
+    /// 运维会去查网络与网关，而真正原因是一行缺失的配置。
+    #[error("service unavailable: {0}")]
+    Unavailable(String),
+
     /// 内部错误（500）：非预期故障
     #[error("internal error: {0}")]
     Internal(String),
@@ -77,6 +84,7 @@ impl AppError {
             Self::DeletionConflict { .. } => StatusCode::CONFLICT,
             Self::RateLimited(_) => StatusCode::TOO_MANY_REQUESTS,
             Self::Upstream(_) => StatusCode::BAD_GATEWAY,
+            Self::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
             Self::Hash(_) => StatusCode::INTERNAL_SERVER_ERROR,
             Self::Token(_) => StatusCode::UNAUTHORIZED,
@@ -94,6 +102,7 @@ impl AppError {
             Self::DeletionConflict { .. } => "CONFLICT",
             Self::RateLimited(_) => "RATE_LIMITED",
             Self::Upstream(_) => "UPSTREAM_ERROR",
+            Self::Unavailable(_) => "SERVICE_UNAVAILABLE",
             Self::Internal(_) => "INTERNAL_ERROR",
             Self::Hash(_) => "HASH_ERROR",
             Self::Token(_) => "TOKEN_ERROR",
@@ -126,6 +135,11 @@ impl AppError {
             }
             Self::Upstream(detail) => {
                 tracing::warn!(error = %detail, "upstream error");
+                detail.clone()
+            }
+            // 503 要让调用方看到具体原因（缺哪项配置），否则无法自助修复
+            Self::Unavailable(detail) => {
+                tracing::warn!(error = %detail, "dependency unavailable");
                 detail.clone()
             }
             other => other.to_string(),

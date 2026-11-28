@@ -5,6 +5,15 @@ use std::time::Duration;
 use tracing::log::debug;
 use tracing::warn;
 
+/// 内部 AI 服务调用超时。
+///
+/// 必须大于 ai-service 侧的模型超时（默认 60s），否则会出现「模型还在生成、
+/// Rust 已经放弃」的假失败。90s 给模型留 30s 余量的同时，也远小于前端 100s。
+const REQUEST_TIMEOUT_SECONDS: u64 = 90;
+
+/// 上游错误体保留长度：够定位，又不至于把整页 HTML 塞进日志
+const ERROR_BODY_LIMIT: usize = 200;
+
 /// 内部AI服务客户端
 #[derive(Clone)]
 pub struct AiClient {
@@ -30,7 +39,7 @@ impl AiClient {
         }
 
         let http = reqwest::Client::builder()
-            .timeout(Duration::from_secs(30))
+            .timeout(Duration::from_secs(REQUEST_TIMEOUT_SECONDS))
             .build()
             .map_err(|e| {
                 AppError::Internal(format!("failed to build ai-service http client: {e}"))
@@ -48,35 +57,61 @@ impl AiClient {
         path: &str,
         body: &Req,
     ) -> AppResult<Resp> {
-        let url = format!(
+        let request = self.http.post(self.url(path)).json(body);
+        let request = self.authorize(request, path);
+        self.finish(request, "POST", path).await
+    }
+
+    pub async fn get_internal<Resp: DeserializeOwned>(&self, path: &str) -> AppResult<Resp> {
+        let request = self.http.get(self.url(path));
+        let request = self.authorize(request, path);
+        self.finish(request, "GET", path).await
+    }
+
+    fn url(&self, path: &str) -> String {
+        format!(
             "{}/{}",
-            self.base_url.trim_end_matches('/'),
+            self.base_url,
             path.trim_end_matches('/').trim_start_matches('/')
-        );
+        )
+    }
 
-        let mut req = self.http.post(&url).json(body);
-
+    /// 未配置 token 时省略 header 而不是回退到空串：ai-service 侧会明确 503，
+    /// 比「发个空 token 换来 401」更容易定位是配置漏了还是凭证错了
+    fn authorize(&self, request: reqwest::RequestBuilder, path: &str) -> reqwest::RequestBuilder {
         match &self.token {
-            Some(token) => req = req.header("X-Internal-Token", token),
-
+            Some(token) => request.header("X-Internal-Token", token),
             None => {
                 debug!(
                     "AI_SERVICE_TOKEN not configured, omitting X-Internal-Token for {}",
                     path
                 );
+                request
             }
         }
+    }
 
-        let resp = req.send().await?;
+    async fn finish<Resp: DeserializeOwned>(
+        &self,
+        request: reqwest::RequestBuilder,
+        method: &str,
+        path: &str,
+    ) -> AppResult<Resp> {
+        let resp = request.send().await?;
 
         let status = resp.status();
         if !status.is_success() {
             let text = resp.text().await.unwrap_or_default();
-            let truncated: String = text.chars().take(200).collect();
-            return Err(AppError::Upstream(format!(
-                "ai-service POST {} failed: {} — {}",
-                path, status, truncated
-            )));
+            let truncated: String = text.chars().take(ERROR_BODY_LIMIT).collect();
+            let detail = format!("ai-service {method} {path} failed: {status} — {truncated}");
+
+            // 503 表示「服务在线但能力未就绪」（如 LLM 未配置），与网关故障区分开，
+            // 否则调用方与运维会把一行缺失的配置当成网络问题去查
+            if status == reqwest::StatusCode::SERVICE_UNAVAILABLE {
+                return Err(AppError::Unavailable(detail));
+            }
+
+            return Err(AppError::Upstream(detail));
         }
 
         let resp: Resp = resp.json().await?;

@@ -70,12 +70,13 @@ export const PROJECT_STATUS_LABELS: Record<ProjectContentStatus, string> = {
   waived: "已豁免",
 };
 
+/** 统一五级掌握等级名称（PRD §7.1）；掌握度评价页复用同一份，避免同一概念两种叫法 */
 export const MASTERY_LEVEL_LABELS: Record<number, string> = {
-  0: "L0 未评估",
-  1: "L1 了解",
-  2: "L2 理解",
-  3: "L3 应用",
-  4: "L4 精通",
+  0: "L0 尚未掌握",
+  1: "L1 初步掌握",
+  2: "L2 基本掌握",
+  3: "L3 熟练掌握",
+  4: "L4 迁移应用",
 };
 
 export const CONTENT_PRIORITY_LABELS: Record<number, string> = {

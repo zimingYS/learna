@@ -19,7 +19,8 @@ const store = useContentsStore();
 const projects = ref<ProjectItem[]>([]);
 const projectsError = ref("");
 const attachProjectId = ref("");
-const attachMastery = ref("0");
+// 空串＝未设目标；不再默认 "0"，否则等于把目标定在 L0，任何评价都会「达标」
+const attachMastery = ref("");
 const attachPriority = ref("3");
 const attachAutoReview = ref(false);
 const attaching = ref(false);
@@ -52,11 +53,16 @@ async function attach(): Promise<void> {
   attaching.value = true;
 
   try {
-    const ok = await store.attachToProject(attachProjectId.value, current.id);
+    const ok = await store.attachToProject(attachProjectId.value, current.id, {
+      target_mastery_level:
+        attachMastery.value === "" ? undefined : Number(attachMastery.value),
+      priority: Number(attachPriority.value),
+      auto_review_enabled: attachAutoReview.value,
+    });
 
     if (ok) {
       attachProjectId.value = "";
-      attachMastery.value = "0";
+      attachMastery.value = "";
       attachPriority.value = "3";
       attachAutoReview.value = false;
     }
@@ -72,7 +78,10 @@ function updateStatus(linkId: string, value: string): void {
 }
 
 function updateMastery(linkId: string, value: string): void {
-  void store.updateLink(linkId, {target_mastery_level: Number(value)});
+  // 空串＝清除目标（PATCH 显式 null），不是 L0
+  void store.updateLink(linkId, {
+    target_mastery_level: value === "" ? null : Number(value),
+  });
 }
 
 function updatePriority(linkId: string, value: string): void {
@@ -141,10 +150,11 @@ function toggleAutoReview(linkId: string, value: boolean): void {
           <label class="ctl">
             <span class="ctl-label">目标等级</span>
             <select
-              :value="String(link.target_mastery_level)"
+              :value="link.target_mastery_level === null ? '' : String(link.target_mastery_level)"
               class="ctl-select"
               @change="updateMastery(link.id, ($event.target as HTMLSelectElement).value)"
             >
+              <option value="">未设目标</option>
               <option v-for="option in MASTERY_LEVEL_OPTIONS" :key="option.value" :value="option.value">
                 {{ option.label }}
               </option>
@@ -200,6 +210,7 @@ function toggleAutoReview(linkId: string, value: boolean): void {
 
         <div class="attach-row">
           <select v-model="attachMastery" aria-label="初始目标等级" class="pf-input">
+            <option value="">未设目标</option>
             <option v-for="option in MASTERY_LEVEL_OPTIONS" :key="option.value" :value="option.value">
               {{ option.label }}
             </option>

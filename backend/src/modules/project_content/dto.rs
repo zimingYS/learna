@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::types::chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::shared::{AppError, AppResult, ProjectContentStatus};
+use crate::shared::{AppError, AppResult, ProjectContentStatus, double_option};
 
 /// 关联行
 #[derive(Debug, sqlx::FromRow)]
@@ -16,7 +16,8 @@ pub struct ProjectContentRow {
     pub project_id: Uuid,
     pub content_id: Uuid,
     pub current_status: String,
-    pub target_mastery_level: i16,
+    /// 可空 = 未设置目标掌握等级；此时不自动推断达标（M06 §6）
+    pub target_mastery_level: Option<i16>,
     pub priority: i16,
     pub auto_review_enabled: bool,
     pub linked_at: DateTime<Utc>,
@@ -30,7 +31,7 @@ pub struct ProjectContentItem {
     pub project_id: Uuid,
     pub content_id: Uuid,
     pub current_status: ProjectContentStatus,
-    pub target_mastery_level: i16,
+    pub target_mastery_level: Option<i16>,
     pub priority: i16,
     pub auto_review_enabled: bool,
     pub linked_at: DateTime<Utc>,
@@ -73,12 +74,16 @@ pub struct CreateProjectContentRequest {
     pub auto_review_enabled: Option<bool>,
 }
 
-/// 更新项目内状态与目标；`current_status` 不含 `achieved`（D-27）
+/// 更新项目内状态与目标；`current_status` 不含 `achieved`（D-27）。
+///
+/// `target_mastery_level` 走三态（ADR-002）：字段缺失＝不变、显式 `null`＝清除目标、
+/// 给值＝更新。清除后该项目不自动推断达标，只能由用户在评价里显式宣告（M06 §6）。
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateProjectContentRequest {
     pub current_status: Option<ProjectContentStatus>,
-    pub target_mastery_level: Option<i16>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub target_mastery_level: Option<Option<i16>>,
     pub priority: Option<i16>,
     pub auto_review_enabled: Option<bool>,
 }

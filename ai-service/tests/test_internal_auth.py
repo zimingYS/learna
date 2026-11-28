@@ -23,7 +23,6 @@ REQUEST_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 PLACEHOLDER_ENDPOINTS = [
     "/internal/roadmaps/generate",
     "/internal/plans/propose-adjustment",
-    "/internal/learning/analyze",
     "/internal/reports/generate",
     "/internal/documents/parse",
 ]
@@ -113,6 +112,20 @@ def test_valid_token_reaches_placeholder(
     assert resp.status_code == 501
     assert body["code"] == "NOT_IMPLEMENTED"
     _assert_envelope(body)
+
+
+def test_valid_token_reaches_implemented_endpoint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # learning/analyze 已从占位改为真实实现: 带对 token 应越过鉴权,
+    # 因缺 body 得 422(框架校验), 而不是 401/503/501
+    monkeypatch.setenv("AI_SERVICE_TOKEN", TOKEN)
+    get_settings.cache_clear()
+
+    with TestClient(app) as client:
+        resp = client.post("/internal/learning/analyze", headers={HEADER: TOKEN})
+
+    assert resp.status_code == 422
 
 
 def test_unconfigured_token_refuses_even_with_header() -> None:

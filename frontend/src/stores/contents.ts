@@ -395,10 +395,16 @@ export const useContentsStore = defineStore("contents", () => {
   async function attachToProject(
     projectId: string,
     contentId: string,
+    options?: {
+      target_mastery_level?: number;
+      priority?: number;
+      auto_review_enabled?: boolean;
+    },
   ): Promise<boolean> {
     error.value = "";
     try {
-      await attachContent({project_id: projectId, content_id: contentId});
+      // 目标等级不传＝未设目标（不是 L0）；由后端保持「未设」语义，M06 才不会误判达标
+      await attachContent({project_id: projectId, content_id: contentId, ...options});
       await loadProjectLinks(contentId);
       return true;
     } catch (e: unknown) {

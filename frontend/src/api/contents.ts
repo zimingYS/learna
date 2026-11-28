@@ -134,7 +134,8 @@ export interface ProjectContentItem {
   project_id: string;
   content_id: string;
   current_status: ProjectContentStatus;
-  target_mastery_level: number;
+  // null = 未设置目标掌握等级；此时不自动推断达标（M06 §6）
+  target_mastery_level: number | null;
   priority: number;
   auto_review_enabled: boolean;
   linked_at: string;
@@ -157,6 +158,7 @@ export interface ProjectContentQuery {
 export interface CreateProjectContentInput {
   project_id: string;
   content_id: string;
+  // 不传＝未设目标（不是 L0）
   target_mastery_level?: number;
   priority?: number;
   auto_review_enabled?: boolean;
@@ -165,7 +167,8 @@ export interface CreateProjectContentInput {
 // achieved 不在可写集合内：由 M06 评价流程写入（D-27）
 export interface UpdateProjectContentInput {
   current_status?: Exclude<ProjectContentStatus, "achieved">;
-  target_mastery_level?: number;
+  // 三态：字段缺失＝不变、显式 null＝清除目标、给值＝更新（ADR-002）
+  target_mastery_level?: number | null;
   priority?: number;
   auto_review_enabled?: boolean;
 }

@@ -608,7 +608,8 @@ async fn project_content_attach_is_idempotent_and_isolated(pool: PgPool) {
 
     let link_a = attach(project_a.clone(), content.clone()).await;
     assert_eq!(link_a["current_status"], "not_started");
-    assert_eq!(link_a["target_mastery_level"], 0);
+    // 不传目标即「未设目标」，不是 L0（M06 §6：无目标不得推断达标）
+    assert_eq!(link_a["target_mastery_level"], Value::Null);
     assert_eq!(link_a["priority"], 3);
 
     // 重复关联幂等：返回同一行

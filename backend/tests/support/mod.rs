@@ -40,41 +40,35 @@ pub struct UserData {
     pub display_name: String,
 }
 
-/// 学习记录响应数据（测试侧镜像）
-#[derive(Debug, serde::Deserialize)]
-pub struct RecordData {
-    pub id: String,
-    pub title: String,
-    pub content: Option<String>,
-    pub duration_minutes: Option<i32>,
-    pub subject: Option<String>,
-}
-
-/// 学习记录列表数据（测试侧镜像）
-#[derive(Debug, serde::Deserialize)]
-pub struct RecordListData {
-    pub items: Vec<RecordData>,
-    pub total: i64,
-}
-
 /// 用注入的测试数据库构建完整 Router（含全部中间件）
 pub fn build_app(pool: PgPool) -> Router {
+    build_app_with_ai(pool, "http://ai-service.invalid", None)
+}
+
+/// 指定 ai-service 地址构建 Router。
+///
+/// AI 相关用例起本地桩服务并把地址指过去，才能真实走一遍
+/// reqwest → 信封反序列化 → 结构校验这一段，而不是把 AiClient mock 掉。
+pub fn build_app_with_ai(pool: PgPool, ai_base_url: &str, ai_token: Option<&str>) -> Router {
     let config = AppConfig {
         app_env: "test".to_string(),
         app_host: "127.0.0.1".to_string(),
         app_port: 0,
         database_url: "postgres://test".to_string(),
         database_max_connections: 5,
-        ai_service_base_url: "http://ai-service.invalid".to_string(),
-        ai_service_token: None,
+        ai_service_base_url: ai_base_url.to_string(),
+        ai_service_token: ai_token.map(str::to_string),
         encryption_master_key: None,
         storage_provider: "local".to_string(),
         storage_root_dir: PathBuf::from("./data/test"),
         jwt_secret: "test-secret".to_string(),
     };
 
-    let ai_client = AiClient::new(config.ai_service_base_url.clone(), None)
-        .expect("测试用 AiClient 构造不应失败");
+    let ai_client = AiClient::new(
+        config.ai_service_base_url.clone(),
+        config.ai_service_token.clone(),
+    )
+    .expect("测试用 AiClient 构造不应失败");
 
     build_router(AppState {
         db: pool,

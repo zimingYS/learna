@@ -1,0 +1,13 @@
+//! M12 AI 分析路由。
+
+use axum::Router;
+use axum::routing::{get, post};
+
+use crate::app_state::AppState;
+use crate::modules::ai_task::handler;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/status", get(handler::status))
+        .route("/analysis", post(handler::analyze))
+}

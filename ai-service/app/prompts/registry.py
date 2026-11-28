@@ -1,0 +1,77 @@
+"""Prompt 管理: 模板落文件, 代码只负责渲染。
+
+放文件而不是拼在代码里的原因: 提示词是「内容」不是「逻辑」, 改措辞不该动 Python;
+且 5 个类型的差异能被一眼看清, 也能被非开发协作者直接 review。
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from app.schemas.analysis import AnalysisType
+
+TEMPLATE_DIR = Path(__file__).parent / "templates"
+SYSTEM_TEMPLATE = "_system.md"
+CONTEXT_PLACEHOLDER = "{{context}}"
+PERIOD_PLACEHOLDER = "{{period_days}}"
+FOCUS_PLACEHOLDER = "{{focus}}"
+DEFAULT_FOCUS = "(用户未指定额外关注点, 按该类型的通用视角分析)"
+
+
+class PromptTemplateMissing(RuntimeError):
+    """模板缺失 / 为空 / 缺关键占位符; 属部署缺陷, 必须在启动期暴露"""
+
+
+@lru_cache(maxsize=1)
+def system_prompt() -> str:
+    return _read(SYSTEM_TEMPLATE)
+
+
+@lru_cache(maxsize=8)
+def user_template(analysis_type: AnalysisType) -> str:
+    return _read(f"{analysis_type.value}.md")
+
+
+def render_user_prompt(
+    *,
+    analysis_type: AnalysisType,
+    context_json: str,
+    period_days: int,
+    focus: str | None,
+) -> str:
+    # 先替换短占位符, 最后塞 context: 学习文本里若含 {{...}} 不会被二次替换
+    return (
+        user_template(analysis_type)
+        .replace(PERIOD_PLACEHOLDER, str(period_days))
+        .replace(FOCUS_PLACEHOLDER, focus or DEFAULT_FOCUS)
+        .replace(CONTEXT_PLACEHOLDER, context_json)
+    )
+
+
+def assert_templates_present() -> None:
+    """启动闸门: 缺模板直接让服务起不来, 而不是等用户点分析时才 500"""
+    names = [SYSTEM_TEMPLATE, *(f"{item.value}.md" for item in AnalysisType)]
+    absent = [name for name in names if not (TEMPLATE_DIR / name).is_file()]
+    if absent:
+        raise PromptTemplateMissing(
+            f"prompt templates missing: {', '.join(absent)} (dir={TEMPLATE_DIR})"
+        )
+
+    for name in names:
+        if not _read(name):
+            raise PromptTemplateMissing(f"prompt template empty: {name}")
+
+    # 用户模板缺 context 占位符就意味着学习数据永远进不了提示词, 必须拦
+    no_context = [name for name in names[1:] if CONTEXT_PLACEHOLDER not in _read(name)]
+    if no_context:
+        raise PromptTemplateMissing(
+            f"prompt templates missing {CONTEXT_PLACEHOLDER}: {', '.join(no_context)}"
+        )
+
+
+def _read(name: str) -> str:
+    try:
+        return (TEMPLATE_DIR / name).read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        raise PromptTemplateMissing(f"cannot read prompt template {name}") from exc

@@ -1,1 +1,12 @@
+//! M12 AI 智能服务：学习分析的编排与取数。
+//!
+//! 只做「读本用户数据 → 调 ai-service → 校验返回」，**不写任何业务表**。
+//! 变更提案（`plan_change`）与路线生成属后续阶段，不在此模块预埋。
 
+pub mod context;
+pub mod dto;
+pub mod handler;
+pub mod rules;
+pub mod service;
+
+pub use handler::{analyze, status};

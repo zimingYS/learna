@@ -46,6 +46,21 @@
 
 > `updated_at` 只用于判定本次更新是否产生变化，**不进** `ProjectContentItem` 响应（契约未暴露该字段）。
 
+**V1.2 增补记录（2026-11-28，M06 实现期，migration `0009`）**
+
+| 变更 | 位置 | 依据 |
+|---|---|---|
+| `ProjectContent.target_mastery_level` **改可空、去默认值**，既有 `0` 统一置 `NULL` | §5.2 | `0` 是合法 L0 目标，不能当「未设目标」的哨兵（M06 §6） |
+| `MasteryAssessment` / 新增 `MasteryAssessmentEvidence` 落地并补全约束 | §5.4 | M06 §4 方案 A；PRD §7.2 |
+| `OverallMasteryAssessment` / `OverallMastery` 标注**阶段一未建表** | §5.4 | 算法未定（ERD §12 第 6 项）；M06 §10 |
+| 新增 §8.4 掌握度评价域 4 根外键的 `ON DELETE` 行为 | §8.4 | ADR-006 §3 判据推导；M06 §4 |
+| §4.4 ERD 图补 `MASTERY_ASSESSMENT_EVIDENCE` 关系 | §4.4 | migration `0009` |
+| §7 索引建议补 `(project_content_id, assessed_at DESC, id DESC)`、`(owner_id, …)`、`(evidence_id)` | §7 | 历史读路径与「取当前认定 `LIMIT 1`」 |
+
+> ⚠️ `target_mastery_level` 变可空是**契约变更**（OpenAPI 1.9.0 同步）：此前 `NOT NULL DEFAULT 0`
+> 把「用户没填」与「用户填了 L0」压成同一个值，两者已不可区分。迁移统一按「未设目标」处理
+> ——宁可让用户显式确认达标，也不误判达成。
+
 **V1.1 变更记录（2026-11-27）**
 
 | 变更 | 位置 | 依据 |
@@ -330,6 +345,8 @@ erDiagram
 ``` mermaid
 erDiagram
     PROJECT_CONTENT ||--o{ MASTERY_ASSESSMENT : has
+    MASTERY_ASSESSMENT ||--o{ MASTERY_ASSESSMENT_EVIDENCE : cites
+    LEARNING_EVIDENCE ||--o{ MASTERY_ASSESSMENT_EVIDENCE : cited_by
     LEARNING_CONTENT ||--o{ OVERALL_MASTERY_ASSESSMENT : has
     LEARNING_CONTENT ||--o| OVERALL_MASTERY : current
 
@@ -342,6 +359,10 @@ erDiagram
     LEARNING_TASK o|--o{ SCHEDULED_ACTIVITY : schedules
     REVIEW_ITEM o|--o{ SCHEDULED_ACTIVITY : schedules
 ```
+
+> 本图中 `MASTERY_ASSESSMENT` 与 `MASTERY_ASSESSMENT_EVIDENCE` 已落地（migration 0009，
+> 2026-11-28）；`OVERALL_MASTERY_ASSESSMENT` / `OVERALL_MASTERY` 阶段一**不建表**
+> （算法未定），`REVIEW_*` 与 `SCHEDULED_ACTIVITY` 仍未实现。字段与约束见 §5.4。
 
 ### 4.5 项目配置与业务事件 ERD（V1.2）
 
@@ -692,7 +713,7 @@ roadmap（可用部分唯一索引实现）。
 
   content_id              UUID                    FK -\> LearningContent
 
-  target_mastery_level    SMALLINT                0--4
+  target_mastery_level    SMALLINT                0--4，**可空**（NULL = 未设目标）
 
   current_status          VARCHAR(20)             not_started / learning /
                                                   reviewing / achieved /
@@ -711,6 +732,12 @@ roadmap（可用部分唯一索引实现）。
 
 约束：`UNIQUE(project_id, content_id)`；项目 owner 必须与内容 owner
 一致。该约束需要应用服务校验，或在数据库层采用复合外键/触发器加强。
+
+> **实现期修正（2026-11-28，migration 0009）：** `target_mastery_level` 由 `NOT NULL DEFAULT 0`
+> 改为**可空、无默认值**，并把既有 `0` 统一置 `NULL`。理由：`0` 是合法的 L0 目标（「目标是
+> 尚未掌握」是正常诉求），拿它当「未设目标」的哨兵会让两种语义共用一个值。改可空后
+> 「未设目标」有唯一表示 `NULL`，`achieved` 的自动判定才有可靠前置条件。
+> `current_mastery_level` 快照列**未加**——见 §5.4 末尾的说明。
 
 #### ContentTag
 
@@ -885,26 +912,67 @@ message，DB CHECK 是最后一道）。
 
 #### MasteryAssessment
 
+**已落地（2026-11-28，migration 0009 `20261128230000_0009_mastery.sql`）**，表名 `mastery_assessments`。
+
   字段                  类型建议       约束/说明
   --------------------- -------------- ---------------------------
-  id                    UUID           PK
-  owner_id              UUID           FK -\> User
-  project_content_id    UUID           FK -\> ProjectContent
-  system_level          SMALLINT       0--4，可空
-  self_level            SMALLINT       0--4，可空
-  recognized_level      SMALLINT       0--4
-  confidence            NUMERIC(4,3)   0--1
-  disagreement_status   VARCHAR(20)    none / mild / significant
-  assessment_reason     TEXT           评价说明
-  assessment_method     VARCHAR(80)    规则/模型版本
-  assessed_at           TIMESTAMPTZ    NOT NULL
-  confirmed_at          TIMESTAMPTZ    NULL
+  id                    UUID           PK，`DEFAULT gen_random_uuid()`
+  owner_id              UUID           FK -\> User，NOT NULL，`ON DELETE CASCADE`
+  project_content_id    UUID           FK -\> ProjectContent，NOT NULL，`ON DELETE CASCADE`
+  system_level          SMALLINT       0--4，可空；`CHECK (NULL OR 0..4)`
+  self_level            SMALLINT       0--4，可空；`CHECK (NULL OR 0--4)`
+  recognized_level      SMALLINT       0--4，NOT NULL；`CHECK (0--4)`
+  confidence            NUMERIC(4,3)   0--1，可空；`CHECK (NULL OR 0..1)`
+  disagreement_status   VARCHAR(20)    none / mild / significant，可空
+  assessment_reason     TEXT           可空；`CHECK (NULL OR btrim 后非空)`
+  assessment_method     VARCHAR(80)    NOT NULL；`CHECK (btrim 长度 1..80)`
+  assessed_at           TIMESTAMPTZ    NOT NULL `DEFAULT now()`
+  confirmed_at          TIMESTAMPTZ    可空
 
-该表是历史记录，原则上只追加，不覆盖。当前项目认定状态可由最新有效评价投影得到，必要时在
-`ProjectContent` 增加 `current_mastery_level`
-快照字段，但必须明确它是可重建的缓存。
+该表是历史记录，**只追加，不覆盖**：当前项目认定状态由「该 `project_content_id` 下
+`assessed_at DESC` 第一条 `confirmed_at` 非空的行的 `recognized_level`」投影得到（M06 §4 方案 A），
+不在 `ProjectContent` 上加快照列。
+
+实现的六条硬约束：
+
+1. **`disagreement_status` 可比较性** `ck_mastery_assessments_disagreement_comparable`：
+   `CHECK (disagreement_status IS NULL OR (self_level IS NOT NULL AND system_level IS NOT NULL))`。
+   两侧都有等级才谈得上分歧；`NULL`（未比较）与 `'none'`（比较过且一致）是两件事，混成一个值
+   就是伪造一致性（PRD §7.2）。
+2. **`assessment_reason` 非空白** `ck_mastery_assessments_reason`：写空串会丢掉「有没有写理由」
+   这个信号，服务层先把空串归一为 `NULL` 再入库。
+3. **`assessment_method` 是自由文本而非枚举**：阶段一只有 `self_report` / `user_confirm`，
+   阶段二的算法来源会写成 `rule:<版本>`——版本号不该逼着改代码。长度 1..80。
+4. **`owner_id` 冗余存储**：可从 `project_contents → learning_projects` 推导，但列表与全部
+   查询都要按 owner 过滤，存一份避免每次三表 JOIN。取值只在服务层从 `project_contents`
+   读出后写入，**不从客户端取**。
+5. **`confidence` 建了列但阶段一无生产者**，恒为 `NULL`，且**不进 v1 契约**——没有生产者的字段
+   不对外承诺（ADR-007 契约最小承诺）。
+6. **`project_content_id` 级联删**：评价依附于「某项目中的某内容」这个上下文，上下文消失则
+   评价失去指向物；项目 purge 时评价随之消失（与 ADR-006「成果对象禁止删除」不冲突，
+   评价不是独立成果）。
+
+索引：`(project_content_id, assessed_at DESC, id DESC)` 服务历史读路径与「取当前认定
+`LIMIT 1`」；`(owner_id, assessed_at DESC, id DESC)` 服务跨项目查询。
+
+#### MasteryAssessmentEvidence
+
+**已落地（migration 0009）**，表名 `mastery_assessment_evidence`。评价引用的证据
+（M05 `learning_evidence`），多对多。
+
+| 字段 | 类型建议 | 约束/说明 |
+|---|---|---|
+| assessment_id | UUID | PK/FK → MasteryAssessment，`ON DELETE CASCADE` |
+| evidence_id | UUID | PK/FK → LearningEvidence，`ON DELETE CASCADE` |
+
+约束：复合主键 `(assessment_id, evidence_id)`；单条评价最多 20 条证据由服务层限量
+（证据是佐证不是附件堆，超量说明该拆分评价），提交重复 id 去重而不报错；
+证据本体被删（M05 是物理删）后关联随之消失，不留悬空引用。索引
+`(evidence_id)` 支持「这条证据被哪些评价引用过」。
 
 #### OverallMasteryAssessment
+
+**阶段一未建表**（保持本文档原设计，待算法确定后落地）。
 
   字段                 类型建议       约束/说明
   -------------------- -------------- ------------------------
@@ -920,6 +988,8 @@ message，DB CHECK 是最后一道）。
 
 #### OverallMastery
 
+**阶段一未建表**（同上）。
+
   字段                   类型建议       约束/说明
   ---------------------- -------------- ---------------------------------
   owner_id               UUID           PK/FK -\> User
@@ -931,6 +1001,12 @@ message，DB CHECK 是最后一道）。
 
 该表为当前快照；历史以 `OverallMasteryAssessment`
 为准。`(owner_id, content_id)` 唯一。
+
+> **为什么阶段一不建这两张表（M06 §10）：** 总体掌握度的聚合算法未定（ERD §12 第 6 项）。
+> 建一张没有算法填充的空表，会让人误以为「总体掌握」已经可用，而前端拿到空数组无法区分
+> 「没算过」与「算出来是空」。同理 `ProjectContent.current_mastery_level` 快照列也未加——
+> 当前认定由最新评价投影即可，加一列就多一处可能与历史不一致的冗余。
+
 
 #### ReviewItem
 
@@ -1763,6 +1839,12 @@ V1.1 完全没有本域的表。V1.2 按 PRD §9 与 TAD §3.7 建立 11 张表�
 
   MasteryAssessment          `(project_content_id, assessed_at DESC)`      项目掌握评价历史
 
+  MasteryAssessment          `(project_content_id, assessed_at DESC, id DESC)` 同上，实现期加 `id` 兜平局并支持取当前认定 LIMIT 1
+
+  MasteryAssessment          `(owner_id, assessed_at DESC, id DESC)`       跨项目评价查询
+
+  MasteryAssessmentEvidence  `(evidence_id)`                                这条证据被哪些评价引用
+
   OverallMasteryAssessment   `(owner_id, content_id, evaluated_at DESC)`   总体掌握评价历史
 
   ReviewItem                 `(owner_id, status, next_review_at)`          到期复习队列
@@ -1925,7 +2007,23 @@ ReviewItem 建立部分唯一索引，避免同一上下文重复启用同类型
 
 **同一张表两套行为**：`session_contents.content_id` 用 `CASCADE` 与 `project_contents` 的关联行语义一致（纯关联）；内容本体的 `purge` 前置条件（D-26）已保证此时引用为 0，级联只是兜底。
 
-------------------------------------------------------------------------
+### 8.4 掌握度评价域外键删除行为（M06 补充）
+
+按 §8.2 同一套判据推导。评价是**依附于上下文的派生结论**，不是独立成果——「成果对象禁止删除」
+（L4）不适用于它：删掉「某项目里的某内容」这个上下文，评价便失去指向物。
+
+| 子表.列 | 父表 | `ON DELETE` | 归属性质 | 理由 |
+|---|---|---|---|---|
+| `mastery_assessments.project_content_id` | `project_contents` | `CASCADE` | 归属根 | 评价的目标就是这条关联，关联没了评价无所指 |
+| `mastery_assessments.owner_id` | `users` | `CASCADE` | 归属根 | 用户注销即清空 |
+| `mastery_assessment_evidence.assessment_id` | `mastery_assessments` | `CASCADE` | 纯关联 | 无独立历史 |
+| `mastery_assessment_evidence.evidence_id` | `learning_evidence` | `CASCADE` | 纯关联 | 证据本体物理删（M05）后不留悬空引用 |
+
+**注意 `project_contents` 的删除路径**：项目 `purge` 会级联删 `project_contents`，进而级联删
+`mastery_assessments`——这与「学习记录保留并解挂」不冲突，因为学习记录是**事实**（发生过），
+评价是**结论**（对该上下文的判定），结论随上下文消失是正确语义。
+
+---
 
 ## 9. 状态枚举建议
 

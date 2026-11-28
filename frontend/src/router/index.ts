@@ -47,6 +47,12 @@ const routes: RouteRecordRaw[] = [
     component: () => import("../views/SessionsView.vue"),
   },
   {
+    path: "/mastery",
+    name: "mastery",
+    meta: {title: "掌握度评价"},
+    component: () => import("../views/MasteryView.vue"),
+  },
+  {
     path: "/roadmaps",
     name: "roadmaps",
     meta: {title: "规划工作台"},
@@ -57,6 +63,12 @@ const routes: RouteRecordRaw[] = [
     name: "plans",
     meta: {title: "学习计划"},
     component: () => import("../views/PlansView.vue"),
+  },
+  {
+    path: "/ai",
+    name: "ai",
+    meta: {title: "AI 分析"},
+    component: () => import("../views/AiAnalysisView.vue"),
   },
   {
     path: "/reports",
