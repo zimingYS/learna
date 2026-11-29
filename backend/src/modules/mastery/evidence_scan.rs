@@ -6,8 +6,8 @@
 //! - `self_report`：独立证据（`session_id IS NULL` 的 note/link）——最弱。
 //!
 //! **适配边界（M07/M08 完成后接入，明确标记）**：
-//! - [`objective_results`] 是 M08 接入点：现阶段 `test_result` 证据在主路径汇总，
-//!   M08 的练习判分/正确率接入后在该函数并入，评分公式不改（只消费 `objective_count`）；
+//! - [`objective_results`] 是 M08 接入点：已完成且含 approved 题的练习会话**只贡献计数**，
+//!   不产生 learning_evidence 行、不进入 `objective_ids`（ADR-013 D-58）；
 //! - [`review_signals`] 是 M07 接入点：现阶段返回空集。**即使接入也只作正向证据**——
 //!   未复习不等于遗忘，不得因「未复习」产生负项（任务书约束 6）。
 //!
@@ -162,21 +162,22 @@ pub async fn scan(
         digests.push(digest_of(&row, &kind));
     }
 
-    // M08 接入点：客观结果补口（现阶段返回空集）
-    for id in objective_results(conn, owner_id, content_id, project_id).await? {
-        push_unique(&mut objective_ids, id);
-    }
+    // M08 接入点：客观练习结果只贡献计数——`mastery_assessment_evidence.evidence_id`
+    // 的外键指向 `learning_evidence`，练习会话 id 不能冒充证据 id（ADR-013 D-58）
+    let practice_objective_count =
+        objective_results(conn, owner_id, content_id, project_id).await?;
     // M07 接入点：复习信号（现阶段空集）。接入后作**正向**学习记录证据——
     // 未复习不等于遗忘，绝不因缺席复习产生负项
     for id in review_signals().await {
         push_unique(&mut record_ids, id);
     }
 
-    let evidence_count = (objective_ids.len() + record_ids.len() + report_ids.len()) as i64;
+    let evidence_count = (objective_ids.len() + record_ids.len() + report_ids.len()) as i64
+        + practice_objective_count;
 
     Ok(EvidenceScan {
         signals: EvidenceSignals {
-            objective_count: objective_ids.len() as i64,
+            objective_count: objective_ids.len() as i64 + practice_objective_count,
             practice_sessions: practiced.len() as i64,
             session_count: session_ids.len() as i64,
             active_days: days.len() as i64,
@@ -189,18 +190,40 @@ pub async fn scan(
     })
 }
 
-/// M08 接入点：客观练习结果。
+/// M08 接入点：客观练习结果计数。
 ///
-/// 现阶段 `test_result` 证据已在 scan 主路径按活动/独立两条路汇总，本函数返回空集；
-/// M08 的练习判分/正确率落地后在此并入系统判分结果，**评分公式不改**。
+/// 只统计「已交卷 + 含该内容已审核题」的会话，每个会话算一条客观结果；
+/// 未审核题的练习照常记录但不进入统计（PRD §9.4 / ADR-013 D-51）。
+/// **只返回计数**：练习结果没有 `learning_evidence` 行，不能塞进 `objective_ids`
+/// 去挂 `mastery_assessment_evidence`（ADR-013 D-58）。
 async fn objective_results(
     conn: &mut PgConnection,
     owner_id: Uuid,
     content_id: Uuid,
     project_id: Uuid,
-) -> AppResult<Vec<Uuid>> {
-    let _ = (conn, owner_id, content_id, project_id);
-    Ok(Vec::new())
+) -> AppResult<i64> {
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(DISTINCT ps.id) \
+         FROM practice_sessions ps \
+         JOIN practice_answers pa ON pa.practice_session_id = ps.id \
+         JOIN questions q ON q.id = pa.question_id \
+         WHERE ps.owner_id = $1 \
+           AND ps.status = 'completed' \
+           AND ps.project_id = $3 \
+           AND q.review_status = 'approved' \
+           AND pa.is_correct IS NOT NULL \
+           AND EXISTS ( \
+               SELECT 1 FROM question_knowledge_points qkp \
+               WHERE qkp.question_id = q.id AND qkp.content_id = $2 \
+           )",
+    )
+    .bind(owner_id)
+    .bind(content_id)
+    .bind(project_id)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    Ok(count)
 }
 
 /// M07 接入点：复习反馈信号（现阶段恒为空集）。

@@ -44,6 +44,16 @@ const navItems: { to: string; label: string; paths: string[] }[] = [
     paths: ["M3 12a9 9 0 1 0 9-9", "M3 4v5h5", "M12 8v4l3 2"],
   },
   {
+    to: "/questions",
+    label: "题库",
+    paths: ["M4 5h16v14H4Z", "M8 9h8M8 13h6"],
+  },
+  {
+    to: "/practice",
+    label: "练习",
+    paths: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z", "M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z", "M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"],
+  },
+  {
     to: "/plans",
     label: "学习计划",
     paths: [

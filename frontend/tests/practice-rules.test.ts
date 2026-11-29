@@ -1,0 +1,37 @@
+import {describe, expect, it} from "vitest";
+import {
+  answerDisplay,
+  buildAnswer,
+  PHASE1_PRACTICE_MODES,
+} from "../src/views/practice/practice-rules.ts";
+
+describe("练习作答规则", () => {
+  it("四类客观题构造服务端结构", () => {
+    expect(buildAnswer("single_choice", "B")).toEqual({option_key: "B"});
+    expect(buildAnswer("multiple_choice", ["A", "C"])).toEqual({option_keys: ["A", "C"]});
+    expect(buildAnswer("true_false", true)).toEqual({value: true});
+    expect(buildAnswer("fill_blank", "Rust\nowner\n")).toEqual({blanks: ["Rust", "owner"]});
+  });
+
+  it("未作答与空多选不会伪造答案", () => {
+    expect(buildAnswer("multiple_choice", [])).toEqual({option_keys: []});
+    expect(buildAnswer("fill_blank", "  ")).toEqual({blanks: []});
+  });
+
+  it("答案展示与题型对应", () => {
+    expect(answerDisplay("single_choice", {option_key: "B"})).toBe("B");
+    expect(answerDisplay("multiple_choice", {option_keys: ["A", "C"]})).toBe("A, C");
+    expect(answerDisplay("true_false", {value: false})).toBe("错误");
+    expect(answerDisplay("fill_blank", {blanks: ["Rust", "owner"]})).toBe("Rust / owner");
+    expect(answerDisplay("single_choice", null)).toBe("未作答");
+  });
+
+  it("Phase 1 只暴露四种模式", () => {
+    expect(PHASE1_PRACTICE_MODES.map((item) => item.value)).toEqual([
+      "knowledge_point",
+      "random",
+      "wrong_question",
+      "custom",
+    ]);
+  });
+});

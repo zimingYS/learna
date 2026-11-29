@@ -402,3 +402,95 @@ string_enum! {
         System => "system",
     }
 }
+string_enum! {
+    /// 题型（PRD §9.1）。Phase 1 只开放前四类；其余在创建/修订时返回 422（ADR-013 D-47）。
+    QuestionType {
+        SingleChoice => "single_choice",
+        MultipleChoice => "multiple_choice",
+        TrueFalse => "true_false",
+        FillBlank => "fill_blank",
+        ShortAnswer => "short_answer",
+        Calculation => "calculation",
+        Programming => "programming",
+        Essay => "essay",
+        Translation => "translation",
+    }
+}
+
+string_enum! {
+    /// 题目来源（ERD V1.2 §5.7）。
+    QuestionSource {
+        UserCreated => "user_created",
+        AiGenerated => "ai_generated",
+        Imported => "imported",
+        ImageOcr => "image_ocr",
+    }
+}
+
+string_enum! {
+    /// 题目审核状态（PRD §9.4）。每次进入 `approved` 都必须写审核留痕。
+    QuestionReviewStatus {
+        Draft => "draft",
+        PendingReview => "pending_review",
+        Approved => "approved",
+        Rejected => "rejected",
+    }
+}
+
+string_enum! {
+    /// 题目版本创建者与审核操作者（ERD V1.2 §5.7）。
+    ///
+    /// 与 [`CreatedSource`] 区分：本枚举只有 `user` / `ai` 两值，不承载 `template`。
+    QuestionActor {
+        User => "user",
+        Ai => "ai",
+    }
+}
+
+string_enum! {
+    /// 练习模式（ERD V1.2 §5.7）。
+    ///
+    /// Phase 1 开放 `knowledge_point` / `random` / `wrong_question` / `custom`；
+    /// `question_set` 与 `timed` 随题组、限时测试一起在后续阶段开放。
+    PracticeMode {
+        KnowledgePoint => "knowledge_point",
+        Random => "random",
+        WrongQuestion => "wrong_question",
+        Custom => "custom",
+        QuestionSet => "question_set",
+        Timed => "timed",
+    }
+}
+
+string_enum! {
+    /// 练习会话状态（ERD V1.2 §5.7）。
+    PracticeSessionStatus {
+        InProgress => "in_progress",
+        Completed => "completed",
+        Abandoned => "abandoned",
+    }
+}
+
+string_enum! {
+    /// 判分来源（PRD §9.3）。
+    ///
+    /// AI 评分只能是 `ai_assisted`，不得伪装成权威判分；用户改判写 `user_corrected`。
+    PracticeGradedBy {
+        Auto => "auto",
+        SelfRated => "self",
+        AiAssisted => "ai_assisted",
+        UserCorrected => "user_corrected",
+    }
+}
+
+string_enum! {
+    /// 错题处置状态（ERD V1.2 §5.7）。
+    ///
+    /// 与 [`ReviewItemStatus`] **同名不同义**，不要合并（ERD §9 提醒）。
+    /// `mastered` 是可被推翻的用户判断，回到 `active` 时不清空历史计数。
+    WrongQuestionStatus {
+        Active => "active",
+        Mastered => "mastered",
+        Ignored => "ignored",
+    }
+}

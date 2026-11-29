@@ -1,5 +1,7 @@
 use crate::app_state::AppState;
-use crate::router::{ai, auth, content, health, mastery, planning, project, review, session};
+use crate::router::{
+    ai, auth, content, health, mastery, planning, practice, project, question, review, session,
+};
 use crate::shared::middleware::{auth_middleware, request_id_middleware};
 use axum::{Router, middleware};
 
@@ -20,6 +22,9 @@ pub fn build_router(state: AppState) -> Router {
         .nest("/reviews", review::router())
         .nest("/review-policies", review::policy_router())
         .nest("/review-shares", review::share_router())
+        .nest("/questions", question::router())
+        .nest("/wrong-questions", question::wrong_question_router())
+        .nest("/practice-sessions", practice::router())
         .nest("/projects", projects)
         .layer(middleware::from_fn_with_state(
             state.clone(),

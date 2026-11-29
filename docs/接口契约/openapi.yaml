@@ -2965,6 +2965,436 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationError"
 
+  # ==================== 题库与练习（M08 Phase 1，2026-11-29） ====================
+
+  /api/v1/questions:
+    x-learna-module: question
+    x-learna-status: implemented
+    get:
+      tags: [questions]
+      summary: 题库列表
+      description: |
+        默认排除 `archived_at` 非空的题。列表**不返回** `answer_payload` / `analysis` /
+        `options.is_correct`——这些字段只在题目详情返回（操作者即所有者）。
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: question_type
+          in: query
+          schema:
+            $ref: "#/components/schemas/QuestionType"
+        - name: review_status
+          in: query
+          schema:
+            $ref: "#/components/schemas/QuestionReviewStatus"
+        - name: source
+          in: query
+          schema:
+            $ref: "#/components/schemas/QuestionSource"
+        - name: content_id
+          in: query
+          description: 按关联知识点过滤（question_knowledge_points.content_id）
+          schema:
+            type: string
+            format: uuid
+        - name: keyword
+          in: query
+          description: 按当前版本 stem 模糊搜索（最多 100 字）
+          schema:
+            type: string
+            maxLength: 100
+        - name: include_archived
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: 题目列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuestionListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [questions]
+      summary: 创建题目
+      description: |
+        创建题目 + 版本 1 + 选项 + 知识点 + 审核留痕（单事务）。
+        Phase 1 只接受 `single_choice` / `multiple_choice` / `true_false` / `fill_blank`；
+        `review_status` 只接受 `draft` / `approved`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateQuestionRequest"
+      responses:
+        "200":
+          description: 新建题目详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuestionDetailEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: knowledge_point_ids 中存在不属于当前用户的内容
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/questions/{question_id}:
+    x-learna-module: question
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/QuestionId"
+    get:
+      tags: [questions]
+      summary: 题目详情
+      description: 返回当前版本完整内容（含 `answer_payload`、`options.is_correct`、`analysis`）。
+      responses:
+        "200":
+          description: 题目详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuestionDetailEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [questions]
+      summary: 修订题目
+      description: |
+        内容字段（`stem` / `answer_payload` / `options` / `analysis`）任一变化生成新版本；
+        `difficulty` 与 `knowledge_point_ids` 直接更新，不产生版本。
+        `question_type` / `source` / `review_status` 不可通过本接口修改（出现即 422）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateQuestionRequest"
+      responses:
+        "200":
+          description: 修订后的题目详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuestionDetailEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [questions]
+      summary: 归档题目
+      description: 写 `archived_at`，不物理删除；历史作答保留。重复归档幂等 200。
+      responses:
+        "200":
+          description: 归档后的题目详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuestionDetailEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/questions/{question_id}/versions:
+    x-learna-module: question
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/QuestionId"
+    get:
+      tags: [questions]
+      summary: 版本历史
+      description: 按 `version_no DESC` 返回全部版本（含答案与解析，仅所有者可读）。
+      responses:
+        "200":
+          description: 版本历史
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuestionVersionListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/questions/{question_id}/review:
+    x-learna-module: question
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/QuestionId"
+    post:
+      tags: [questions]
+      summary: 题目审核
+      description: |
+        状态机：`draft -> pending_review`（submit）、`pending_review -> approved`（approve）、
+        `pending_review -> rejected`（reject，理由必填）。非法迁移返回 409。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewQuestionRequest"
+      responses:
+        "200":
+          description: 审核后的题目详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuestionDetailEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/practice-sessions:
+    x-learna-module: practice
+    x-learna-status: implemented
+    get:
+      tags: [practice-sessions]
+      summary: 练习历史
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/PracticeSessionStatus"
+        - name: mode
+          in: query
+          schema:
+            $ref: "#/components/schemas/PracticeMode"
+        - name: project_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: content_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 练习历史
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PracticeSessionListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [practice-sessions]
+      summary: 开始练习
+      description: |
+        Phase 1 支持 `knowledge_point` / `random` / `custom` / `wrong_question`；
+        `question_set` / `timed` 返回 422。抽题只取未归档题，`knowledge_point` 与 `random`
+        只取 `approved` 题；`custom` 允许指定未审核题作临时练习。
+        返回题目**不含答案、解析与选项正确性**。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartPracticeRequest"
+      responses:
+        "200":
+          description: 会话与题目列表（不含答案）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PracticeStartEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: content_id / project_id / question_ids 不属于当前用户
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/practice-sessions/{session_id}:
+    x-learna-module: practice
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/PracticeSessionId"
+    get:
+      tags: [practice-sessions]
+      summary: 练习结果
+      description: 返回会话与逐题结果（含正确答案与解析；未作答行为空）。
+      responses:
+        "200":
+          description: 练习结果
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PracticeResultEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/practice-sessions/{session_id}/answers:
+    x-learna-module: practice
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/PracticeSessionId"
+    post:
+      tags: [practice-sessions]
+      summary: 提交单题作答
+      description: |
+        单事务：锁会话与作答行 → 按题型判分 → 更新作答与计数 → 答错 UPSERT 错题状态。
+        已交卷会话、重复提交同一题返回 409；作答结构与题型不符返回 422。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitAnswerRequest"
+      responses:
+        "200":
+          description: 判分结果（含正确答案与解析）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubmitAnswerEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/practice-sessions/{session_id}/submit:
+    x-learna-module: practice
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/PracticeSessionId"
+    post:
+      tags: [practice-sessions]
+      summary: 交卷
+      description: 仅 `in_progress` 会话可交卷；重复交卷返回 409。
+      responses:
+        "200":
+          description: 已交卷的会话
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PracticeSessionEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/wrong-questions:
+    x-learna-module: question
+    x-learna-status: implemented
+    get:
+      tags: [wrong-questions]
+      summary: 错题本
+      description: 默认只返回 `active`；`status=all` 返回全部状态。按 `last_wrong_at DESC` 排序。
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, mastered, ignored, all]
+            default: active
+        - name: project_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: content_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 错题列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WrongQuestionListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [wrong-questions]
+      summary: 手动加入错题本
+      description: 已存在同一 owner + project + question 时重新激活，不清空历史计数。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateWrongQuestionRequest"
+      responses:
+        "200":
+          description: 错题状态
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WrongQuestionEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/wrong-questions/{wrong_question_id}:
+    x-learna-module: question
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/WrongQuestionId"
+    patch:
+      tags: [wrong-questions]
+      summary: 标记错题状态
+      description: 仅接受 `active` / `mastered` / `ignored`；`mastered` 可被推翻回 `active`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateWrongQuestionRequest"
+      responses:
+        "200":
+          description: 错题状态
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WrongQuestionEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -3110,6 +3540,30 @@ components:
       in: path
       required: true
       description: 复习队列项 UUID
+      schema:
+        type: string
+        format: uuid
+    QuestionId:
+      name: question_id
+      in: path
+      required: true
+      description: 题目 UUID
+      schema:
+        type: string
+        format: uuid
+    PracticeSessionId:
+      name: session_id
+      in: path
+      required: true
+      description: 练习会话 UUID
+      schema:
+        type: string
+        format: uuid
+    WrongQuestionId:
+      name: wrong_question_id
+      in: path
+      required: true
+      description: 错题状态 UUID
       schema:
         type: string
         format: uuid
@@ -5909,3 +6363,746 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/ReviewShare"
+    # ==================== 题库与练习（M08 Phase 1） ====================
+
+    QuestionType:
+      type: string
+      description: |
+        Phase 1 只开放 `single_choice` / `multiple_choice` / `true_false` / `fill_blank`；
+        其余题型创建或修订时返回 422（ADR-013 D-47）。
+      enum:
+        - single_choice
+        - multiple_choice
+        - true_false
+        - fill_blank
+        - short_answer
+        - calculation
+        - programming
+        - essay
+        - translation
+
+    QuestionSource:
+      type: string
+      enum: [user_created, ai_generated, imported, image_ocr]
+
+    QuestionReviewStatus:
+      type: string
+      enum: [draft, pending_review, approved, rejected]
+
+    QuestionVersionCreatedBy:
+      type: string
+      enum: [user, ai]
+
+    PracticeMode:
+      type: string
+      enum: [knowledge_point, random, wrong_question, custom, question_set, timed]
+
+    PracticeSessionStatus:
+      type: string
+      enum: [in_progress, completed, abandoned]
+
+    PracticeGradedBy:
+      type: string
+      description: AI 评分只能标为 `ai_assisted`；用户改判为 `user_corrected`（PRD §9.3）。
+      enum: [auto, self, ai_assisted, user_corrected]
+
+    WrongQuestionStatus:
+      type: string
+      enum: [active, mastered, ignored]
+
+    QuestionOptionInput:
+      type: object
+      required: [option_key, content, is_correct]
+      properties:
+        option_key:
+          type: string
+          minLength: 1
+          maxLength: 10
+        content:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        is_correct:
+          type: boolean
+
+    QuestionOption:
+      type: object
+      required: [option_key, content, is_correct, sequence_no]
+      properties:
+        option_key:
+          type: string
+        content:
+          type: string
+        is_correct:
+          type: boolean
+        sequence_no:
+          type: integer
+
+    PracticeQuestionOption:
+      type: object
+      description: 练习中的选项不返回 `is_correct`（答案绝不下发）
+      required: [option_key, content, sequence_no]
+      properties:
+        option_key:
+          type: string
+        content:
+          type: string
+        sequence_no:
+          type: integer
+
+    KnowledgePointRef:
+      type: object
+      required: [content_id, title, is_primary]
+      properties:
+        content_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        is_primary:
+          type: boolean
+
+    QuestionSummary:
+      type: object
+      description: 题库列表项；不含答案、解析与选项正确性
+      required:
+        - id
+        - question_type
+        - source
+        - review_status
+        - stem
+        - version_no
+        - knowledge_points
+        - attempt_count
+        - correct_count
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        question_type:
+          $ref: "#/components/schemas/QuestionType"
+        source:
+          $ref: "#/components/schemas/QuestionSource"
+        review_status:
+          $ref: "#/components/schemas/QuestionReviewStatus"
+        difficulty:
+          type: ["integer", "null"]
+          minimum: 1
+          maximum: 5
+        stem:
+          type: string
+        version_no:
+          type: integer
+        knowledge_points:
+          type: array
+          items:
+            $ref: "#/components/schemas/KnowledgePointRef"
+        attempt_count:
+          type: integer
+        correct_count:
+          type: integer
+        archived_at:
+          type: ["string", "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    QuestionDetail:
+      type: object
+      description: 题目详情（仅所有者可读，含答案与解析）
+      required:
+        - id
+        - question_type
+        - source
+        - review_status
+        - stem
+        - version_no
+        - answer_payload
+        - answer_schema_version
+        - options
+        - knowledge_points
+        - attempt_count
+        - correct_count
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        question_type:
+          $ref: "#/components/schemas/QuestionType"
+        source:
+          $ref: "#/components/schemas/QuestionSource"
+        review_status:
+          $ref: "#/components/schemas/QuestionReviewStatus"
+        difficulty:
+          type: ["integer", "null"]
+          minimum: 1
+          maximum: 5
+        stem:
+          type: string
+        version_no:
+          type: integer
+        answer_payload:
+          type: object
+          description: 按题型分派的结构（ADR-013 D-47）
+        answer_schema_version:
+          type: string
+          example: v1
+        analysis:
+          type: ["string", "null"]
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuestionOption"
+        knowledge_points:
+          type: array
+          items:
+            $ref: "#/components/schemas/KnowledgePointRef"
+        attempt_count:
+          type: integer
+        correct_count:
+          type: integer
+        archived_at:
+          type: ["string", "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    QuestionVersion:
+      type: object
+      required:
+        - id
+        - version_no
+        - stem
+        - answer_payload
+        - answer_schema_version
+        - created_by
+        - options
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        version_no:
+          type: integer
+        stem:
+          type: string
+        answer_payload:
+          type: object
+        answer_schema_version:
+          type: string
+        analysis:
+          type: ["string", "null"]
+        created_by:
+          $ref: "#/components/schemas/QuestionVersionCreatedBy"
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuestionOption"
+        created_at:
+          type: string
+          format: date-time
+
+    CreateQuestionRequest:
+      type: object
+      required: [question_type, stem, answer_payload]
+      properties:
+        question_type:
+          $ref: "#/components/schemas/QuestionType"
+        stem:
+          type: string
+          minLength: 1
+          maxLength: 20000
+        answer_payload:
+          type: object
+        options:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/QuestionOptionInput"
+        analysis:
+          type: string
+          maxLength: 20000
+        difficulty:
+          type: integer
+          minimum: 1
+          maximum: 5
+        knowledge_point_ids:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+        review_status:
+          type: string
+          enum: [draft, approved]
+          default: approved
+
+    UpdateQuestionRequest:
+      type: object
+      description: 至少提供一个字段；`question_type` / `source` / `review_status` 不可修改
+      minProperties: 1
+      properties:
+        stem:
+          type: string
+          minLength: 1
+          maxLength: 20000
+        answer_payload:
+          type: object
+        options:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/QuestionOptionInput"
+        analysis:
+          type: ["string", "null"]
+          maxLength: 20000
+        difficulty:
+          type: ["integer", "null"]
+          minimum: 1
+          maximum: 5
+        knowledge_point_ids:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+
+    ReviewQuestionRequest:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [submit, approve, reject]
+        reason:
+          type: string
+          maxLength: 500
+          description: "`reject` 时必填"
+
+    QuestionListData:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuestionSummary"
+        total:
+          type: integer
+
+    PracticeSession:
+      type: object
+      required:
+        - id
+        - mode
+        - status
+        - started_at
+        - total_questions
+        - answered_count
+        - correct_count
+      properties:
+        id:
+          type: string
+          format: uuid
+        mode:
+          $ref: "#/components/schemas/PracticeMode"
+        project_id:
+          type: ["string", "null"]
+          format: uuid
+        content_id:
+          type: ["string", "null"]
+          format: uuid
+        time_limit_seconds:
+          type: ["integer", "null"]
+        status:
+          $ref: "#/components/schemas/PracticeSessionStatus"
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: ["string", "null"]
+          format: date-time
+        total_questions:
+          type: integer
+        answered_count:
+          type: integer
+        correct_count:
+          type: integer
+        learning_session_id:
+          type: ["string", "null"]
+          format: uuid
+
+    PracticeQuestion:
+      type: object
+      description: 练习中的题目，不含答案与解析
+      required: [question_id, version_id, sequence_no, question_type, stem, options, knowledge_point_ids]
+      properties:
+        question_id:
+          type: string
+          format: uuid
+        version_id:
+          type: string
+          format: uuid
+        sequence_no:
+          type: integer
+        question_type:
+          $ref: "#/components/schemas/QuestionType"
+        stem:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/PracticeQuestionOption"
+        knowledge_point_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+
+    StartPracticeRequest:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          $ref: "#/components/schemas/PracticeMode"
+        content_id:
+          type: string
+          format: uuid
+          description: "`knowledge_point` 模式必填"
+        project_id:
+          type: string
+          format: uuid
+        question_ids:
+          type: array
+          maxItems: 100
+          description: "`custom` 模式必填，1–100 个"
+          items:
+            type: string
+            format: uuid
+        question_count:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+
+    PracticeStartData:
+      type: object
+      required: [session, questions]
+      properties:
+        session:
+          $ref: "#/components/schemas/PracticeSession"
+        questions:
+          type: array
+          items:
+            $ref: "#/components/schemas/PracticeQuestion"
+
+    SubmitAnswerRequest:
+      type: object
+      required: [question_id, answer]
+      properties:
+        question_id:
+          type: string
+          format: uuid
+        answer:
+          type: object
+          description: 按题型分派的结构，例如 `{"option_key":"A"}` 或 `{"value":true}`
+        duration_seconds:
+          type: integer
+          minimum: 0
+
+    SubmitAnswerResult:
+      type: object
+      required:
+        - question_id
+        - is_correct
+        - score
+        - max_score
+        - graded_by
+        - correct_answer
+        - answered_count
+        - correct_count
+        - session_status
+      properties:
+        question_id:
+          type: string
+          format: uuid
+        is_correct:
+          type: boolean
+        score:
+          type: number
+        max_score:
+          type: number
+        graded_by:
+          $ref: "#/components/schemas/PracticeGradedBy"
+        correct_answer:
+          type: object
+        analysis:
+          type: ["string", "null"]
+        answered_count:
+          type: integer
+        correct_count:
+          type: integer
+        session_status:
+          $ref: "#/components/schemas/PracticeSessionStatus"
+
+    PracticeAnswerDetail:
+      type: object
+      required:
+        - question_id
+        - version_id
+        - sequence_no
+        - question_type
+        - stem
+        - options
+        - knowledge_point_ids
+      properties:
+        question_id:
+          type: string
+          format: uuid
+        version_id:
+          type: string
+          format: uuid
+        sequence_no:
+          type: integer
+        question_type:
+          $ref: "#/components/schemas/QuestionType"
+        stem:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuestionOption"
+        knowledge_point_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        user_answer:
+          type: ["object", "null"]
+        correct_answer:
+          type: ["object", "null"]
+        is_correct:
+          type: ["boolean", "null"]
+        score:
+          type: ["number", "null"]
+        max_score:
+          type: ["number", "null"]
+        graded_by:
+          anyOf:
+            - $ref: "#/components/schemas/PracticeGradedBy"
+            - type: "null"
+        analysis:
+          type: ["string", "null"]
+        answered_at:
+          type: ["string", "null"]
+          format: date-time
+        duration_seconds:
+          type: ["integer", "null"]
+
+    PracticeResultData:
+      type: object
+      required: [session, answers]
+      properties:
+        session:
+          $ref: "#/components/schemas/PracticeSession"
+        answers:
+          type: array
+          items:
+            $ref: "#/components/schemas/PracticeAnswerDetail"
+
+    WrongQuestion:
+      type: object
+      required:
+        - id
+        - question_id
+        - question_type
+        - stem
+        - wrong_count
+        - consecutive_correct
+        - status
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        question_id:
+          type: string
+          format: uuid
+        question_type:
+          $ref: "#/components/schemas/QuestionType"
+        stem:
+          type: string
+        project_id:
+          type: ["string", "null"]
+          format: uuid
+        wrong_count:
+          type: integer
+        consecutive_correct:
+          type: integer
+        status:
+          $ref: "#/components/schemas/WrongQuestionStatus"
+        last_wrong_at:
+          type: ["string", "null"]
+          format: date-time
+        mastered_at:
+          type: ["string", "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        knowledge_points:
+          type: array
+          items:
+            $ref: "#/components/schemas/KnowledgePointRef"
+
+    CreateWrongQuestionRequest:
+      type: object
+      required: [question_id]
+      properties:
+        question_id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+
+    UpdateWrongQuestionRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [active, mastered, ignored]
+
+    WrongQuestionListData:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WrongQuestion"
+        total:
+          type: integer
+
+    QuestionListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/QuestionListData"
+
+    QuestionDetailEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/QuestionDetail"
+
+    QuestionVersionListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [items, total]
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/QuestionVersion"
+                total:
+                  type: integer
+
+    PracticeSessionListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [items, total]
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/PracticeSession"
+                total:
+                  type: integer
+
+    PracticeSessionEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/PracticeSession"
+
+    PracticeStartEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/PracticeStartData"
+
+    PracticeResultEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/PracticeResultData"
+
+    SubmitAnswerEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/SubmitAnswerResult"
+
+    WrongQuestionListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/WrongQuestionListData"
+
+    WrongQuestionEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/WrongQuestion"
