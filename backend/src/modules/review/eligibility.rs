@@ -60,7 +60,12 @@ pub fn check(input: &EligibilityInput) -> Eligibility {
 mod tests {
     use super::*;
 
-    fn input(ct: ContentType, rt: ReviewType, has_session: bool, level: Option<i16>) -> EligibilityInput {
+    fn input(
+        ct: ContentType,
+        rt: ReviewType,
+        has_session: bool,
+        level: Option<i16>,
+    ) -> EligibilityInput {
         EligibilityInput {
             content_type: ct,
             review_type: rt,
@@ -72,7 +77,12 @@ mod tests {
     #[test]
     fn no_session_means_needs_first_session() {
         assert_eq!(
-            check(&input(ContentType::KnowledgePoint, ReviewType::SpacedRepetition, false, Some(2))),
+            check(&input(
+                ContentType::KnowledgePoint,
+                ReviewType::SpacedRepetition,
+                false,
+                Some(2)
+            )),
             Eligibility::NeedsFirstSession
         );
     }
@@ -80,7 +90,12 @@ mod tests {
     #[test]
     fn completed_session_with_level_makes_eligible() {
         assert_eq!(
-            check(&input(ContentType::KnowledgePoint, ReviewType::SpacedRepetition, true, Some(2))),
+            check(&input(
+                ContentType::KnowledgePoint,
+                ReviewType::SpacedRepetition,
+                true,
+                Some(2)
+            )),
             Eligibility::Eligible
         );
     }
@@ -88,7 +103,12 @@ mod tests {
     #[test]
     fn l0_gets_special_handling() {
         assert_eq!(
-            check(&input(ContentType::KnowledgePoint, ReviewType::SpacedRepetition, true, Some(0))),
+            check(&input(
+                ContentType::KnowledgePoint,
+                ReviewType::SpacedRepetition,
+                true,
+                Some(0)
+            )),
             Eligibility::L0Special
         );
     }
@@ -96,7 +116,12 @@ mod tests {
     #[test]
     fn l0_manual_review_still_allowed() {
         assert_eq!(
-            check(&input(ContentType::KnowledgePoint, ReviewType::Manual, true, Some(0))),
+            check(&input(
+                ContentType::KnowledgePoint,
+                ReviewType::Manual,
+                true,
+                Some(0)
+            )),
             Eligibility::Eligible
         );
     }
@@ -104,7 +129,12 @@ mod tests {
     #[test]
     fn wrong_question_is_unsupported() {
         assert_eq!(
-            check(&input(ContentType::KnowledgePoint, ReviewType::WrongQuestion, true, Some(2))),
+            check(&input(
+                ContentType::KnowledgePoint,
+                ReviewType::WrongQuestion,
+                true,
+                Some(2)
+            )),
             Eligibility::UnsupportedType
         );
     }
@@ -113,7 +143,12 @@ mod tests {
     fn no_level_yet_is_eligible() {
         // 还没做过掌握度评价 → 不是 L0，正常进队列
         assert_eq!(
-            check(&input(ContentType::SkillPoint, ReviewType::SpacedRepetition, true, None)),
+            check(&input(
+                ContentType::SkillPoint,
+                ReviewType::SpacedRepetition,
+                true,
+                None
+            )),
             Eligibility::Eligible
         );
     }

@@ -56,8 +56,17 @@ mod tests {
 
     #[test]
     fn all_content_types_accept_all_feedback() {
-        for ct in [ContentType::KnowledgePoint, ContentType::SkillPoint, ContentType::LanguageItem] {
-            for fb in [ReviewPerformance::Again, ReviewPerformance::Hard, ReviewPerformance::Good, ReviewPerformance::Easy] {
+        for ct in [
+            ContentType::KnowledgePoint,
+            ContentType::SkillPoint,
+            ContentType::LanguageItem,
+        ] {
+            for fb in [
+                ReviewPerformance::Again,
+                ReviewPerformance::Hard,
+                ReviewPerformance::Good,
+                ReviewPerformance::Easy,
+            ] {
                 assert!(validate_feedback(ct, fb), "{ct:?} should accept {fb:?}");
             }
         }

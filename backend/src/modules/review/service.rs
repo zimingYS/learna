@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::dto::{
     AcceptProposalRequest, CreateReviewItemRequest, RescheduleHistoryDto, RescheduleRequest,
-    ReviewItemListData, ReviewItemDto, ReviewItemQuery, ReviewItemRow, ReviewPolicyDto,
+    ReviewItemDto, ReviewItemListData, ReviewItemQuery, ReviewItemRow, ReviewPolicyDto,
     ReviewRecordDto, ReviewRecordListData, SubmitReviewRequest, UpsertPolicyRequest,
 };
 use super::scheduler::{self, SchedulerState};
@@ -30,7 +30,10 @@ pub async fn list(
     query: &ReviewItemQuery,
 ) -> AppResult<ReviewItemListData> {
     let page = query.page.unwrap_or(1).max(1);
-    let page_size = query.page_size.unwrap_or(DEFAULT_PAGE_SIZE).clamp(1, MAX_PAGE_SIZE);
+    let page_size = query
+        .page_size
+        .unwrap_or(DEFAULT_PAGE_SIZE)
+        .clamp(1, MAX_PAGE_SIZE);
     let offset = (page - 1) * page_size;
 
     let now = Utc::now();
@@ -58,19 +61,16 @@ pub async fn list(
         _ => {}
     }
 
-    if let Some(status) = &query.status {
-        if query.due.is_none() {
-            conditions.push(format!("ri.status = '{}'", status.as_str()));
-        }
+    if let Some(status) = &query.status
+        && query.due.is_none()
+    {
+        conditions.push(format!("ri.status = '{}'", status.as_str()));
     }
 
     let where_clause = conditions.join(" AND ");
 
-    let count_sql = format!(
-        "SELECT COUNT(*) FROM review_items ri WHERE {where_clause}"
-    );
-    let mut count_q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(count_sql))
-        .bind(owner_id);
+    let count_sql = format!("SELECT COUNT(*) FROM review_items ri WHERE {where_clause}");
+    let mut count_q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(count_sql)).bind(owner_id);
     for b in &binds {
         count_q = count_q.bind(b.as_str());
     }
@@ -96,11 +96,7 @@ pub async fn list(
     Ok(ReviewItemListData { items, total })
 }
 
-pub async fn fetch(
-    conn: &mut PgConnection,
-    owner_id: Uuid,
-    id: Uuid,
-) -> AppResult<ReviewItemDto> {
+pub async fn fetch(conn: &mut PgConnection, owner_id: Uuid, id: Uuid) -> AppResult<ReviewItemDto> {
     let sql = format!(
         "SELECT ri.{cols}, lc.title AS content_title, lc.content_type AS content_type_str, \
          (SELECT COUNT(*) FROM review_records rr WHERE rr.review_item_id = ri.id) AS record_count \
@@ -129,14 +125,13 @@ pub async fn create(
     let review_type = req.review_type.unwrap_or(ReviewType::SpacedRepetition);
 
     let (scope_type, project_content_id, content_id) = if let Some(pc_id) = req.project_content_id {
-        let pc_row = sqlx::query(
-            "SELECT content_id FROM project_contents WHERE id = $1 AND owner_id = $2",
-        )
-        .bind(pc_id)
-        .bind(owner_id)
-        .fetch_optional(&mut *conn)
-        .await?
-        .ok_or_else(|| AppError::NotFound("项目内容关联不存在".to_string()))?;
+        let pc_row =
+            sqlx::query("SELECT content_id FROM project_contents WHERE id = $1 AND owner_id = $2")
+                .bind(pc_id)
+                .bind(owner_id)
+                .fetch_optional(&mut *conn)
+                .await?
+                .ok_or_else(|| AppError::NotFound("项目内容关联不存在".to_string()))?;
 
         let content_id: Uuid = pc_row.get("content_id");
         (ReviewScopeType::ProjectContent, Some(pc_id), content_id)
@@ -322,11 +317,7 @@ pub async fn submit(
 
 // ==================== 暂停 / 恢复 / 归档 ====================
 
-pub async fn pause(
-    conn: &mut PgConnection,
-    owner_id: Uuid,
-    id: Uuid,
-) -> AppResult<ReviewItemDto> {
+pub async fn pause(conn: &mut PgConnection, owner_id: Uuid, id: Uuid) -> AppResult<ReviewItemDto> {
     let row = sqlx::query(
         "UPDATE review_items SET status = 'paused', auto_review_enabled = false, updated_at = now() \
          WHERE id = $1 AND owner_id = $2 AND status = 'active' RETURNING id",
@@ -345,11 +336,7 @@ pub async fn pause(
     fetch(conn, owner_id, id).await
 }
 
-pub async fn resume(
-    conn: &mut PgConnection,
-    owner_id: Uuid,
-    id: Uuid,
-) -> AppResult<ReviewItemDto> {
+pub async fn resume(conn: &mut PgConnection, owner_id: Uuid, id: Uuid) -> AppResult<ReviewItemDto> {
     let item_row = sqlx::query(sqlx::AssertSqlSafe(format!(
         "SELECT {ROW_COLUMNS} FROM review_items WHERE id = $1 AND owner_id = $2"
     )))
@@ -431,12 +418,11 @@ pub async fn list_records(
     let page_size = page_size.clamp(1, MAX_PAGE_SIZE);
     let offset = (page - 1) * page_size;
 
-    let total: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM review_records WHERE review_item_id = $1",
-    )
-    .bind(item_id)
-    .fetch_one(&mut *conn)
-    .await?;
+    let total: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM review_records WHERE review_item_id = $1")
+            .bind(item_id)
+            .fetch_one(&mut *conn)
+            .await?;
 
     let rows = sqlx::query(
         "SELECT id, review_item_id, learning_session_id, reviewed_at, performance, \
@@ -666,9 +652,8 @@ pub async fn reschedule(
     .ok_or_else(|| AppError::NotFound("复习队列项不存在".to_string()))?;
 
     let original_next: Option<chrono::DateTime<Utc>> = item_row.get("next_review_at");
-    let original = original_next.ok_or_else(|| {
-        AppError::Validation("该队列项尚未设置下次复习日期".to_string())
-    })?;
+    let original = original_next
+        .ok_or_else(|| AppError::Validation("该队列项尚未设置下次复习日期".to_string()))?;
 
     // 写延期历史
     sqlx::query(
@@ -684,13 +669,11 @@ pub async fn reschedule(
     .await?;
 
     // 更新 next_review_at
-    sqlx::query(
-        "UPDATE review_items SET next_review_at = $1, updated_at = now() WHERE id = $2",
-    )
-    .bind(req.new_next_review_at)
-    .bind(item_id)
-    .execute(&mut *tx)
-    .await?;
+    sqlx::query("UPDATE review_items SET next_review_at = $1, updated_at = now() WHERE id = $2")
+        .bind(req.new_next_review_at)
+        .bind(item_id)
+        .execute(&mut *tx)
+        .await?;
 
     tx.commit().await?;
 
@@ -717,9 +700,8 @@ pub async fn accept_proposal(
     .ok_or_else(|| AppError::NotFound("复习队列项不存在".to_string()))?;
 
     let original_next: Option<chrono::DateTime<Utc>> = item_row.get("next_review_at");
-    let original = original_next.ok_or_else(|| {
-        AppError::Validation("该队列项尚未设置下次复习日期".to_string())
-    })?;
+    let original = original_next
+        .ok_or_else(|| AppError::Validation("该队列项尚未设置下次复习日期".to_string()))?;
 
     sqlx::query(
         "INSERT INTO review_reschedule_histories \
@@ -733,13 +715,11 @@ pub async fn accept_proposal(
     .execute(&mut *tx)
     .await?;
 
-    sqlx::query(
-        "UPDATE review_items SET next_review_at = $1, updated_at = now() WHERE id = $2",
-    )
-    .bind(req.suggested_next_review_at)
-    .bind(item_id)
-    .execute(&mut *tx)
-    .await?;
+    sqlx::query("UPDATE review_items SET next_review_at = $1, updated_at = now() WHERE id = $2")
+        .bind(req.suggested_next_review_at)
+        .bind(item_id)
+        .execute(&mut *tx)
+        .await?;
 
     tx.commit().await?;
 

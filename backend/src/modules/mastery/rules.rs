@@ -230,12 +230,12 @@ pub fn validate_ai_level(
 ) -> AppResult<i16> {
     ensure_level(suggested)?;
 
-    if let Some(confidence) = confidence {
-        if !(0.0..=1.0).contains(&confidence) {
-            return Err(AppError::Upstream(format!(
-                "AI 可信度 {confidence} 超出 0–1 范围"
-            )));
-        }
+    if let Some(confidence) = confidence
+        && !(0.0..=1.0).contains(&confidence)
+    {
+        return Err(AppError::Upstream(format!(
+            "AI 可信度 {confidence} 超出 0–1 范围"
+        )));
     }
 
     let adequacy = assess_adequacy(signals);

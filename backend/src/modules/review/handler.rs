@@ -54,7 +54,10 @@ pub async fn submit(
     Path(id): Path<Uuid>,
     Json(req): Json<SubmitReviewRequest>,
 ) -> ApiReply<super::dto::ReviewRecordDto> {
-    ApiReply(service::submit(&state.db, user_id.0, id, &req).await, req_id)
+    ApiReply(
+        service::submit(&state.db, user_id.0, id, &req).await,
+        req_id,
+    )
 }
 
 /// GET /reviews/{id}/records
@@ -132,7 +135,10 @@ pub async fn upsert_policy(
     Json(req): Json<UpsertPolicyRequest>,
 ) -> ApiReply<super::dto::ReviewPolicyDto> {
     let mut conn = state.db.acquire().await.expect("db");
-    ApiReply(service::upsert_policy(&mut conn, user_id.0, &req).await, req_id)
+    ApiReply(
+        service::upsert_policy(&mut conn, user_id.0, &req).await,
+        req_id,
+    )
 }
 
 /// POST /reviews/{id}/reschedule — 手动延期
@@ -143,7 +149,10 @@ pub async fn reschedule(
     Path(id): Path<Uuid>,
     Json(req): Json<RescheduleRequest>,
 ) -> ApiReply<super::dto::ReviewItemDto> {
-    ApiReply(service::reschedule(&state.db, user_id.0, id, &req).await, req_id)
+    ApiReply(
+        service::reschedule(&state.db, user_id.0, id, &req).await,
+        req_id,
+    )
 }
 
 /// POST /reviews/{id}/accept-proposal — 接受重排建议
@@ -154,7 +163,10 @@ pub async fn accept_proposal(
     Path(id): Path<Uuid>,
     Json(req): Json<AcceptProposalRequest>,
 ) -> ApiReply<super::dto::ReviewItemDto> {
-    ApiReply(service::accept_proposal(&state.db, user_id.0, id, &req).await, req_id)
+    ApiReply(
+        service::accept_proposal(&state.db, user_id.0, id, &req).await,
+        req_id,
+    )
 }
 
 /// GET /reviews/{id}/reschedule-history — 延期历史
@@ -165,7 +177,10 @@ pub async fn list_reschedule_history(
     Path(id): Path<Uuid>,
 ) -> ApiReply<Vec<super::dto::RescheduleHistoryDto>> {
     let mut conn = state.db.acquire().await.expect("db");
-    ApiReply(service::list_reschedule_history(&mut conn, user_id.0, id).await, req_id)
+    ApiReply(
+        service::list_reschedule_history(&mut conn, user_id.0, id).await,
+        req_id,
+    )
 }
 
 // ==================== Phase 3: 共享 ====================
@@ -193,5 +208,8 @@ pub async fn list_shares(
         .and_then(|s| Uuid::parse_str(s).ok())
         .unwrap_or_default();
     let mut conn = state.db.acquire().await.expect("db");
-    ApiReply(service::list_shares(&mut conn, user_id.0, target_id).await, req_id)
+    ApiReply(
+        service::list_shares(&mut conn, user_id.0, target_id).await,
+        req_id,
+    )
 }

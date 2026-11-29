@@ -48,8 +48,8 @@ pub fn next(state: &SchedulerState, feedback: ReviewPerformance) -> SchedulerOut
             }
         }
         ReviewPerformance::Hard => {
-            let new_interval = ((state.interval_seconds as f64 * 1.2).round() as i64)
-                .max(ONE_DAY_SECONDS);
+            let new_interval =
+                ((state.interval_seconds as f64 * 1.2).round() as i64).max(ONE_DAY_SECONDS);
             let new_ease = (state.ease_factor - 0.15).max(MIN_EASE);
             let new_state = SchedulerState {
                 repetition_count: state.repetition_count + 1,
@@ -135,7 +135,10 @@ mod tests {
     fn hard_multiplies_by_1_2() {
         let out = next(&s(2, 2.5, 6 * 86_400), ReviewPerformance::Hard);
         // 6天 × 1.2 = 7.2天
-        assert_eq!(out.next_interval_seconds, (6.0_f64 * 86_400.0 * 1.2).round() as i64);
+        assert_eq!(
+            out.next_interval_seconds,
+            (6.0_f64 * 86_400.0 * 1.2).round() as i64
+        );
         assert!((out.new_state.ease_factor - 2.35).abs() < 0.01);
         assert_eq!(out.new_state.repetition_count, 3);
     }
@@ -156,7 +159,10 @@ mod tests {
     #[test]
     fn good_subsequent_multiplies_by_ease() {
         let out = next(&s(2, 2.5, 6 * 86_400), ReviewPerformance::Good);
-        assert_eq!(out.next_interval_seconds, (6.0_f64 * 86_400.0 * 2.5).round() as i64);
+        assert_eq!(
+            out.next_interval_seconds,
+            (6.0_f64 * 86_400.0 * 2.5).round() as i64
+        );
     }
 
     #[test]

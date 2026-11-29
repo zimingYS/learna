@@ -112,7 +112,7 @@ pub async fn evaluate_system(
     let content_type = ContentType::parse(&context.content_type)?;
 
     let scan =
-        evidence_scan::scan(&mut *tx, owner_id, context.content_id, context.project_id).await?;
+        evidence_scan::scan(&mut tx, owner_id, context.content_id, context.project_id).await?;
     let verdict = rules::score_level(scan.signals, content_type);
 
     let signals_view = EvidenceSignalsView {
@@ -209,7 +209,7 @@ pub async fn evaluate_ai(
     let context = fetch_context_locked(&mut tx, owner_id, payload.project_content_id).await?;
     let content_type = ContentType::parse(&context.content_type)?;
     let scan =
-        evidence_scan::scan(&mut *tx, owner_id, context.content_id, context.project_id).await?;
+        evidence_scan::scan(&mut tx, owner_id, context.content_id, context.project_id).await?;
     let self_snapshot = latest_self_level(&mut tx, context.project_content_id).await?;
     let recognized_snapshot = latest_recognized_level(&mut tx, context.project_content_id).await?;
     tx.commit().await?;
