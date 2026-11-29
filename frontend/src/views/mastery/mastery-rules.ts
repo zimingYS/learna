@@ -27,7 +27,7 @@ export function levelTone(level: number | null): string {
   return ["neutral", "warning", "primary", "success", "success"][level] ?? "neutral";
 }
 
-/** 评价来源：阶段一只有自评与「确认系统评价」，阶段二是 `rule:<版本>` */
+/** 评价来源：自评 / 确认 / 规则引擎 / AI 建议（`ai:<模型名>`，模型名可能截断到 80 字符） */
 export function methodLabel(method: string): string {
   if (method === "self_report") {
     return "用户自评";
@@ -35,8 +35,48 @@ export function methodLabel(method: string): string {
   if (method === "user_confirm") {
     return "确认系统评价";
   }
+  if (method.startsWith("rule:")) {
+    return `系统评价 ${method.slice(5)}`;
+  }
+  if (method.startsWith("ai:")) {
+    return `AI 建议 ${method.slice(3)}`;
+  }
 
-  return method.startsWith("rule:") ? `系统评价 ${method.slice(5)}` : method;
+  return method;
+}
+
+/** 证据充分程度四级（ADR-011 D2）：不足/有限/较充分/充分 */
+export const ADEQUACY_LABELS: Record<string, string> = {
+  insufficient: "证据不足",
+  limited: "证据有限",
+  fairly_sufficient: "证据较充分",
+  sufficient: "证据充分",
+};
+
+export function adequacyLabel(
+  adequacy: MasteryAssessmentItem["evidence_adequacy"],
+): string {
+  return adequacy === null ? "—" : (ADEQUACY_LABELS[adequacy] ?? adequacy);
+}
+
+export function adequacyTone(
+  adequacy: MasteryAssessmentItem["evidence_adequacy"],
+): string {
+  switch (adequacy) {
+    case "sufficient":
+      return "success";
+    case "fairly_sufficient":
+      return "primary";
+    case "limited":
+      return "warning";
+    default:
+      return "neutral";
+  }
+}
+
+/** AI 建议的可信度（0–1）展示为百分比，保留一位小数 */
+export function confidenceLabel(confidence: number | null): string {
+  return confidence === null ? "—" : `${(confidence * 100).toFixed(1)}%`;
 }
 
 /**

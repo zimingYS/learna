@@ -921,12 +921,17 @@ message，DB CHECK 是最后一道）。
   project_content_id    UUID           FK -\> ProjectContent，NOT NULL，`ON DELETE CASCADE`
   system_level          SMALLINT       0--4，可空；`CHECK (NULL OR 0..4)`
   self_level            SMALLINT       0--4，可空；`CHECK (NULL OR 0--4)`
-  recognized_level      SMALLINT       0--4，NOT NULL；`CHECK (0--4)`
+  recognized_level      SMALLINT       0--4，**可空**（阶段二起）；`CHECK (NULL OR 0--4)`；建议行确认前为 NULL
   confidence            NUMERIC(4,3)   0--1，可空；`CHECK (NULL OR 0..1)`
   disagreement_status   VARCHAR(20)    none / mild / significant，可空
   assessment_reason     TEXT           可空；`CHECK (NULL OR btrim 后非空)`
   assessment_method     VARCHAR(80)    NOT NULL；`CHECK (btrim 长度 1..80)`
   assessed_at           TIMESTAMPTZ    NOT NULL `DEFAULT now()`
+  confirmed_at          TIMESTAMPTZ    可空；与 rejected_at 互斥（CHECK）
+  rejected_at           TIMESTAMPTZ    可空；拒绝时刻（阶段二，migration 0010）
+  reject_reason         TEXT           可空；`CHECK (NULL OR btrim 后非空)`；rejected_at 非空时有意义
+  evidence_adequacy     VARCHAR(20)    insufficient/limited/fairly_sufficient/sufficient，可空（阶段二，migration 0010）
+  evidence_summary      TEXT           可空；证据摘要（阶段二，migration 0010）
   confirmed_at          TIMESTAMPTZ    可空
 
 该表是历史记录，**只追加，不覆盖**：当前项目认定状态由「该 `project_content_id` 下

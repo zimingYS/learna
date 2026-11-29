@@ -3,9 +3,14 @@ import {computed, ref} from "vue";
 
 import {
   createAssessment,
+  createAiSuggestion,
+  createSystemEvaluation,
+  confirmAssessment,
   fetchAssessments,
+  rejectAssessment,
   type CreateMasteryAssessmentInput,
   type MasteryAssessmentItem,
+  type SuggestionData,
 } from "../api/mastery";
 import {
   fetchContents,
@@ -32,7 +37,7 @@ export const useMasteryStore = defineStore("mastery", () => {
   const loadingRows = ref(false);
 
   /** 左栏的「当前认定」：一次按项目拉全量历史再分组，避免每行发一次请求 */
-  const recognizedByLink = ref<Record<string, number>>({});
+  const recognizedByLink = ref<Record<string, number | null>>({});
 
   const selectedId = ref("");
   const history = ref<MasteryAssessmentItem[]>([]);
@@ -95,8 +100,9 @@ export const useMasteryStore = defineStore("mastery", () => {
         contentType: byId.get(link.content_id)?.content_type ?? null,
       }));
 
-      // 历史按时间倒序，每个关联取第一条「已确认」即为当前认定
-      const recognized: Record<string, number> = {};
+      // 历史按时间倒序，每个关联取第一条「已确认」即为当前认定；
+      // recognized_level 可空（建议行快照），空时显示「暂无认定」
+      const recognized: Record<string, number | null> = {};
       for (const item of assessments.items) {
         if (item.confirmed_at === null || recognized[item.project_content_id] !== undefined) {
           continue;
@@ -197,6 +203,106 @@ export const useMasteryStore = defineStore("mastery", () => {
     }
   }
 
+  /**
+   * 生成系统评价（规则引擎）或 AI 建议。
+   *
+   * 两者返回同构的 `SuggestionData`：证据不足时 `assessment` 为 null 且带 message，
+   * 不落行——前端必须把「证据不足」原样呈现，不能假装失败或给假等级。
+   */
+  async function generateSuggestion(
+    kind: "system" | "ai",
+  ): Promise<{ok: boolean; message: string; data: SuggestionData | null}> {
+    if (selectedId.value === "") {
+      return {ok: false, message: "请先选择一个学习内容", data: null};
+    }
+    if (submitting.value) {
+      return {ok: false, message: "", data: null};
+    }
+
+    submitting.value = true;
+    error.value = "";
+
+    try {
+      const data =
+        kind === "system"
+          ? await createSystemEvaluation(selectedId.value)
+          : await createAiSuggestion(selectedId.value);
+
+      if (data.assessment !== null) {
+        const keep = selectedId.value;
+        await loadRows();
+        selectedId.value = keep;
+        await loadHistory();
+      }
+
+      return {
+        ok: data.assessment !== null,
+        message:
+          data.message ??
+          (kind === "system" ? "系统评价已生成" : "AI 建议已生成，请查看后确认或拒绝"),
+        data,
+      };
+    } catch (e: unknown) {
+      const message = describeError(e);
+      error.value = message;
+      return {ok: false, message, data: null};
+    } finally {
+      submitting.value = false;
+    }
+  }
+
+  /** 确认建议：追加认定行（可能联动项目状态），随后重拉两侧 */
+  async function confirmSuggestion(
+    id: string,
+  ): Promise<{ok: boolean; message: string}> {
+    return consumeSuggestion(id, "confirm");
+  }
+
+  /** 拒绝建议：只打消费标记，不改认定（坚持不同等级不需专门动作） */
+  async function rejectSuggestion(
+    id: string,
+    reason?: string,
+  ): Promise<{ok: boolean; message: string}> {
+    return consumeSuggestion(id, "reject", reason);
+  }
+
+  async function consumeSuggestion(
+    id: string,
+    action: "confirm" | "reject",
+    reason?: string,
+  ): Promise<{ok: boolean; message: string}> {
+    if (submitting.value) {
+      return {ok: false, message: ""};
+    }
+
+    submitting.value = true;
+    error.value = "";
+
+    try {
+      if (action === "confirm") {
+        await confirmAssessment(id);
+      } else {
+        await rejectAssessment(id, reason);
+      }
+
+      const keep = selectedId.value;
+      await loadRows();
+      selectedId.value = keep;
+      await loadHistory();
+
+      return {
+        ok: true,
+        message: action === "confirm" ? "已确认，认定等级已更新" : "已拒绝，认定等级保持不变",
+      };
+    } catch (e: unknown) {
+      const message = describeError(e);
+      error.value = message;
+      return {ok: false, message};
+    } finally {
+      submitting.value = false;
+    }
+  }
+
   return {
     projects,
     projectId,
@@ -218,5 +324,8 @@ export const useMasteryStore = defineStore("mastery", () => {
     loadHistory,
     loadEvidenceOptions,
     submitSelfAssessment,
+    generateSuggestion,
+    confirmSuggestion,
+    rejectSuggestion,
   };
 });

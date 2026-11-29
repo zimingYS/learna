@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "1.9.0"
+  version: "2.0.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -43,7 +43,11 @@ info:
     - AI 取数与模型调用全在 Rust 侧完成：Python 只收 Rust 已按 owner 过滤的数据快照，
       不接受 `user_id`、不查业务库。模型未配置返回 503、调用失败返回 502，
       其余业务端点不依赖 AI（PRD §14.3）。
-    - 其余未确认业务接口（mastery 的系统评价与总体掌握 / reviews / AI 提案 / 路线生成等）不收录于此。
+    - 掌握度评价二阶段（系统评价 / AI 建议 / 确认与拒绝）**后端已实现**（2026-11-29），
+      依据见 docs/架构决策/ADR-011。系统评价按规则引擎打分（分内容类型阈值），
+      AI 建议经 Schema + 业务规则双重校验；两者均只生成建议，需 `confirm` 才更新认定。
+      证据不足明确返回不落行；`reject` 只打消费标记不动认定。
+    - 其余未确认业务接口（reviews / AI 提案 / 路线生成等）不收录于此。
   license:
     name: PolyForm Noncommercial 1.0.0
 servers:
@@ -2361,6 +2365,133 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
 
+  /api/v1/mastery-assessments/{assessment_id}/reject:
+    x-learna-module: mastery
+    x-learna-status: designed
+    parameters:
+      - $ref: "#/components/parameters/AssessmentId"
+    post:
+      tags: [mastery-assessments]
+      summary: 拒绝建议
+      description: |
+        拒绝一条待确认的建议（系统评价或 AI 建议）。只打 `rejected_at` 消费标记，
+        **不改认定等级、不追加新行**（ADR-011 D7）——用户坚持不同等级不需要专门动作，
+        下一次自评即是「坚持」。
+
+        与 `confirm` 互斥：已确认或已拒绝的行再次操作返回 409。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  maxLength: 2000
+                  description: 拒绝理由（可选）
+      responses:
+        "200":
+          description: 被拒绝的建议行（原等级与证据保留）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MasteryAssessmentEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "该条已确认或已拒绝（code: CONFLICT）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /api/v1/mastery-assessments/system-evaluations:
+    x-learna-module: mastery
+    x-learna-status: designed
+    post:
+      tags: [mastery-assessments]
+      summary: 生成系统评价（规则引擎）
+      description: |
+        按 ADR-011 D3 规则引擎对当前证据打分并生成建议行。**只生成建议，不改认定**：
+        `recognized_level` 为 null 的建议行需用户 `confirm` 后才更新认定。
+
+        证据不足（`evidence_adequacy = insufficient`）时**不落行**，返回
+        `assessment: null` + `message` 说明不足原因（ADR-011 D2/D4）。
+
+        活动证据范围：`primary_project_id` 为本项目或 NULL 的未软删活动（跨项目独立）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [project_content_id]
+              properties:
+                project_content_id:
+                  type: string
+                  format: uuid
+      responses:
+        "200":
+          description: 评价结果（含证据信号）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MasterySuggestEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/mastery-assessments/ai-suggestions:
+    x-learna-module: mastery
+    x-learna-status: designed
+    post:
+      tags: [mastery-assessments]
+      summary: 生成 AI 掌握度建议
+      description: |
+        调用 AI 服务分析证据并生成建议行（ADR-011 D8）。与系统评价同流程：
+        证据不足短路不调模型、AI 输出经 Schema + 业务规则双重校验、越界整体拒绝（502）、
+        **AI 永不直接改认定**——建议行 `recognized_level` 为 null，需 `confirm`。
+
+        证据 id 一律取真实 DB 行（不虚构）；`assessment_method = ai:<模型名>`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [project_content_id]
+              properties:
+                project_content_id:
+                  type: string
+                  format: uuid
+      responses:
+        "200":
+          description: 评价结果（含证据信号）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MasterySuggestEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          description: "AI 输出校验失败或上游不可用（code: UPSTREAM_ERROR）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "503":
+          description: "AI 服务未配置或不可达（code: UNAVAILABLE）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
   /api/v1/ai/status:
     x-learna-module: ai-service
     x-learna-status: designed
@@ -4546,7 +4677,17 @@ components:
           maximum: 4
           description: 系统评价值；阶段一（L0–L4 阈值未定）恒为 null
         recognized_level:
-          $ref: "#/components/schemas/MasteryLevel"
+          type: ["integer", "null"]
+          minimum: 0
+          maximum: 4
+          description: |
+            当前认定等级。**阶段二起可空**：建议行在确认前尚无认定（ADR-011 D5），
+            `null` 表示「尚未确认，认定未更新」。已确认行必定非空。
+        confidence:
+          type: ["number", "null"]
+          minimum: 0
+          maximum: 1
+          description: AI 建议的可信度（0-1）；规则行与自评行为 null
         disagreement_status:
           oneOf:
             - $ref: "#/components/schemas/DisagreementStatus"
@@ -4558,6 +4699,15 @@ components:
           type: ["string", "null"]
           maxLength: 2000
           description: 用户填写的理由；系统建议行为判定依据文本。全空白会被归一为 null
+        evidence_adequacy:
+          type: ["string", "null"]
+          enum: [insufficient, limited, fairly_sufficient, sufficient, null]
+          description: |
+            证据充分程度四级（ADR-011 D2）。自评行恒为 null（不做证据分析）；
+            系统评价 / AI 建议行必有值。insufficient 时不出等级。
+        evidence_summary:
+          type: ["string", "null"]
+          description: 证据摘要（规则引擎或 AI 生成），说明判定依据的关键证据分布
         assessment_method:
           type: string
           description: |
@@ -4576,6 +4726,16 @@ components:
           description: |
             该行等级被采信的时刻。`null` = 仍是待确认的建议（阶段一不会出现，自评即刻生效）；
             非空 = 已生效。确认系统评价时只给原建议行写这个字段，它的等级字段原样保留。
+        rejected_at:
+          type: ["string", "null"]
+          format: date-time
+          description: |
+            该建议被拒绝的时刻。与 `confirmed_at` 互斥（DB CHECK 约束）。
+            被拒绝的建议保留原等级与证据，认定等级不变（ADR-011 D7）。
+        reject_reason:
+          type: ["string", "null"]
+          maxLength: 2000
+          description: 拒绝理由（可选）；rejected_at 非空时若有值则为用户填写的拒绝原因
         evidence:
           type: array
           description: 本次评价引用的证据（M05）；随行返回，前端不必按条再查一轮
@@ -4611,6 +4771,67 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/MasteryAssessmentListData"
+
+    EvidenceAdequacy:
+      type: string
+      enum: [insufficient, limited, fairly_sufficient, sufficient]
+      description: |
+        证据充分程度四级（ADR-011 D2）：不足 / 有限 / 较充分 / 充分。
+        分级依据五路信号计数（客观练习结果 / practiced 会话 / 学习会话数 / 活跃天数 / 证据总数），
+        **刻意不含时长**——时长不能证明掌握。
+
+    EvidenceSignalsView:
+      type: object
+      description: 判定信号五路计数（ADR-011 D2），系统评价 / AI 建议响应带回供展示
+      required: [objective_count, practice_sessions, session_count, active_days, evidence_count]
+      properties:
+        objective_count:
+          type: integer
+          format: int64
+          description: 客观练习结果数（test_result 类证据）
+        practice_sessions:
+          type: integer
+          format: int64
+          description: practiced 状态的去重学习活动数
+        session_count:
+          type: integer
+          format: int64
+          description: 有效学习活动总数
+        active_days:
+          type: integer
+          format: int64
+          description: 有学习活动的去重自然日数
+        evidence_count:
+          type: integer
+          format: int64
+          description: 关联证据总数
+
+    MasterySuggestData:
+      type: object
+      description: 系统评价 / AI 建议的响应体；证据不足时 assessment 为 null
+      required: [assessment, evidence_adequacy, signals]
+      properties:
+        assessment:
+          oneOf:
+            - $ref: "#/components/schemas/MasteryAssessmentItem"
+            - type: "null"
+          description: 新建的建议行；证据不足时为 null（不落行）
+        evidence_adequacy:
+          $ref: "#/components/schemas/EvidenceAdequacy"
+        signals:
+          $ref: "#/components/schemas/EvidenceSignalsView"
+        message:
+          type: ["string", "null"]
+          description: 证据不足时的原因说明，前端须原样呈现
+
+    MasterySuggestEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/MasterySuggestData"
 
     CreateMasteryAssessmentRequest:
       type: object

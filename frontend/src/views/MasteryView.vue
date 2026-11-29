@@ -22,6 +22,10 @@ const declareAchieved = ref(false);
 const formError = ref("");
 const message = ref("");
 
+// 系统评价 / AI 建议生成结果的临时消息
+const suggestionMessage = ref("");
+const suggestionError = ref("");
+
 const targetLevel = computed(() => store.selectedRow?.link.target_mastery_level ?? null);
 // 没设目标才允许显式宣告达标；设了目标就由等级自动判定（后端同样会 422）
 const canDeclare = computed(() => targetLevel.value === null);
@@ -40,6 +44,8 @@ watch(
     declareAchieved.value = false;
     formError.value = "";
     message.value = "";
+    suggestionMessage.value = "";
+    suggestionError.value = "";
   },
 );
 
@@ -82,6 +88,60 @@ async function submit(): Promise<void> {
     declareAchieved.value = false;
   } else if (result.message !== "") {
     formError.value = result.message;
+  }
+}
+
+async function generateSystemEvaluation(): Promise<void> {
+  suggestionMessage.value = "";
+  suggestionError.value = "";
+
+  const result = await store.generateSuggestion("system");
+
+  if (result.ok) {
+    suggestionMessage.value = result.message;
+  } else if (result.message !== "") {
+    // 证据不足也算「正常返回」——原样展示，不伪装成错误
+    suggestionMessage.value = result.message;
+  }
+}
+
+async function generateAiSuggestion(): Promise<void> {
+  suggestionMessage.value = "";
+  suggestionError.value = "";
+
+  const result = await store.generateSuggestion("ai");
+
+  if (result.ok) {
+    suggestionMessage.value = result.message;
+  } else if (result.message !== "") {
+    suggestionError.value = result.message;
+  }
+}
+
+async function onConfirm(id: string): Promise<void> {
+  suggestionMessage.value = "";
+  suggestionError.value = "";
+
+  const result = await store.confirmSuggestion(id);
+
+  if (result.ok) {
+    suggestionMessage.value = result.message;
+  } else if (result.message !== "") {
+    suggestionError.value = result.message;
+  }
+}
+
+async function onReject(id: string): Promise<void> {
+  suggestionMessage.value = "";
+  suggestionError.value = "";
+
+  // 简单拒绝：不弹窗要求理由（可选），直接拒绝
+  const result = await store.rejectSuggestion(id);
+
+  if (result.ok) {
+    suggestionMessage.value = result.message;
+  } else if (result.message !== "") {
+    suggestionError.value = result.message;
   }
 }
 </script>
@@ -170,7 +230,7 @@ async function submit(): Promise<void> {
             <div class="level-card">
               <span class="level-name">系统评价</span>
               <LevelBadge :level="store.history[0]?.system_level ?? null"/>
-              <span class="level-hint">评价算法未启用，暂缺证据</span>
+              <span class="level-hint">规则引擎或 AI 根据证据分析</span>
             </div>
 
             <div class="level-card level-card--accent">
@@ -187,6 +247,30 @@ async function submit(): Promise<void> {
             目标掌握等级 {{ levelLabel(targetLevel) }}：认定达到它时，内容状态会自动置为「已达成」；
             认定回落到目标以下时退回「学习中」。
           </p>
+
+          <!-- 系统评价 / AI 建议生成入口 -->
+          <div class="suggest-bar">
+            <button
+              :disabled="store.submitting"
+              class="suggest-btn"
+              type="button"
+              @click="generateSystemEvaluation"
+            >
+              {{ store.submitting ? "生成中…" : "生成系统评价" }}
+            </button>
+            <button
+              :disabled="store.submitting"
+              class="suggest-btn suggest-btn--ai"
+              type="button"
+              @click="generateAiSuggestion"
+            >
+              {{ store.submitting ? "生成中…" : "生成 AI 建议" }}
+            </button>
+            <span class="suggest-hint">基于已有学习记录与证据自动分析，生成的建议需你确认后才会更新认定等级。</span>
+          </div>
+
+          <p v-if="suggestionMessage" class="suggest-message">{{ suggestionMessage }}</p>
+          <p v-if="suggestionError" class="suggest-error" role="alert">{{ suggestionError }}</p>
 
           <form class="assess-form" @submit.prevent="submit">
             <h3>记录一次自评</h3>
@@ -251,7 +335,12 @@ async function submit(): Promise<void> {
             </button>
           </form>
 
-          <AssessmentHistory :items="store.history" :loading="store.loadingHistory"/>
+          <AssessmentHistory
+            :items="store.history"
+            :loading="store.loadingHistory"
+            @confirm="onConfirm"
+            @reject="onReject"
+          />
         </section>
 
         <section v-else class="panel detail-panel panel-state">
@@ -500,6 +589,90 @@ async function submit(): Promise<void> {
 
   font-size: 12.5px;
   line-height: 1.65;
+}
+
+.suggest-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+
+  margin: 14px 0 0;
+  padding: 12px 14px;
+
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+
+  background: var(--surface-muted);
+}
+
+.suggest-btn {
+  padding: 7px 16px;
+
+  border: 1px solid var(--brand);
+  border-radius: var(--radius-pill);
+
+  background: var(--brand);
+  color: #fff;
+
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s var(--ease);
+}
+
+.suggest-btn:hover:not(:disabled) {
+  background: var(--brand-strong);
+}
+
+.suggest-btn:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.suggest-btn--ai {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--ink-2);
+}
+
+.suggest-btn--ai:hover:not(:disabled) {
+  border-color: var(--brand);
+  color: var(--brand-strong);
+}
+
+.suggest-hint {
+  color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.suggest-message {
+  margin: 10px 0 0;
+  padding: 9px 13px;
+
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+
+  background: var(--surface-sunken);
+  color: var(--ink-2);
+
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.suggest-error {
+  margin: 10px 0 0;
+  padding: 9px 13px;
+
+  border: 1px solid #f7dada;
+  border-radius: var(--radius-sm);
+
+  background: var(--rose-soft);
+  color: #bf3a40;
+
+  font-size: 12.5px;
+  line-height: 1.6;
 }
 
 .assess-form {

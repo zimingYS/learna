@@ -318,10 +318,23 @@ string_enum! {
     ///
     /// 只在**两侧都有等级**时才谈得上分歧，其余情况存 NULL 表示「未比较」——
     /// 与 `none`（比较过且一致）是两件事。把「没系统评价」写成 `none` 就是伪造一致性
-    /// （PRD §7.2）。三档的具体差值边界仍未定（M06 待决策 5），阶段一不产生该值。
+    /// （PRD §7.2）。三档差值边界见 ADR-011 D6：|自评−系统| 0→none、1→mild、≥2→significant。
     DisagreementStatus {
         None => "none",
         Mild => "mild",
         Significant => "significant",
+    }
+}
+
+string_enum! {
+    /// 证据充分程度四级（PRD §7.3 / ADR-011 D2）。
+    ///
+    /// 系统评价必须连同证据充分程度一起展示——只给等级不给「凭什么」等于让用户盲信。
+    /// 自评行无证据分析，恒为 NULL，不在此枚举内。
+    EvidenceAdequacy {
+        Insufficient => "insufficient",
+        Limited => "limited",
+        FairlySufficient => "fairly_sufficient",
+        Sufficient => "sufficient",
     }
 }

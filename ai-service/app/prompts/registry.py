@@ -13,6 +13,7 @@ from app.schemas.analysis import AnalysisType
 
 TEMPLATE_DIR = Path(__file__).parent / "templates"
 SYSTEM_TEMPLATE = "_system.md"
+MASTERY_TEMPLATE = "mastery_suggest.md"
 CONTEXT_PLACEHOLDER = "{{context}}"
 PERIOD_PLACEHOLDER = "{{period_days}}"
 FOCUS_PLACEHOLDER = "{{focus}}"
@@ -49,9 +50,23 @@ def render_user_prompt(
     )
 
 
+@lru_cache(maxsize=1)
+def mastery_template() -> str:
+    return _read(MASTERY_TEMPLATE)
+
+
+def render_mastery_prompt(*, context_json: str) -> str:
+    """Mastery template: one context placeholder (M06 phase 2 / ADR-011 D8)."""
+    return mastery_template().replace(CONTEXT_PLACEHOLDER, context_json)
+
+
 def assert_templates_present() -> None:
     """启动闸门: 缺模板直接让服务起不来, 而不是等用户点分析时才 500"""
-    names = [SYSTEM_TEMPLATE, *(f"{item.value}.md" for item in AnalysisType)]
+    names = [
+        SYSTEM_TEMPLATE,
+        MASTERY_TEMPLATE,
+        *(f"{item.value}.md" for item in AnalysisType),
+    ]
     absent = [name for name in names if not (TEMPLATE_DIR / name).is_file()]
     if absent:
         raise PromptTemplateMissing(

@@ -2,6 +2,8 @@ import {describe, expect, it} from "vitest";
 
 import type {MasteryAssessmentItem} from "../src/api/mastery.ts";
 import {
+  adequacyLabel,
+  confidenceLabel,
   currentRecognition,
   disagreementLabel,
   levelBadge,
@@ -17,11 +19,16 @@ function item(overrides: Partial<MasteryAssessmentItem> = {}): MasteryAssessment
     self_level: 3,
     system_level: null,
     recognized_level: 3,
+    confidence: null,
     disagreement_status: null,
     assessment_reason: null,
     assessment_method: "self_report",
+    evidence_adequacy: null,
+    evidence_summary: null,
     assessed_at: "2026-11-28T14:00:00Z",
     confirmed_at: "2026-11-28T14:00:00Z",
+    rejected_at: null,
+    reject_reason: null,
     evidence: [],
     ...overrides,
   };
@@ -48,6 +55,24 @@ describe("掌握度展示规则", () => {
     expect(methodLabel("self_report")).toBe("用户自评");
     expect(methodLabel("user_confirm")).toBe("确认系统评价");
     expect(methodLabel("rule:v1")).toBe("系统评价 v1");
+  });
+
+  it("ai: 前缀方法识别为 AI 建议", () => {
+    expect(methodLabel("ai:qwen-max")).toBe("AI 建议 qwen-max");
+  });
+
+  it("证据充分程度四级标签", () => {
+    expect(adequacyLabel("insufficient")).toBe("证据不足");
+    expect(adequacyLabel("limited")).toBe("证据有限");
+    expect(adequacyLabel("fairly_sufficient")).toBe("证据较充分");
+    expect(adequacyLabel("sufficient")).toBe("证据充分");
+    expect(adequacyLabel(null)).toBe("—");
+  });
+
+  it("AI 可信度格式化为百分比", () => {
+    expect(confidenceLabel(0.85)).toBe("85.0%");
+    expect(confidenceLabel(0.5)).toBe("50.0%");
+    expect(confidenceLabel(null)).toBe("—");
   });
 
   it("当前认定取最近一条已确认的行，未确认建议不参与", () => {

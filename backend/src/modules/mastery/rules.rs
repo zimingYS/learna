@@ -1,18 +1,23 @@
-//! M06 评价规则：等级校验、认定投影与项目内容状态联动的纯函数。
+//! M06 评价规则：等级校验、认定投影、证据充分程度与系统评价的纯函数。
 //!
-//! 全部是纯函数，边界可直接单测。**不含任何阈值**：L0–L4 的判定阈值与证据充分程度
-//! 分级仍未定（PRD §18 第 7/8 项），阶段一只做用户自评，不产生系统评价。
+//! 全部是纯函数，边界可直接单测。阈值常量均引用 ADR-011 对应条目——ADR 仍是
+//! **草案（推荐值待用户确认）**，改动只应发生在 ADR 里，代码跟随之。
 
 use uuid::Uuid;
 
-use crate::shared::{AppError, AppResult, ProjectContentStatus};
+use crate::shared::{
+    AppError, AppResult, ContentType, DisagreementStatus, EvidenceAdequacy, ProjectContentStatus,
+};
 
 /// 评价来源（写入 `assessment_method`）。
 ///
-/// 阶段一只有这两个值；阶段二由算法写 `system_level` 时会是 `rule:<版本>`，
-/// 因此该列保持自由文本而非枚举——版本号不该逼着改代码。
+/// 自评与确认是一阶段就有的值；阶段二由算法写 `system_level` 时是 `rule:<版本>` /
+/// `ai:<模型名>`（ADR-011 D8），因此该列保持自由文本而非枚举——版本号与模型名
+/// 不该逼着改代码。
 pub const METHOD_SELF_REPORT: &str = "self_report";
 pub const METHOD_USER_CONFIRM: &str = "user_confirm";
+/// 规则引擎系统评价的 method 标签（ADR-011 D8）；版本号跟随 ADR-011 判定规则
+pub const METHOD_SYSTEM_RULE: &str = "rule:mastery-v1";
 
 pub const MIN_LEVEL: i16 = 0;
 pub const MAX_LEVEL: i16 = 4;
@@ -22,6 +27,9 @@ pub const MAX_REASON_CHARS: usize = 2000;
 
 /// 单条评价可关联的证据条数上限；证据是佐证不是附件堆，超量说明该拆分评价
 pub const MAX_EVIDENCE_PER_ASSESSMENT: usize = 20;
+
+/// `assessment_method` 列长上限（DB CHECK 同值）；`ai:<模型名>` 截断到此
+pub const MAX_METHOD_CHARS: usize = 80;
 
 /// 掌握等级 0–4（PRD §7.1）
 pub fn ensure_level(value: i16) -> AppResult<i16> {
@@ -82,6 +90,181 @@ pub fn normalize_evidence_ids(ids: Vec<Uuid>) -> AppResult<Vec<Uuid>> {
     }
 
     Ok(unique)
+}
+
+/// 证据信号（ADR-011 D2）：五路计数，由 `evidence_scan` 从真实学习记录汇总而来。
+///
+/// 时长与「距上次学习间隔」刻意不在其中——时长不能证明掌握（任务书二.2），
+/// 间隔不能扣分（任务书约束 6「未复习 ≠ 遗忘」）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct EvidenceSignals {
+    /// 客观结果证据数（`test_result`；M08 接入后并入练习判分，见 `evidence_scan`）
+    pub objective_count: i64,
+    /// `contribution_type = 'practiced'` 的去重活动数
+    pub practice_sessions: i64,
+    /// 去重活动数（primary/covered/practiced 均计）
+    pub session_count: i64,
+    /// 去重活跃天数
+    pub active_days: i64,
+    /// 关联证据总数（三类合计）
+    pub evidence_count: i64,
+}
+
+/// 证据充分程度四级（ADR-011 D2，自上而下首条命中）。
+pub fn assess_adequacy(signals: EvidenceSignals) -> EvidenceAdequacy {
+    if signals.objective_count >= 2 && signals.active_days >= 5 {
+        return EvidenceAdequacy::Sufficient;
+    }
+    if signals.objective_count >= 1 || (signals.practice_sessions >= 2 && signals.active_days >= 3)
+    {
+        return EvidenceAdequacy::FairlySufficient;
+    }
+    if signals.session_count >= 2 || signals.evidence_count >= 3 {
+        return EvidenceAdequacy::Limited;
+    }
+    EvidenceAdequacy::Insufficient
+}
+
+/// L3/L2/L1 分数门槛（ADR-011 D3，按内容类型）。
+///
+/// 三类模板差异来自 PRD §10.3：skill 重「独立完成/稳定性」故 L3 门槛最高，
+/// language 是应用型取中值，knowledge 重覆盖与客观验证。
+pub fn thresholds(content_type: ContentType) -> (i64, i64, i64) {
+    match content_type {
+        ContentType::KnowledgePoint => (12, 7, 3),
+        ContentType::SkillPoint => (14, 8, 3),
+        ContentType::LanguageItem => (13, 8, 3),
+    }
+}
+
+/// 系统评价的判定结果。`level = None` 即「证据不足，不产出等级」（任务书约束 9）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SystemVerdict {
+    pub level: Option<i16>,
+    pub score: i64,
+    pub adequacy: EvidenceAdequacy,
+}
+
+/// 由证据信号判定系统评价等级（ADR-011 D3）。
+///
+/// 顺序：先算基础分 → 套证据上限（硬约束，先于分数生效）→ L1 下限托底。
+/// **L4 不产出**：迁移证据在 M08/M09，未接入前产出 L4 就是虚构（任务书约束 8）。
+pub fn score_level(signals: EvidenceSignals, content_type: ContentType) -> SystemVerdict {
+    let adequacy = assess_adequacy(signals);
+
+    // 证据上限（ADR-011 D3）：insufficient 直接不产出，其余封顶
+    let cap = match adequacy {
+        EvidenceAdequacy::Insufficient => {
+            return SystemVerdict {
+                level: None,
+                score: 0,
+                adequacy,
+            };
+        }
+        EvidenceAdequacy::Limited => 2,
+        EvidenceAdequacy::FairlySufficient | EvidenceAdequacy::Sufficient => 3,
+    };
+
+    let score = 2 * signals.objective_count.min(3)
+        + 2 * signals.practice_sessions.min(3)
+        + signals.session_count.min(5)
+        + signals.active_days.min(5);
+
+    let (l3, l2, l1) = thresholds(content_type);
+    let mut level = if score >= l3 {
+        3
+    } else if score >= l2 {
+        2
+    } else if score >= l1 {
+        1
+    } else {
+        0
+    };
+
+    // L3「独立、稳定完成典型任务」需要客观验证；fairly 档可能靠实做堆出来（obj=0）
+    if level == 3 && signals.objective_count == 0 {
+        level = 2;
+    }
+
+    // L1 下限托底：有客观结果或有实做就不该断言「尚未形成有效掌握证据」（ADR-011 D3）
+    if level == 0 && (signals.objective_count >= 1 || signals.practice_sessions >= 1) {
+        level = 1;
+    }
+
+    level = level.min(cap);
+    SystemVerdict {
+        level: Some(level),
+        score,
+        adequacy,
+    }
+}
+
+/// 分歧三档（ADR-011 D6）：|自评 − 系统| 0→none、1→mild、≥2→significant。
+///
+/// 两侧都有值才计算；快照时点计算、冻结存档——之后自评再变不回写旧分歧。
+pub fn disagreement(
+    self_level: Option<i16>,
+    system_level: Option<i16>,
+) -> Option<DisagreementStatus> {
+    let (Some(self_level), Some(system_level)) = (self_level, system_level) else {
+        return None;
+    };
+    match (self_level - system_level).abs() {
+        0 => Some(DisagreementStatus::None),
+        1 => Some(DisagreementStatus::Mild),
+        _ => Some(DisagreementStatus::Significant),
+    }
+}
+
+/// AI 建议等级的业务规则二次校验（ADR-011 D8）。
+///
+/// Python 已做 Schema 强校验，但「等级是否超过证据上限」「L3 有没有客观验证」
+/// 是业务规则，只有 Rust 知道。任一不过 → 按上游错误（502）整体拒绝，
+/// **不静默截断**——把 L4 砍成 L3 再落行，等于替模型圆谎。
+///
+/// 返回通过校验的等级；`suggested_level = None` 由调用方按「证据不足」处理。
+pub fn validate_ai_level(
+    suggested: i16,
+    confidence: Option<f64>,
+    signals: EvidenceSignals,
+) -> AppResult<i16> {
+    ensure_level(suggested)?;
+
+    if let Some(confidence) = confidence {
+        if !(0.0..=1.0).contains(&confidence) {
+            return Err(AppError::Upstream(format!(
+                "AI 可信度 {confidence} 超出 0–1 范围"
+            )));
+        }
+    }
+
+    let adequacy = assess_adequacy(signals);
+    let cap = match adequacy {
+        // insufficient 在调用 AI 前已短路，走到这里说明上游逻辑漏了
+        EvidenceAdequacy::Insufficient => {
+            return Err(AppError::Upstream(
+                "证据不足仍收到 AI 建议等级，拒绝落行".to_string(),
+            ));
+        }
+        EvidenceAdequacy::Limited => 2,
+        EvidenceAdequacy::FairlySufficient | EvidenceAdequacy::Sufficient => 3,
+    };
+
+    if suggested > cap {
+        return Err(AppError::Upstream(format!(
+            "AI 建议等级 L{suggested} 超过证据充分程度 {} 允许的上限 L{cap}",
+            adequacy
+        )));
+    }
+
+    // L3「独立稳定完成」需要客观验证——AI 不得只凭学习记录给 L3（任务书二.2）
+    if suggested == 3 && signals.objective_count == 0 {
+        return Err(AppError::Upstream(
+            "AI 建议 L3 但没有任何客观结果证据，违反判定约束".to_string(),
+        ));
+    }
+
+    Ok(suggested)
 }
 
 /// 评价之后对 `project_contents.current_status` 的动作
@@ -270,5 +453,155 @@ mod tests {
             plan_status(None, 2, ProjectContentStatus::Waived, true).unwrap(),
             StatusPlan::Keep
         );
+    }
+
+    fn signals(
+        objective: i64,
+        practice: i64,
+        sessions: i64,
+        days: i64,
+        evidence: i64,
+    ) -> EvidenceSignals {
+        EvidenceSignals {
+            objective_count: objective,
+            practice_sessions: practice,
+            session_count: sessions,
+            active_days: days,
+            evidence_count: evidence,
+        }
+    }
+
+    #[test]
+    fn adequacy_four_levels_are_top_down() {
+        // 全零 → 不足
+        assert_eq!(
+            assess_adequacy(signals(0, 0, 0, 0, 0)),
+            EvidenceAdequacy::Insufficient
+        );
+        // 有记录无客观支撑 → 有限
+        assert_eq!(
+            assess_adequacy(signals(0, 1, 2, 1, 3)),
+            EvidenceAdequacy::Limited
+        );
+        // 单条客观结果即可到较充分（比「跨天实做」更早命中）
+        assert_eq!(
+            assess_adequacy(signals(1, 0, 1, 1, 1)),
+            EvidenceAdequacy::FairlySufficient
+        );
+        // 跨天实做路径
+        assert_eq!(
+            assess_adequacy(signals(0, 2, 2, 3, 2)),
+            EvidenceAdequacy::FairlySufficient
+        );
+        // 客观 + 时间分布 → 充分
+        assert_eq!(
+            assess_adequacy(signals(2, 0, 2, 5, 4)),
+            EvidenceAdequacy::Sufficient
+        );
+        // 客观够但天数差一点 → 不算充分
+        assert_eq!(
+            assess_adequacy(signals(2, 0, 2, 4, 4)),
+            EvidenceAdequacy::FairlySufficient
+        );
+    }
+
+    #[test]
+    fn insufficient_signals_produce_no_level() {
+        // 任务书约束 9：证据不足必须明确返回，不得强行给等级
+        let verdict = score_level(signals(0, 0, 1, 1, 1), ContentType::KnowledgePoint);
+        assert_eq!(verdict.level, None);
+        assert_eq!(verdict.adequacy, EvidenceAdequacy::Insufficient);
+    }
+
+    #[test]
+    fn limited_evidence_is_capped_at_l2() {
+        // 分数够 L3 门槛但证据只有「有限」→ 封 L2
+        // signals(0, 1, 5, 5, 3)：obj=0 无客观、practice=1 不到 fairly 门槛 → Limited
+        // score = 0 + 2 + 5 + 5 = 12，knowledge L3≥12 → 原本 L3，被 cap 到 L2
+        let verdict = score_level(signals(0, 1, 5, 5, 3), ContentType::KnowledgePoint);
+        assert_eq!(verdict.adequacy, EvidenceAdequacy::Limited);
+        assert_eq!(verdict.level, Some(2));
+    }
+
+    #[test]
+    fn l3_requires_objective_evidence() {
+        // 实做堆出来的高分（obj=0）不发 L3——「独立稳定完成」需要客观验证
+        let verdict = score_level(signals(0, 3, 5, 5, 2), ContentType::SkillPoint);
+        assert_eq!(verdict.adequacy, EvidenceAdequacy::FairlySufficient);
+        assert_eq!(verdict.level, Some(2));
+
+        // 补一条客观结果后按 skill 门槛（L3≥14）判 L3
+        let verdict = score_level(signals(1, 3, 5, 5, 3), ContentType::SkillPoint);
+        assert_eq!(verdict.level, Some(3));
+    }
+
+    #[test]
+    fn thresholds_differ_by_content_type() {
+        // score=12（2×2+2×2+2+2）：knowledge 到 L3（≥12）、language 差 1 分只到 L2（L3≥13）、skill 差 2 分（L3≥14）
+        let s = signals(2, 2, 2, 2, 4);
+        assert_eq!(score_level(s, ContentType::KnowledgePoint).level, Some(3));
+        assert_eq!(score_level(s, ContentType::LanguageItem).level, Some(2));
+        assert_eq!(score_level(s, ContentType::SkillPoint).level, Some(2));
+    }
+
+    #[test]
+    fn single_objective_result_never_lands_l0() {
+        // L1 下限托底：孤例 1 条客观结果按分数落 L0 不合理（ADR-011 D3）
+        let verdict = score_level(signals(1, 0, 0, 0, 1), ContentType::KnowledgePoint);
+        assert_eq!(verdict.level, Some(1));
+    }
+
+    #[test]
+    fn l4_is_never_produced() {
+        // 满格信号也只是 L3——迁移证据在 M08/M09，未接入前产出 L4 就是虚构
+        let verdict = score_level(signals(3, 3, 5, 5, 20), ContentType::KnowledgePoint);
+        assert_eq!(verdict.level, Some(3));
+    }
+
+    #[test]
+    fn disagreement_needs_both_sides() {
+        assert_eq!(
+            disagreement(Some(2), Some(2)),
+            Some(DisagreementStatus::None)
+        );
+        assert_eq!(
+            disagreement(Some(3), Some(2)),
+            Some(DisagreementStatus::Mild)
+        );
+        assert_eq!(
+            disagreement(Some(1), Some(3)),
+            Some(DisagreementStatus::Significant)
+        );
+        // 任一侧缺失 = 未比较，不是「一致」
+        assert_eq!(disagreement(Some(2), None), None);
+        assert_eq!(disagreement(None, Some(2)), None);
+        assert_eq!(disagreement(None, None), None);
+    }
+
+    #[test]
+    fn ai_level_rejected_when_it_exceeds_evidence_cap() {
+        // limited 证据封 L2，AI 给 L3 → 整体拒绝（不静默截断）
+        let err = validate_ai_level(3, Some(0.8), signals(0, 3, 5, 5, 3)).unwrap_err();
+        assert!(err.to_string().contains("L3"));
+
+        // sufficiently 证据也封 L3；给 L4 就是虚构迁移能力
+        assert!(validate_ai_level(4, Some(0.9), signals(3, 3, 5, 5, 20)).is_err());
+    }
+
+    #[test]
+    fn ai_l3_needs_objective_evidence() {
+        // 实做堆出的高分也不许 AI 发 L3
+        assert!(validate_ai_level(3, None, signals(0, 3, 5, 5, 2)).is_err());
+        assert_eq!(
+            validate_ai_level(3, None, signals(1, 3, 5, 5, 3)).unwrap(),
+            3
+        );
+    }
+
+    #[test]
+    fn ai_confidence_and_level_bounds_are_checked() {
+        assert!(validate_ai_level(2, Some(1.5), signals(1, 1, 2, 2, 3)).is_err());
+        assert!(validate_ai_level(5, Some(0.5), signals(3, 3, 5, 5, 20)).is_err());
+        assert!(validate_ai_level(-1, None, signals(3, 3, 5, 5, 20)).is_err());
     }
 }
