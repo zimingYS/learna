@@ -53,6 +53,12 @@ const routes: RouteRecordRaw[] = [
     component: () => import("../views/MasteryView.vue"),
   },
   {
+    path: "/reviews",
+    name: "reviews",
+    meta: {title: "复习管理"},
+    component: () => import("../views/ReviewView.vue"),
+  },
+  {
     path: "/roadmaps",
     name: "roadmaps",
     meta: {title: "规划工作台"},

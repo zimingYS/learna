@@ -338,3 +338,67 @@ string_enum! {
         Sufficient => "sufficient",
     }
 }
+
+string_enum! {
+    /// 复习队列项的作用域（ERD V1.2 §5.4）。
+    ///
+    /// `project_content` = 项目独立复习；`personal_content` = 用户级复习。
+    /// 二者语义不同：项目复习的 `project_content_id` 必须非空，个人级必须为空。
+    ReviewScopeType {
+        ProjectContent => "project_content",
+        PersonalContent => "personal_content",
+    }
+}
+
+string_enum! {
+    /// 复习类型（ERD V1.2 §5.4）。
+    ///
+    /// `wrong_question` 等 M08 错题模型接入后才有生产者，当前仅占位。
+    ReviewType {
+        SpacedRepetition => "spaced_repetition",
+        WrongQuestion => "wrong_question",
+        Manual => "manual",
+    }
+}
+
+string_enum! {
+    /// 复习队列项状态（ERD V1.2 §5.4）。
+    ///
+    /// 与 `WrongQuestionState.status` 同名不同义，不要合并（ERD §9 提醒）。
+    ReviewItemStatus {
+        Active => "active",
+        Paused => "paused",
+        Completed => "completed",
+        Disabled => "disabled",
+    }
+}
+
+string_enum! {
+    /// 复习反馈四级（PRD §8.2，SM-2 标准反馈）。
+    ReviewPerformance {
+        Again => "again",
+        Hard => "hard",
+        Good => "good",
+        Easy => "easy",
+    }
+}
+
+string_enum! {
+    /// 复习策略作用域（ERD V1.2 §5.4）。
+    ///
+    /// 解析优先级：content > project > global。
+    ReviewPolicyScopeType {
+        Global => "global",
+        Project => "project",
+        Content => "content",
+    }
+}
+
+string_enum! {
+    /// 重排操作来源（ERD V1.2 §5.4）。
+    RescheduleOperationSource {
+        User => "user",
+        Ai => "ai",
+        System => "system",
+    }
+}

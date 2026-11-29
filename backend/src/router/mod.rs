@@ -5,5 +5,6 @@ pub mod health;
 pub mod mastery;
 pub mod planning;
 pub mod project;
+pub mod review;
 pub mod routes;
 pub mod session;

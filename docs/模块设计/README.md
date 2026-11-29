@@ -78,7 +78,7 @@
 | M04 | 学习规划与调度 | `roadmap` `task` `schedule`(P3) | §4.1（35 项）、§4.6 | `project_goals` `roadmaps` `stages` `milestones` `learning_tasks` `task_dependencies` `goal_stages` `daily_learning_goals` `scheduled_activities` | §4.4、§4.5、§5.2、§11.1、§11.4 | P0（规划）/ P3（调度） | ✅ 规划部分后端 + 前端已完成；调度未设计 |
 | M05 | 学习活动与证据 | `learning_session` `evidence` | §4.3（13 项） | `learning_sessions` `session_projects` `session_contents` `task_sessions` `learning_evidence` | §11.2、§11.3 | P1 | ✅ 后端 + 前端已完成（2026-11-28）；过渡 `/records` 已下线 |
 | M06 | 掌握度评价 | `mastery` | §4.4（掌握度） | `mastery_assessments` `mastery_assessment_evidence`（阶段一+二）；`overall_mastery_assessments` `overall_mastery`（阶段三未建） | §7 | P2 | ✅ 阶段一+二已完成（2026-11-29）：自评→认定→历史→`achieved` 联动；系统评价+AI 建议→确认/拒绝；总体掌握未开始 |
-| M07 | 复习管理 | `review`(待建) | §4.4（复习） | `review_items` `review_records` `review_shares` `review_policies` `review_reschedule_histories` | §8 | P2 | ⬜ 未开始 |
+| M07 | 复习管理 | `review` | §4.4（复习） | `review_items` `review_records` `review_shares` `review_policies` `review_reschedule_histories` | §8 | P2 | ✅ Phase 1-3 已完成（2026-11-29）：队列/记录/SM-2 调度/资格/策略/延期/共享；错题队列等 M08 |
 | M08 | 题库与练习 | `question`(待建) `practice`(待建) | §4.4（错题部分） | `questions` `question_versions` `question_options` `question_assets` `question_knowledge_points` `question_sets` `question_set_items` `practice_sessions` `practice_answers` `wrong_question_states` `question_review_histories` | §9 | P2 | ⬜ 未设计 |
 | M09 | 实践成果档案 | `artifact`(待建) | §4.5 | `artifacts` `artifact_assets` `artifact_links` `artifact_content_relations` | §10 | P2 | ⬜ 未开始 |
 | M10 | 生活记录 | `life_log`(待建) | §4.7 | `sleep_records` `exercise_records` `meal_records` `body_measurements` `ai_data_permissions` | §12 | P3 | ⬜ 未设计（可选模块） |

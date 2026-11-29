@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.0.0"
+  version: "2.1.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -2561,6 +2561,410 @@ paths:
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
+  /api/v1/reviews:
+    x-learna-module: review
+    x-learna-status: implemented
+    get:
+      tags: [reviews]
+      summary: 复习队列列表
+      description: |
+        按 `due` 过滤：`today`（今日到期）、`overdue`（已逾期）、`upcoming`（未来）、`all`（默认）。
+        可叠加 `status`、`project_id`、`content_type` 过滤。今日队列是**查询**不建批量行。
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: due
+          in: query
+          schema:
+            type: string
+            enum: [today, overdue, upcoming, all]
+            default: all
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, paused, completed, disabled]
+        - name: project_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: content_type
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 复习队列列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewItemListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [reviews]
+      summary: 创建复习队列项
+      description: |
+        `scope_type` 由 `project_content_id` 是否给出自动判定：给出 → `project_content`，不给 → `personal_content`。
+        防重复：同一 scope+content+review_type 在 active/paused 状态下唯一（部分唯一索引兜底）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateReviewItemRequest"
+      responses:
+        "200":
+          description: 新建的队列项
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewItemEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: project_content_id 或 content_id 不存在或不属于当前用户
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: 同 scope+content+review_type 已有 active/paused 队列项
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/reviews/{review_id}:
+    x-learna-module: review
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ReviewId"
+    get:
+      tags: [reviews]
+      summary: 复习队列项详情
+      responses:
+        "200":
+          description: 队列项详情（含 record_count）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewItemEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: 不存在或不属于当前用户
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /api/v1/reviews/{review_id}/records:
+    x-learna-module: review
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ReviewId"
+    get:
+      tags: [reviews]
+      summary: 复习历史
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: 复习记录列表（只追加）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewRecordListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [reviews]
+      summary: 提交一次复习
+      description: |
+        单事务 + `FOR UPDATE` 行锁：插 record + 更新 item 调度参数。
+        `learning_session_id` 可空，给出时校验归属。`scheduler_snapshot` 记录算法版本与本次输入。
+        反馈四档 Again/Hard/Good/Easy 映射见 ADR-012 D-40/D-41。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitReviewRequest"
+      responses:
+        "200":
+          description: 新建的复习记录
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewRecordEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: 队列项不存在或不属于当前用户；session_id 不属于当前用户
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/reviews/{review_id}/pause:
+    x-learna-module: review
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ReviewId"
+    post:
+      tags: [reviews]
+      summary: 暂停自动复习
+      responses:
+        "200":
+          description: 更新后的队列项
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewItemEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/reviews/{review_id}/resume:
+    x-learna-module: review
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ReviewId"
+    post:
+      tags: [reviews]
+      summary: 恢复自动复习（不补欠账）
+      responses:
+        "200":
+          description: 更新后的队列项
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewItemEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/reviews/{review_id}/archive:
+    x-learna-module: review
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ReviewId"
+    post:
+      tags: [reviews]
+      summary: 归档（退出自动复习，不删历史）
+      responses:
+        "200":
+          description: 更新后的队列项
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewItemEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/reviews/{review_id}/reschedule:
+    x-learna-module: review
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ReviewId"
+    post:
+      tags: [reviews]
+      summary: 手动延期
+      description: 单事务写延期历史 + 更新 next_review_at。`operation_source=user`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RescheduleRequest"
+      responses:
+        "200":
+          description: 更新后的队列项
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewItemEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/reviews/{review_id}/accept-proposal:
+    x-learna-module: review
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ReviewId"
+    post:
+      tags: [reviews]
+      summary: 接受系统重排建议
+      description: 单事务写延期历史 + 更新 next_review_at。`operation_source=user`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AcceptProposalRequest"
+      responses:
+        "200":
+          description: 更新后的队列项
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewItemEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/reviews/{review_id}/reschedule-history:
+    x-learna-module: review
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ReviewId"
+    get:
+      tags: [reviews]
+      summary: 延期历史（只追加）
+      responses:
+        "200":
+          description: 延期历史列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RescheduleHistoryListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/review-policies:
+    x-learna-module: review
+    x-learna-status: implemented
+    get:
+      tags: [review-policies]
+      summary: 复习策略列表
+      parameters:
+        - name: project_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: content_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 策略列表（按作用域解析优先级 content > project > global）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewPolicyListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    put:
+      tags: [review-policies]
+      summary: 创建/更新策略
+      description: |
+        作用域由 `scope_type` + 对应 ID 决定：global 两个 ID 均空、project 给 project_id、content 给 content_id。
+        DB CHECK 保证作用域一致性；同作用域唯一（部分唯一索引）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertPolicyRequest"
+      responses:
+        "200":
+          description: 创建/更新后的策略
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewPolicyEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: project_id 或 content_id 不属于当前用户
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/review-shares:
+    x-learna-module: review
+    x-learna-status: implemented
+    get:
+      tags: [review-shares]
+      summary: 共享记录列表
+      parameters:
+        - name: source_review_record_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: target_project_content_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 共享记录列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewShareListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [review-shares]
+      summary: 共享复习证据
+      description: |
+        默认 `evidence_only`——仅作证据引用，**不改目标项目的复习状态**。
+        校验源 record + 目标 project_content 双归属，同一事务。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShareReviewRequest"
+      responses:
+        "200":
+          description: 新建的共享记录
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewShareEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: 源 record 或目标 project_content 不属于当前用户
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2698,6 +3102,14 @@ components:
       in: path
       required: true
       description: 掌握度评价 UUID
+      schema:
+        type: string
+        format: uuid
+    ReviewId:
+      name: review_id
+      in: path
+      required: true
+      description: 复习队列项 UUID
       schema:
         type: string
         format: uuid
@@ -5069,3 +5481,431 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/AiStatus"
+
+    # ==================== M07 复习管理 ====================
+
+    ReviewScopeType:
+      type: string
+      enum: [project_content, personal_content]
+
+    ReviewType:
+      type: string
+      enum: [spaced_repetition, wrong_question, manual]
+
+    ReviewItemStatus:
+      type: string
+      enum: [active, paused, completed, disabled]
+
+    ReviewPerformance:
+      type: string
+      enum: [again, hard, good, easy]
+      description: 四档反馈（ADR-012 D-41）；映射到 sm2-lite-v1 调度
+
+    ReviewPolicyScopeType:
+      type: string
+      enum: [global, project, content]
+
+    RescheduleOperationSource:
+      type: string
+      enum: [user, ai, system]
+
+    ReviewItem:
+      type: object
+      required:
+        - id
+        - content_id
+        - scope_type
+        - review_type
+        - status
+        - interval_seconds
+        - algorithm_version
+        - auto_review_enabled
+        - repetition_count
+        - record_count
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_content_id:
+          type: ["string", "null"]
+          format: uuid
+        content_id:
+          type: string
+          format: uuid
+        content_title:
+          type: string
+        content_type:
+          type: ["string", "null"]
+        scope_type:
+          $ref: "#/components/schemas/ReviewScopeType"
+        review_type:
+          $ref: "#/components/schemas/ReviewType"
+        status:
+          $ref: "#/components/schemas/ReviewItemStatus"
+        next_review_at:
+          type: ["string", "null"]
+          format: date-time
+        interval_seconds:
+          type: integer
+        ease_factor:
+          type: ["number", "null"]
+        algorithm_version:
+          type: string
+          example: sm2-lite-v1
+        auto_review_enabled:
+          type: boolean
+        repetition_count:
+          type: integer
+        record_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    ReviewRecord:
+      type: object
+      required:
+        - id
+        - review_item_id
+        - reviewed_at
+        - performance
+        - scheduler_snapshot
+      properties:
+        id:
+          type: string
+          format: uuid
+        review_item_id:
+          type: string
+          format: uuid
+        learning_session_id:
+          type: ["string", "null"]
+          format: uuid
+        reviewed_at:
+          type: string
+          format: date-time
+        performance:
+          $ref: "#/components/schemas/ReviewPerformance"
+        user_feedback:
+          type: ["string", "null"]
+        error_count:
+          type: ["integer", "null"]
+        duration_minutes:
+          type: ["integer", "null"]
+        resulting_level:
+          type: ["integer", "null"]
+          description: 记录用，不保证与 M06 recognized_level 一致
+        scheduler_snapshot:
+          type: object
+          description: 算法版本 + 输入参数快照（JSONB）
+
+    ReviewPolicy:
+      type: object
+      required:
+        - id
+        - scope_type
+        - enabled
+        - algorithm_type
+        - policy_config
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        scope_type:
+          $ref: "#/components/schemas/ReviewPolicyScopeType"
+        project_id:
+          type: ["string", "null"]
+          format: uuid
+        content_id:
+          type: ["string", "null"]
+          format: uuid
+        content_type:
+          type: ["string", "null"]
+        enabled:
+          type: boolean
+        algorithm_type:
+          type: string
+        policy_config:
+          type: object
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    RescheduleHistory:
+      type: object
+      required:
+        - id
+        - review_item_id
+        - original_next_review_at
+        - operation_source
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        review_item_id:
+          type: string
+          format: uuid
+        original_next_review_at:
+          type: string
+          format: date-time
+        suggested_next_review_at:
+          type: ["string", "null"]
+          format: date-time
+        confirmed_next_review_at:
+          type: ["string", "null"]
+          format: date-time
+        postpone_reason:
+          type: ["string", "null"]
+        operation_source:
+          $ref: "#/components/schemas/RescheduleOperationSource"
+        created_at:
+          type: string
+          format: date-time
+
+    ReviewShare:
+      type: object
+      required:
+        - id
+        - source_review_record_id
+        - target_project_content_id
+        - share_type
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        source_review_record_id:
+          type: string
+          format: uuid
+        target_project_content_id:
+          type: string
+          format: uuid
+        share_type:
+          type: string
+          enum: [evidence_only, propose_schedule_update]
+          description: 默认 evidence_only 不改目标状态
+        created_at:
+          type: string
+          format: date-time
+        accepted_at:
+          type: ["string", "null"]
+          format: date-time
+
+    CreateReviewItemRequest:
+      type: object
+      properties:
+        project_content_id:
+          type: ["string", "null"]
+          format: uuid
+          description: 给出 → scope_type=project_content；不给 → personal_content
+        content_id:
+          type: ["string", "null"]
+          format: uuid
+          description: personal_content 时必填
+        review_type:
+          $ref: "#/components/schemas/ReviewType"
+
+    SubmitReviewRequest:
+      type: object
+      required: [performance]
+      properties:
+        performance:
+          $ref: "#/components/schemas/ReviewPerformance"
+        user_feedback:
+          type: ["string", "null"]
+        learning_session_id:
+          type: ["string", "null"]
+          format: uuid
+        error_count:
+          type: ["integer", "null"]
+        duration_minutes:
+          type: ["integer", "null"]
+
+    RescheduleRequest:
+      type: object
+      required: [new_next_review_at]
+      properties:
+        new_next_review_at:
+          type: string
+          format: date-time
+        reason:
+          type: ["string", "null"]
+
+    AcceptProposalRequest:
+      type: object
+      required: [suggested_next_review_at]
+      properties:
+        suggested_next_review_at:
+          type: string
+          format: date-time
+        reason:
+          type: ["string", "null"]
+
+    UpsertPolicyRequest:
+      type: object
+      required: [scope_type]
+      properties:
+        scope_type:
+          $ref: "#/components/schemas/ReviewPolicyScopeType"
+        project_id:
+          type: ["string", "null"]
+          format: uuid
+        content_id:
+          type: ["string", "null"]
+          format: uuid
+        content_type:
+          type: ["string", "null"]
+        enabled:
+          type: boolean
+          default: true
+        algorithm_type:
+          type: string
+          default: sm2-lite-v1
+        policy_config:
+          type: object
+
+    ShareReviewRequest:
+      type: object
+      required: [source_review_record_id, target_project_content_id]
+      properties:
+        source_review_record_id:
+          type: string
+          format: uuid
+        target_project_content_id:
+          type: string
+          format: uuid
+        share_type:
+          type: string
+          enum: [evidence_only, propose_schedule_update]
+          default: evidence_only
+
+    ReviewItemListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [items, total]
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/ReviewItem"
+                total:
+                  type: integer
+
+    ReviewItemEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ReviewItem"
+
+    ReviewRecordListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [items, total]
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/ReviewRecord"
+                total:
+                  type: integer
+
+    ReviewRecordEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ReviewRecord"
+
+    ReviewPolicyListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [items, total]
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/ReviewPolicy"
+                total:
+                  type: integer
+
+    ReviewPolicyEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ReviewPolicy"
+
+    RescheduleHistoryListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [items, total]
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/RescheduleHistory"
+                total:
+                  type: integer
+
+    ReviewShareListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [items, total]
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/ReviewShare"
+                total:
+                  type: integer
+
+    ReviewShareEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ReviewShare"
