@@ -3914,6 +3914,280 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationError"
 
+  # ==================== 生活记录（M10 Phase 1） ====================
+
+  /api/v1/life-records:
+    x-learna-module: life_log
+    x-learna-status: implemented
+    get:
+      tags: [life]
+      summary: 生活记录列表
+      description: |
+        按类型查询当前用户的生活记录。`type` 必填；`from` / `to` 默认最近 7 天，
+        跨度上限 366 天；按记录日期倒序分页。
+      parameters:
+        - name: type
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/LifeRecordType"
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: 生活记录列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LifeRecordListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    post:
+      tags: [life]
+      summary: 创建生活记录
+      description: |
+        `type` 必填，按类型校验专属字段：睡眠 `sleep_start_at` / `wake_at` / `duration_minutes`，
+        运动 `record_date` / `exercise_type` / `duration_minutes`，饮食 `record_date` / `meal_type` / `content`，
+        体重 `measured_at` / `weight_kg`。睡眠 `record_date` 由后端按起床日写入。
+      parameters:
+        - name: type
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/LifeRecordType"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LifeRecordInput"
+      responses:
+        "200":
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LifeRecordEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/life-records/import:
+    x-learna-module: life_log
+    x-learna-status: implemented
+    post:
+      tags: [life]
+      summary: 批量导入生活记录
+      description: |
+        单类型批量导入，单事务 1–1000 行；任意一行非法 → 422，整体回滚。
+        JSON 为同类型对象数组；CSV 首行必须为固定表头，仅支持简单 CSV（逗号、双引号转义、CRLF）。
+      parameters:
+        - name: type
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/LifeRecordType"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              maxItems: 1000
+              items:
+                $ref: "#/components/schemas/LifeRecordInput"
+          text/csv:
+            schema:
+              type: string
+      responses:
+        "200":
+          description: 导入结果
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LifeImportEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/life-records/{life_record_id}:
+    x-learna-module: life_log
+    x-learna-status: implemented
+    parameters:
+      - name: life_record_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: type
+        in: query
+        required: true
+        schema:
+          $ref: "#/components/schemas/LifeRecordType"
+    get:
+      tags: [life]
+      summary: 生活记录详情
+      responses:
+        "200":
+          description: 生活记录详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LifeRecordEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    patch:
+      tags: [life]
+      summary: 更新生活记录
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LifeRecordInput"
+      responses:
+        "200":
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LifeRecordEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [life]
+      summary: 删除生活记录
+      description: 物理删除；授权行不受影响。
+      responses:
+        "200":
+          description: 删除成功（data 为 null）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/life-consents:
+    x-learna-module: life_log
+    x-learna-status: implemented
+    get:
+      tags: [life]
+      summary: 健康数据 AI 授权状态
+      description: 固定返回五类（all / sleep / exercise / meal / body）；无有效行即默认拒绝。
+      responses:
+        "200":
+          description: 授权状态列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LifeConsentListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/life-consents/{category}:
+    x-learna-module: life_log
+    x-learna-status: implemented
+    parameters:
+      - name: category
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/ConsentCategory"
+    put:
+      tags: [life]
+      summary: 授权 / 撤销健康数据使用
+      description: |
+        授权时 `purpose` 必填（1–500 字）；撤销只置 `granted=false` 并记 `revoked_at`，
+        保留历史行，不删除任何生活记录。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LifeConsentUpsertInput"
+      responses:
+        "200":
+          description: 授权后的状态
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LifeConsentEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/analytics/life:
+    x-learna-module: report
+    x-learna-status: implemented
+    get:
+      tags: [analytics]
+      summary: 生活基础统计
+      description: |
+        睡眠 / 运动 / 饮食 / 体重的基础聚合。默认最近 7 天（Asia/Shanghai），跨度上限 365 天；
+        无生活记录时返回 `available=false` 与零值，不返回 404；不做预测与 AI 关联分析。
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: 生活基础统计
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyticsLifeEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -8358,6 +8632,293 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/AnalyticsPlanData"
+    # ==================== 生活记录与生活统计（M10 Phase 1） ====================
+
+    LifeRecordType:
+      type: string
+      enum: [sleep, exercise, meal, body]
+
+    MealType:
+      type: string
+      enum: [breakfast, lunch, dinner, snack]
+
+    ConsentCategory:
+      type: string
+      enum: [all, sleep, exercise, meal, body]
+
+    LifeRecordInput:
+      type: object
+      description: 按 type 分区校验；未使用的字段忽略。
+      properties:
+        record_date:
+          type: ["string", "null"]
+          format: date
+        sleep_start_at:
+          type: ["string", "null"]
+          format: date-time
+        wake_at:
+          type: ["string", "null"]
+          format: date-time
+        duration_minutes:
+          type: ["integer", "null"]
+          minimum: 1
+          maximum: 1440
+        exercise_type:
+          type: ["string", "null"]
+          maxLength: 40
+        distance_meters:
+          type: ["integer", "null"]
+          minimum: 0
+        meal_type:
+          allOf:
+            - $ref: "#/components/schemas/MealType"
+          nullable: true
+        content:
+          type: ["string", "null"]
+          maxLength: 2000
+        measured_at:
+          type: ["string", "null"]
+          format: date-time
+        weight_kg:
+          type: ["number", "null"]
+          exclusiveMinimum: 0
+          exclusiveMaximum: 500
+        note:
+          type: ["string", "null"]
+          maxLength: 500
+
+    LifeRecord:
+      type: object
+      required: [id, record_type, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        record_type:
+          $ref: "#/components/schemas/LifeRecordType"
+        record_date:
+          type: ["string", "null"]
+          format: date
+        measured_at:
+          type: ["string", "null"]
+          format: date-time
+        sleep_start_at:
+          type: ["string", "null"]
+          format: date-time
+        wake_at:
+          type: ["string", "null"]
+          format: date-time
+        duration_minutes:
+          type: ["integer", "null"]
+        exercise_type:
+          type: ["string", "null"]
+        distance_meters:
+          type: ["integer", "null"]
+        meal_type:
+          allOf:
+            - $ref: "#/components/schemas/MealType"
+          nullable: true
+        content:
+          type: ["string", "null"]
+        weight_kg:
+          type: ["number", "null"]
+        note:
+          type: ["string", "null"]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: ["string", "null"]
+          format: date-time
+
+    LifeRecordListData:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LifeRecord"
+        total:
+          type: integer
+          format: int64
+
+    LifeRecordEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/LifeRecord"
+
+    LifeRecordListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/LifeRecordListData"
+
+    LifeImportResult:
+      type: object
+      required: [record_type, imported]
+      properties:
+        record_type:
+          $ref: "#/components/schemas/LifeRecordType"
+        imported:
+          type: integer
+          format: int64
+
+    LifeImportEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/LifeImportResult"
+
+    LifeConsentUpsertInput:
+      type: object
+      required: [granted]
+      properties:
+        granted:
+          type: boolean
+        purpose:
+          type: ["string", "null"]
+          maxLength: 500
+
+    LifeConsentItem:
+      type: object
+      required: [category, granted, purpose, granted_at, revoked_at]
+      properties:
+        category:
+          $ref: "#/components/schemas/ConsentCategory"
+        granted:
+          type: boolean
+        purpose:
+          type: ["string", "null"]
+        granted_at:
+          type: ["string", "null"]
+          format: date-time
+        revoked_at:
+          type: ["string", "null"]
+          format: date-time
+
+    LifeConsentListData:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LifeConsentItem"
+
+    LifeConsentEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/LifeConsentItem"
+
+    LifeConsentListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/LifeConsentListData"
+
+    AnalyticsLifeSleepSummary:
+      type: object
+      required: [nights, total_minutes, avg_duration_minutes]
+      properties:
+        nights:
+          type: integer
+          format: int64
+        total_minutes:
+          type: integer
+          format: int64
+        avg_duration_minutes:
+          type: integer
+          format: int64
+
+    AnalyticsLifeExerciseSummary:
+      type: object
+      required: [sessions, total_minutes, total_distance_meters]
+      properties:
+        sessions:
+          type: integer
+          format: int64
+        total_minutes:
+          type: integer
+          format: int64
+        total_distance_meters:
+          type: integer
+          format: int64
+
+    AnalyticsLifeMealSummary:
+      type: object
+      required: [total_count, breakfast, lunch, dinner, snack]
+      properties:
+        total_count:
+          type: integer
+          format: int64
+        breakfast:
+          type: integer
+          format: int64
+        lunch:
+          type: integer
+          format: int64
+        dinner:
+          type: integer
+          format: int64
+        snack:
+          type: integer
+          format: int64
+
+    AnalyticsLifeBodySummary:
+      type: object
+      required: [latest_weight_kg, latest_measured_at, weight_change_kg]
+      properties:
+        latest_weight_kg:
+          type: ["number", "null"]
+        latest_measured_at:
+          type: ["string", "null"]
+          format: date-time
+        weight_change_kg:
+          type: ["number", "null"]
+
+    AnalyticsLifeData:
+      type: object
+      required: [range, available, sleep, exercise, meal, body]
+      properties:
+        range:
+          $ref: "#/components/schemas/AnalyticsDateRange"
+        available:
+          type: boolean
+        sleep:
+          $ref: "#/components/schemas/AnalyticsLifeSleepSummary"
+        exercise:
+          $ref: "#/components/schemas/AnalyticsLifeExerciseSummary"
+        meal:
+          $ref: "#/components/schemas/AnalyticsLifeMealSummary"
+        body:
+          $ref: "#/components/schemas/AnalyticsLifeBodySummary"
+
+    AnalyticsLifeEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AnalyticsLifeData"
     # ==================== 每日目标与计划活动（M04 调度 Phase 1） ====================
 
     DailyGoal:

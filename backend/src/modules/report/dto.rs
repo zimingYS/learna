@@ -329,3 +329,72 @@ pub struct PlanAnalysisDto {
     pub summary: PlanAnalysisSummaryDto,
     pub daily_series: Vec<PlanDailyPointDto>,
 }
+// ==================== 生活统计 ====================
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct LifeSleepRow {
+    pub nights: i64,
+    pub total_minutes: i64,
+    pub avg_minutes: f64,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct LifeExerciseRow {
+    pub sessions: i64,
+    pub total_minutes: i64,
+    pub total_distance_meters: i64,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct LifeMealRow {
+    pub meal_type: String,
+    pub count: i64,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct LifeBodyRow {
+    pub count: i64,
+    pub latest_weight_kg: Option<f64>,
+    pub latest_measured_at: Option<DateTime<Utc>>,
+    pub first_weight_kg: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LifeSleepSummaryDto {
+    pub nights: i64,
+    pub total_minutes: i64,
+    pub avg_duration_minutes: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LifeExerciseSummaryDto {
+    pub sessions: i64,
+    pub total_minutes: i64,
+    pub total_distance_meters: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LifeMealSummaryDto {
+    pub total_count: i64,
+    pub breakfast: i64,
+    pub lunch: i64,
+    pub dinner: i64,
+    pub snack: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LifeBodySummaryDto {
+    pub latest_weight_kg: Option<f64>,
+    pub latest_measured_at: Option<DateTime<Utc>>,
+    pub weight_change_kg: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LifeAnalysisDto {
+    pub range: DateRangeDto,
+    pub available: bool,
+    pub sleep: LifeSleepSummaryDto,
+    pub exercise: LifeExerciseSummaryDto,
+    pub meal: LifeMealSummaryDto,
+    pub body: LifeBodySummaryDto,
+}

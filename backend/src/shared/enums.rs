@@ -544,3 +544,35 @@ string_enum! {
         Cancelled => "cancelled",
     }
 }
+string_enum! {
+    /// 生活记录类型（ERD V1.2 §5.9）。
+    LifeRecordType {
+        Sleep => "sleep",
+        Exercise => "exercise",
+        Meal => "meal",
+        Body => "body",
+    }
+}
+
+string_enum! {
+    /// 餐次（ERD V1.2 §5.9）。
+    MealType {
+        Breakfast => "breakfast",
+        Lunch => "lunch",
+        Dinner => "dinner",
+        Snack => "snack",
+    }
+}
+
+string_enum! {
+    /// 健康数据 AI 授权类别（ERD V1.2 §5.9）。
+    ///
+    /// `all` 是总开关，不替代类别级授权（ADR-019 D-96）。
+    ConsentCategory {
+        Sleep => "sleep",
+        Exercise => "exercise",
+        Meal => "meal",
+        Body => "body",
+        All => "all",
+    }
+}

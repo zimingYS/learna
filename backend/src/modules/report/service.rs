@@ -10,10 +10,11 @@ use uuid::Uuid;
 use super::dto::{
     ActiveProjectDto, ContentAnalysisDto, ContentAnalysisItemDto, ContentAnalysisQuery,
     ContentAnalysisRow, ContentSummaryDto, DailyPointDto, DailyPointRow, DashboardDto,
-    DashboardSummaryDto, DateRangeDto, LevelCountDto, PlanAnalysisDto, PlanAnalysisSummaryDto,
-    PlanDailyPointDto, ProjectAnalysisDto, ProjectRefDto, ProjectSummaryDto, RangeQuery,
-    ReviewLoadDailyPointDto, ReviewLoadDto, ReviewLoadItemDto, ReviewLoadSummaryDto, StageStatsDto,
-    StatusCountRow, TaskStatsDto, TypeCountDto,
+    DashboardSummaryDto, DateRangeDto, LevelCountDto, LifeAnalysisDto, LifeBodySummaryDto,
+    LifeExerciseSummaryDto, LifeMealSummaryDto, LifeSleepSummaryDto, PlanAnalysisDto,
+    PlanAnalysisSummaryDto, PlanDailyPointDto, ProjectAnalysisDto, ProjectRefDto,
+    ProjectSummaryDto, RangeQuery, ReviewLoadDailyPointDto, ReviewLoadDto, ReviewLoadItemDto,
+    ReviewLoadSummaryDto, StageStatsDto, StatusCountRow, TaskStatsDto, TypeCountDto,
 };
 use super::queries;
 use super::rules::{self, ResolvedRange, TIMEZONE};
@@ -319,5 +320,65 @@ pub async fn plan_analysis(
                 task_completed_count: row.task_completed_count,
             })
             .collect(),
+    })
+}
+pub async fn life_analysis(
+    pool: &PgPool,
+    owner_id: Uuid,
+    query: &RangeQuery,
+) -> AppResult<LifeAnalysisDto> {
+    let range = rules::resolve_range(query)?;
+
+    let mut tx = begin_snapshot(pool).await?;
+    let sleep = queries::life_sleep(&mut tx, owner_id, range.from, range.to).await?;
+    let exercise = queries::life_exercise(&mut tx, owner_id, range.from, range.to).await?;
+    let meals = queries::life_meal(&mut tx, owner_id, range.from, range.to).await?;
+    let body = queries::life_body(&mut tx, owner_id, range.from, range.to).await?;
+    tx.commit().await?;
+
+    let meal_count = |name: &str| {
+        meals
+            .iter()
+            .find(|row| row.meal_type == name)
+            .map(|row| row.count)
+            .unwrap_or(0)
+    };
+    let meal_total: i64 = meals.iter().map(|row| row.count).sum();
+    let available = sleep.nights + exercise.sessions + meal_total + body.count > 0;
+    let weight_change = match (body.count, body.first_weight_kg, body.latest_weight_kg) {
+        (count, Some(first), Some(latest)) if count >= 2 => Some(latest - first),
+        _ => None,
+    };
+    let avg_duration_minutes = if sleep.nights == 0 {
+        0
+    } else {
+        sleep.avg_minutes.round() as i64
+    };
+
+    Ok(LifeAnalysisDto {
+        range: date_range_dto(range),
+        available,
+        sleep: LifeSleepSummaryDto {
+            nights: sleep.nights,
+            total_minutes: sleep.total_minutes,
+            avg_duration_minutes,
+        },
+        exercise: LifeExerciseSummaryDto {
+            sessions: exercise.sessions,
+            total_minutes: exercise.total_minutes,
+            total_distance_meters: exercise.total_distance_meters,
+        },
+        meal: LifeMealSummaryDto {
+            total_count: meal_total,
+            breakfast: meal_count("breakfast"),
+            lunch: meal_count("lunch"),
+            dinner: meal_count("dinner"),
+            snack: meal_count("snack"),
+        },
+        body: LifeBodySummaryDto {
+            latest_weight_kg: body.latest_weight_kg,
+            latest_measured_at: body.latest_measured_at,
+            weight_change_kg: weight_change,
+        },
     })
 }

@@ -67,6 +67,11 @@ const navItems: { to: string; label: string; paths: string[] }[] = [
     ],
   },
   {
+    to: "/life",
+    label: "生活记录",
+    paths: ["M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11Z"],
+  },
+  {
     to: "/ai",
     label: "AI 分析",
     paths: [

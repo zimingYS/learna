@@ -89,6 +89,12 @@ const routes: RouteRecordRaw[] = [
     component: () => import("../views/PlansView.vue"),
   },
   {
+    path: "/life",
+    name: "life",
+    meta: {title: "生活记录"},
+    component: () => import("../views/LifeView.vue"),
+  },
+  {
     path: "/ai",
     name: "ai",
     meta: {title: "AI 分析"},

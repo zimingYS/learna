@@ -177,6 +177,41 @@ export interface PlanAnalysisData {
   daily_series: PlanDailyPoint[];
 }
 
+export interface LifeSleepSummary {
+  nights: number;
+  total_minutes: number;
+  avg_duration_minutes: number;
+}
+
+export interface LifeExerciseSummary {
+  sessions: number;
+  total_minutes: number;
+  total_distance_meters: number;
+}
+
+export interface LifeMealSummary {
+  total_count: number;
+  breakfast: number;
+  lunch: number;
+  dinner: number;
+  snack: number;
+}
+
+export interface LifeBodySummary {
+  latest_weight_kg: number | null;
+  latest_measured_at: string | null;
+  weight_change_kg: number | null;
+}
+
+export interface LifeAnalysisData {
+  range: AnalyticsDateRange;
+  available: boolean;
+  sleep: LifeSleepSummary;
+  exercise: LifeExerciseSummary;
+  meal: LifeMealSummary;
+  body: LifeBodySummary;
+}
+
 // ==================== API ====================
 
 export function fetchDashboard(query: AnalyticsRangeQuery = {}): Promise<DashboardData> {
@@ -216,6 +251,15 @@ export function fetchPlanAnalysis(
 ): Promise<PlanAnalysisData> {
   return request<PlanAnalysisData>({
     url: "/analytics/plans",
+    method: "GET",
+    params: query,
+  });
+}
+export function fetchLifeAnalysis(
+  query: AnalyticsRangeQuery = {},
+): Promise<LifeAnalysisData> {
+  return request<LifeAnalysisData>({
+    url: "/analytics/life",
     method: "GET",
     params: query,
   });

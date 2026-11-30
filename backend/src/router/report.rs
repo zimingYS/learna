@@ -13,4 +13,5 @@ pub fn router() -> Router<AppState> {
         .route("/contents", get(handler::content_analysis))
         .route("/reviews", get(handler::review_load))
         .route("/plans", get(handler::plan_analysis))
+        .route("/life", get(handler::life_analysis))
 }

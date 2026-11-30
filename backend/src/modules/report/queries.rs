@@ -5,9 +5,10 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::dto::{
-    ActiveProjectRow, ContentAnalysisRow, DailyPointRow, DashboardSummaryRow, PlanActualSummaryRow,
-    PlanDailyRow, PlanSummaryRow, PlanTaskSummaryRow, ProjectRow, ProjectSummaryRow,
-    ReviewLoadDailyRow, ReviewLoadItemRow, ReviewLoadSummaryRow, StatusCountRow,
+    ActiveProjectRow, ContentAnalysisRow, DailyPointRow, DashboardSummaryRow, LifeBodyRow,
+    LifeExerciseRow, LifeMealRow, LifeSleepRow, PlanActualSummaryRow, PlanDailyRow, PlanSummaryRow,
+    PlanTaskSummaryRow, ProjectRow, ProjectSummaryRow, ReviewLoadDailyRow, ReviewLoadItemRow,
+    ReviewLoadSummaryRow, StatusCountRow,
 };
 use crate::shared::{AppError, AppResult};
 
@@ -402,6 +403,89 @@ pub async fn content_rows(
     )
     .bind(project_id)
     .fetch_all(&mut *conn)
+    .await
+    .map_err(AppError::from)
+}
+// ==================== 生活统计 ====================
+
+pub async fn life_sleep(
+    conn: &mut PgConnection,
+    owner_id: Uuid,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> AppResult<LifeSleepRow> {
+    sqlx::query_as::<_, LifeSleepRow>(
+        "SELECT COUNT(*)::bigint AS nights, \
+                COALESCE(SUM(duration_minutes), 0)::bigint AS total_minutes, \
+                COALESCE(AVG(duration_minutes), 0)::float8 AS avg_minutes \
+         FROM sleep_records WHERE owner_id = $1 AND record_date BETWEEN $2 AND $3",
+    )
+    .bind(owner_id)
+    .bind(from)
+    .bind(to)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(AppError::from)
+}
+
+pub async fn life_exercise(
+    conn: &mut PgConnection,
+    owner_id: Uuid,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> AppResult<LifeExerciseRow> {
+    sqlx::query_as::<_, LifeExerciseRow>(
+        "SELECT COUNT(*)::bigint AS sessions, \
+                COALESCE(SUM(duration_minutes), 0)::bigint AS total_minutes, \
+                COALESCE(SUM(distance_meters), 0)::bigint AS total_distance_meters \
+         FROM exercise_records WHERE owner_id = $1 AND record_date BETWEEN $2 AND $3",
+    )
+    .bind(owner_id)
+    .bind(from)
+    .bind(to)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(AppError::from)
+}
+
+pub async fn life_meal(
+    conn: &mut PgConnection,
+    owner_id: Uuid,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> AppResult<Vec<LifeMealRow>> {
+    sqlx::query_as::<_, LifeMealRow>(
+        "SELECT meal_type, COUNT(*)::bigint AS count FROM meal_records \
+         WHERE owner_id = $1 AND record_date BETWEEN $2 AND $3 GROUP BY meal_type",
+    )
+    .bind(owner_id)
+    .bind(from)
+    .bind(to)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(AppError::from)
+}
+
+pub async fn life_body(
+    conn: &mut PgConnection,
+    owner_id: Uuid,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> AppResult<LifeBodyRow> {
+    sqlx::query_as::<_, LifeBodyRow>(
+        "SELECT COUNT(*)::bigint AS count, \
+                (array_agg(weight_kg::float8 ORDER BY measured_at DESC))[1] AS latest_weight_kg, \
+                (array_agg(measured_at ORDER BY measured_at DESC))[1] AS latest_measured_at, \
+                (array_agg(weight_kg::float8 ORDER BY measured_at ASC))[1] AS first_weight_kg \
+         FROM body_measurements \
+         WHERE owner_id = $1 \
+           AND measured_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Shanghai') \
+           AND measured_at < (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Shanghai')",
+    )
+    .bind(owner_id)
+    .bind(from)
+    .bind(to)
+    .fetch_one(&mut *conn)
     .await
     .map_err(AppError::from)
 }

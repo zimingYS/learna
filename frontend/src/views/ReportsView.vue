@@ -3,12 +3,14 @@ import {onMounted, ref, watch} from "vue";
 import {
   fetchContentAnalysis,
   fetchDashboard,
+  fetchLifeAnalysis,
   fetchPlanAnalysis,
   fetchProjectAnalysis,
   fetchReviewLoad,
   type AnalyticsRangeQuery,
   type ContentAnalysisData,
   type DashboardData,
+  type LifeAnalysisData,
   type PlanAnalysisData,
   type ProjectAnalysisData,
   type ReviewLoadData,
@@ -17,6 +19,7 @@ import {describeError} from "../api/http";
 import {fetchProjects, type ProjectItem} from "../api/projects";
 import ContentPanel from "../components/report/ContentPanel.vue";
 import DashboardPanel from "../components/report/DashboardPanel.vue";
+import LifePanel from "../components/report/LifePanel.vue";
 import PlanAnalysisPanel from "../components/report/PlanAnalysisPanel.vue";
 import ProjectPanel from "../components/report/ProjectPanel.vue";
 import ReviewLoadPanel from "../components/report/ReviewLoadPanel.vue";
@@ -36,6 +39,8 @@ const reviewLoad = ref<ReviewLoadData | null>(null);
 const reviewLoading = ref(false);
 const planData = ref<PlanAnalysisData | null>(null);
 const planLoading = ref(false);
+const lifeData = ref<LifeAnalysisData | null>(null);
+const lifeLoading = ref(false);
 const error = ref("");
 
 onMounted(async () => {
@@ -44,6 +49,7 @@ onMounted(async () => {
     loadDashboard(),
     loadReviewLoad(),
     loadPlanAnalysis(),
+    loadLifeAnalysis(),
   ]);
 });
 
@@ -109,7 +115,7 @@ async function loadContent(id: string): Promise<void> {
 }
 
 async function applyRange(): Promise<void> {
-  await Promise.all([loadDashboard(), loadReviewLoad(), loadPlanAnalysis()]);
+  await Promise.all([loadDashboard(), loadReviewLoad(), loadPlanAnalysis(), loadLifeAnalysis()]);
   if (selectedProjectId.value !== "") {
     await loadProject(selectedProjectId.value);
   }
@@ -136,6 +142,18 @@ async function loadPlanAnalysis(): Promise<void> {
     planData.value = null;
   } finally {
     planLoading.value = false;
+  }
+}
+
+async function loadLifeAnalysis(): Promise<void> {
+  lifeLoading.value = true;
+  try {
+    lifeData.value = await fetchLifeAnalysis(rangeQuery());
+  } catch (err: unknown) {
+    error.value = describeError(err);
+    lifeData.value = null;
+  } finally {
+    lifeLoading.value = false;
   }
 }
 
@@ -193,6 +211,7 @@ function selectProject(id: string): void {
 
       <ReviewLoadPanel :data="reviewLoad" :loading="reviewLoading"/>
       <PlanAnalysisPanel :data="planData" :loading="planLoading"/>
+      <LifePanel :data="lifeData" :loading="lifeLoading"/>
     </div>
   </main>
 </template>

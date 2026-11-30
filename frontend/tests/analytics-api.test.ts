@@ -2,6 +2,7 @@ import {beforeEach, describe, expect, it, vi} from "vitest";
 import {
   fetchContentAnalysis,
   fetchDashboard,
+  fetchLifeAnalysis,
   fetchPlanAnalysis,
   fetchProjectAnalysis,
   fetchReviewLoad,
@@ -66,6 +67,16 @@ describe("报表端点契约", () => {
       url: "/analytics/plans",
       method: "GET",
       params: {from: "2026-12-01", to: "2026-12-02"},
+    });
+  });
+
+  it("生活统计带日期区间", async () => {
+    await fetchLifeAnalysis({from: "2026-12-01", to: "2026-12-07"});
+
+    expect(requestMock).toHaveBeenLastCalledWith({
+      url: "/analytics/life",
+      method: "GET",
+      params: {from: "2026-12-01", to: "2026-12-07"},
     });
   });
 });

@@ -6,7 +6,8 @@ use uuid::Uuid;
 
 use crate::app_state::AppState;
 use crate::modules::report::dto::{
-    ContentAnalysisDto, DashboardDto, PlanAnalysisDto, ProjectAnalysisDto, ReviewLoadDto,
+    ContentAnalysisDto, DashboardDto, LifeAnalysisDto, PlanAnalysisDto, ProjectAnalysisDto,
+    ReviewLoadDto,
 };
 use crate::modules::report::dto::{ContentAnalysisQuery, RangeQuery};
 use crate::modules::report::service;
@@ -69,6 +70,18 @@ pub async fn plan_analysis(
 ) -> ApiReply<PlanAnalysisDto> {
     ApiReply(
         service::plan_analysis(&state.db, user_id.0, &query).await,
+        req_id,
+    )
+}
+/// GET /analytics/life
+pub async fn life_analysis(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Query(query): Query<RangeQuery>,
+) -> ApiReply<LifeAnalysisDto> {
+    ApiReply(
+        service::life_analysis(&state.db, user_id.0, &query).await,
         req_id,
     )
 }

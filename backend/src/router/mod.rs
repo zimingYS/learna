@@ -3,6 +3,7 @@ pub mod artifact;
 pub mod auth;
 pub mod content;
 pub mod health;
+pub mod life_log;
 pub mod mastery;
 pub mod planning;
 pub mod practice;
