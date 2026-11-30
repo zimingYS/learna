@@ -3882,6 +3882,38 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /api/v1/analytics/plans:
+    x-learna-module: report
+    x-learna-status: implemented
+    get:
+      tags: [analytics]
+      summary: 计划分析
+      description: |
+        计划 vs 实际、完成率与任务完成趋势。默认最近 7 天（Asia/Shanghai），
+        跨度超过 365 天返回 422；不按项目筛选，不做预测。
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: 计划分析
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyticsPlanEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -8229,6 +8261,103 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/AnalyticsReviewData"
+
+    AnalyticsPlanSummary:
+      type: object
+      required:
+        - planned_minutes
+        - actual_minutes
+        - variance_minutes
+        - planned_count
+        - completed_count
+        - skipped_count
+        - cancelled_count
+        - scheduled_count
+        - completion_rate
+        - task_completed_count
+      properties:
+        planned_minutes:
+          type: integer
+          format: int64
+        actual_minutes:
+          type: integer
+          format: int64
+        variance_minutes:
+          type: integer
+          format: int64
+        planned_count:
+          type: integer
+          format: int64
+        completed_count:
+          type: integer
+          format: int64
+        skipped_count:
+          type: integer
+          format: int64
+        cancelled_count:
+          type: integer
+          format: int64
+        scheduled_count:
+          type: integer
+          format: int64
+        completion_rate:
+          type: number
+          minimum: 0
+          maximum: 1
+        task_completed_count:
+          type: integer
+          format: int64
+
+    AnalyticsPlanDailyPoint:
+      type: object
+      required:
+        - date
+        - planned_minutes
+        - planned_count
+        - completed_count
+        - actual_minutes
+        - task_completed_count
+      properties:
+        date:
+          type: string
+          format: date
+        planned_minutes:
+          type: integer
+          format: int64
+        planned_count:
+          type: integer
+          format: int64
+        completed_count:
+          type: integer
+          format: int64
+        actual_minutes:
+          type: integer
+          format: int64
+        task_completed_count:
+          type: integer
+          format: int64
+
+    AnalyticsPlanData:
+      type: object
+      required: [range, summary, daily_series]
+      properties:
+        range:
+          $ref: "#/components/schemas/AnalyticsDateRange"
+        summary:
+          $ref: "#/components/schemas/AnalyticsPlanSummary"
+        daily_series:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnalyticsPlanDailyPoint"
+
+    AnalyticsPlanEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AnalyticsPlanData"
     # ==================== 每日目标与计划活动（M04 调度 Phase 1） ====================
 
     DailyGoal:

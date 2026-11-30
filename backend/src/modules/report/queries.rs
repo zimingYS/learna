@@ -5,8 +5,9 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::dto::{
-    ActiveProjectRow, ContentAnalysisRow, DailyPointRow, DashboardSummaryRow, ProjectRow,
-    ProjectSummaryRow, ReviewLoadDailyRow, ReviewLoadItemRow, ReviewLoadSummaryRow, StatusCountRow,
+    ActiveProjectRow, ContentAnalysisRow, DailyPointRow, DashboardSummaryRow, PlanActualSummaryRow,
+    PlanDailyRow, PlanSummaryRow, PlanTaskSummaryRow, ProjectRow, ProjectSummaryRow,
+    ReviewLoadDailyRow, ReviewLoadItemRow, ReviewLoadSummaryRow, StatusCountRow,
 };
 use crate::shared::{AppError, AppResult};
 
@@ -128,6 +129,134 @@ pub async fn project_summary(
     .bind(to)
 .bind(project_id)
     .fetch_one(&mut *conn)
+    .await
+    .map_err(AppError::from)
+}
+
+// ==================== 计划分析 ====================
+
+pub async fn plan_summary(
+    conn: &mut PgConnection,
+    owner_id: Uuid,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> AppResult<PlanSummaryRow> {
+    sqlx::query_as::<_, PlanSummaryRow>(
+        "SELECT \
+             COALESCE(SUM(planned_minutes) FILTER (WHERE status IN ('scheduled', 'completed', 'skipped')), 0)::bigint \
+                 AS planned_minutes, \
+             COUNT(*) FILTER (WHERE status IN ('scheduled', 'completed', 'skipped'))::bigint AS planned_count, \
+             COUNT(*) FILTER (WHERE status = 'completed')::bigint AS completed_count, \
+             COUNT(*) FILTER (WHERE status = 'skipped')::bigint AS skipped_count, \
+             COUNT(*) FILTER (WHERE status = 'cancelled')::bigint AS cancelled_count, \
+             COUNT(*) FILTER (WHERE status = 'scheduled')::bigint AS scheduled_count \
+         FROM scheduled_activities \
+         WHERE owner_id = $1 AND scheduled_date BETWEEN $2 AND $3",
+    )
+    .bind(owner_id)
+    .bind(from)
+    .bind(to)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(AppError::from)
+}
+
+pub async fn plan_actual_summary(
+    conn: &mut PgConnection,
+    owner_id: Uuid,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> AppResult<PlanActualSummaryRow> {
+    sqlx::query_as::<_, PlanActualSummaryRow>(
+        "SELECT COALESCE(SUM(duration_minutes), 0)::bigint AS actual_minutes \
+         FROM learning_sessions \
+         WHERE owner_id = $1 AND deleted_at IS NULL AND primary_project_id IS NOT NULL \
+           AND started_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Shanghai') \
+           AND started_at < (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Shanghai')",
+    )
+    .bind(owner_id)
+    .bind(from)
+    .bind(to)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(AppError::from)
+}
+
+pub async fn plan_task_summary(
+    conn: &mut PgConnection,
+    owner_id: Uuid,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> AppResult<PlanTaskSummaryRow> {
+    sqlx::query_as::<_, PlanTaskSummaryRow>(
+        "SELECT COUNT(*)::bigint AS task_completed_count \
+         FROM learning_tasks t \
+         JOIN learning_projects p ON p.id = t.project_id \
+         WHERE p.owner_id = $1 AND t.deleted_at IS NULL AND t.completed_at IS NOT NULL \
+           AND t.completed_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Shanghai') \
+           AND t.completed_at < (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Shanghai')",
+    )
+    .bind(owner_id)
+    .bind(from)
+    .bind(to)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(AppError::from)
+}
+
+pub async fn plan_daily(
+    conn: &mut PgConnection,
+    owner_id: Uuid,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> AppResult<Vec<PlanDailyRow>> {
+    sqlx::query_as::<_, PlanDailyRow>(
+        "WITH days AS ( \
+             SELECT generate_series($2::date, $3::date, interval '1 day') AS day \
+         ) \
+         SELECT d.day::date AS date, \
+                COALESCE(plan.planned_minutes, 0)::bigint AS planned_minutes, \
+                COALESCE(plan.planned_count, 0)::bigint AS planned_count, \
+                COALESCE(plan.completed_count, 0)::bigint AS completed_count, \
+                COALESCE(actual.actual_minutes, 0)::bigint AS actual_minutes, \
+                COALESCE(task.task_completed_count, 0)::bigint AS task_completed_count \
+         FROM days d \
+         LEFT JOIN ( \
+             SELECT scheduled_date, \
+                    SUM(planned_minutes) FILTER (WHERE status IN ('scheduled', 'completed', 'skipped')) \
+                        AS planned_minutes, \
+                    COUNT(*) FILTER (WHERE status IN ('scheduled', 'completed', 'skipped')) \
+                        AS planned_count, \
+                    COUNT(*) FILTER (WHERE status = 'completed') AS completed_count \
+             FROM scheduled_activities \
+             WHERE owner_id = $1 AND scheduled_date BETWEEN $2 AND $3 \
+             GROUP BY scheduled_date \
+         ) plan ON plan.scheduled_date = d.day::date \
+         LEFT JOIN ( \
+             SELECT (started_at AT TIME ZONE 'Asia/Shanghai')::date AS day, \
+                    SUM(duration_minutes) AS actual_minutes \
+             FROM learning_sessions \
+             WHERE owner_id = $1 AND deleted_at IS NULL AND primary_project_id IS NOT NULL \
+               AND started_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Shanghai') \
+               AND started_at < (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Shanghai') \
+             GROUP BY day \
+         ) actual ON actual.day = d.day::date \
+         LEFT JOIN ( \
+             SELECT (t.completed_at AT TIME ZONE 'Asia/Shanghai')::date AS day, \
+                    COUNT(*) AS task_completed_count \
+             FROM learning_tasks t \
+             JOIN learning_projects p ON p.id = t.project_id \
+             WHERE p.owner_id = $1 AND t.deleted_at IS NULL AND t.completed_at IS NOT NULL \
+               AND t.completed_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Shanghai') \
+               AND t.completed_at < (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Shanghai') \
+             GROUP BY day \
+         ) task ON task.day = d.day::date \
+         ORDER BY date",
+    )
+    .bind(owner_id)
+    .bind(from)
+    .bind(to)
+    .fetch_all(&mut *conn)
     .await
     .map_err(AppError::from)
 }

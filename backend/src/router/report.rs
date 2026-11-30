@@ -12,4 +12,5 @@ pub fn router() -> Router<AppState> {
         .route("/projects/{project_id}", get(handler::project_analysis))
         .route("/contents", get(handler::content_analysis))
         .route("/reviews", get(handler::review_load))
+        .route("/plans", get(handler::plan_analysis))
 }

@@ -267,3 +267,65 @@ pub struct ReviewLoadDto {
     pub daily_series: Vec<ReviewLoadDailyPointDto>,
     pub items: Vec<ReviewLoadItemDto>,
 }
+// ==================== 计划分析 ====================
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct PlanSummaryRow {
+    pub planned_minutes: i64,
+    pub planned_count: i64,
+    pub completed_count: i64,
+    pub skipped_count: i64,
+    pub cancelled_count: i64,
+    pub scheduled_count: i64,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct PlanActualSummaryRow {
+    pub actual_minutes: i64,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct PlanTaskSummaryRow {
+    pub task_completed_count: i64,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct PlanDailyRow {
+    pub date: NaiveDate,
+    pub planned_minutes: i64,
+    pub planned_count: i64,
+    pub completed_count: i64,
+    pub actual_minutes: i64,
+    pub task_completed_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PlanAnalysisSummaryDto {
+    pub planned_minutes: i64,
+    pub actual_minutes: i64,
+    pub variance_minutes: i64,
+    pub planned_count: i64,
+    pub completed_count: i64,
+    pub skipped_count: i64,
+    pub cancelled_count: i64,
+    pub scheduled_count: i64,
+    pub completion_rate: f64,
+    pub task_completed_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PlanDailyPointDto {
+    pub date: NaiveDate,
+    pub planned_minutes: i64,
+    pub planned_count: i64,
+    pub completed_count: i64,
+    pub actual_minutes: i64,
+    pub task_completed_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PlanAnalysisDto {
+    pub range: DateRangeDto,
+    pub summary: PlanAnalysisSummaryDto,
+    pub daily_series: Vec<PlanDailyPointDto>,
+}

@@ -10,9 +10,10 @@ use uuid::Uuid;
 use super::dto::{
     ActiveProjectDto, ContentAnalysisDto, ContentAnalysisItemDto, ContentAnalysisQuery,
     ContentAnalysisRow, ContentSummaryDto, DailyPointDto, DailyPointRow, DashboardDto,
-    DashboardSummaryDto, DateRangeDto, LevelCountDto, ProjectAnalysisDto, ProjectRefDto,
-    ProjectSummaryDto, RangeQuery, ReviewLoadDailyPointDto, ReviewLoadDto, ReviewLoadItemDto,
-    ReviewLoadSummaryDto, StageStatsDto, StatusCountRow, TaskStatsDto, TypeCountDto,
+    DashboardSummaryDto, DateRangeDto, LevelCountDto, PlanAnalysisDto, PlanAnalysisSummaryDto,
+    PlanDailyPointDto, ProjectAnalysisDto, ProjectRefDto, ProjectSummaryDto, RangeQuery,
+    ReviewLoadDailyPointDto, ReviewLoadDto, ReviewLoadItemDto, ReviewLoadSummaryDto, StageStatsDto,
+    StatusCountRow, TaskStatsDto, TypeCountDto,
 };
 use super::queries;
 use super::rules::{self, ResolvedRange, TIMEZONE};
@@ -269,6 +270,53 @@ pub async fn review_load(pool: &PgPool, owner_id: Uuid) -> AppResult<ReviewLoadD
                 next_review_at: row.next_review_at,
                 overdue: row.overdue,
                 days_until: row.days_until,
+            })
+            .collect(),
+    })
+}
+pub async fn plan_analysis(
+    pool: &PgPool,
+    owner_id: Uuid,
+    query: &RangeQuery,
+) -> AppResult<PlanAnalysisDto> {
+    let range = rules::resolve_range(query)?;
+
+    let mut tx = begin_snapshot(pool).await?;
+    let plan = queries::plan_summary(&mut tx, owner_id, range.from, range.to).await?;
+    let actual = queries::plan_actual_summary(&mut tx, owner_id, range.from, range.to).await?;
+    let tasks = queries::plan_task_summary(&mut tx, owner_id, range.from, range.to).await?;
+    let daily = queries::plan_daily(&mut tx, owner_id, range.from, range.to).await?;
+    tx.commit().await?;
+
+    let completion_rate = if plan.planned_count == 0 {
+        0.0
+    } else {
+        plan.completed_count as f64 / plan.planned_count as f64
+    };
+
+    Ok(PlanAnalysisDto {
+        range: date_range_dto(range),
+        summary: PlanAnalysisSummaryDto {
+            planned_minutes: plan.planned_minutes,
+            actual_minutes: actual.actual_minutes,
+            variance_minutes: actual.actual_minutes - plan.planned_minutes,
+            planned_count: plan.planned_count,
+            completed_count: plan.completed_count,
+            skipped_count: plan.skipped_count,
+            cancelled_count: plan.cancelled_count,
+            scheduled_count: plan.scheduled_count,
+            completion_rate,
+            task_completed_count: tasks.task_completed_count,
+        },
+        daily_series: daily
+            .into_iter()
+            .map(|row| PlanDailyPointDto {
+                date: row.date,
+                planned_minutes: row.planned_minutes,
+                planned_count: row.planned_count,
+                completed_count: row.completed_count,
+                actual_minutes: row.actual_minutes,
+                task_completed_count: row.task_completed_count,
             })
             .collect(),
     })

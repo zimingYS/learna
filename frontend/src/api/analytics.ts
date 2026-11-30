@@ -149,6 +149,34 @@ export interface ReviewLoadData {
   items: ReviewLoadItem[];
 }
 
+export interface PlanAnalysisSummary {
+  planned_minutes: number;
+  actual_minutes: number;
+  variance_minutes: number;
+  planned_count: number;
+  completed_count: number;
+  skipped_count: number;
+  cancelled_count: number;
+  scheduled_count: number;
+  completion_rate: number;
+  task_completed_count: number;
+}
+
+export interface PlanDailyPoint {
+  date: string;
+  planned_minutes: number;
+  planned_count: number;
+  completed_count: number;
+  actual_minutes: number;
+  task_completed_count: number;
+}
+
+export interface PlanAnalysisData {
+  range: AnalyticsDateRange;
+  summary: PlanAnalysisSummary;
+  daily_series: PlanDailyPoint[];
+}
+
 // ==================== API ====================
 
 export function fetchDashboard(query: AnalyticsRangeQuery = {}): Promise<DashboardData> {
@@ -181,5 +209,14 @@ export function fetchReviewLoad(): Promise<ReviewLoadData> {
   return request<ReviewLoadData>({
     url: "/analytics/reviews",
     method: "GET",
+  });
+}
+export function fetchPlanAnalysis(
+  query: AnalyticsRangeQuery = {},
+): Promise<PlanAnalysisData> {
+  return request<PlanAnalysisData>({
+    url: "/analytics/plans",
+    method: "GET",
+    params: query,
   });
 }
