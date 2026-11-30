@@ -494,3 +494,30 @@ string_enum! {
         Ignored => "ignored",
     }
 }
+string_enum! {
+    /// 实践成果类型（ERD V1.2 §5.8）。
+    ///
+    /// 新增类型必须同步前端筛选与统计口径（ADR-014 D-59）。
+    ArtifactType {
+        CodeProject => "code_project",
+        RunningResult => "running_result",
+        DesignWork => "design_work",
+        Writing => "writing",
+        Audio => "audio",
+        Certificate => "certificate",
+        Other => "other",
+    }
+}
+
+string_enum! {
+    /// 实践成果外部链接类型（ERD V1.2 §5.8）。
+    ///
+    /// 只表示链接语义，不代表 URL 可达性；URL 仅允许 http/https（ADR-014 D-65）。
+    ArtifactLinkType {
+        GitRepo => "git_repo",
+        Commit => "commit",
+        PullRequest => "pull_request",
+        Demo => "demo",
+        Other => "other",
+    }
+}

@@ -3395,6 +3395,182 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationError"
 
+  # ==================== 实践成果档案（M09 Phase 1，2026-11-30） ====================
+
+  /api/v1/artifacts:
+    x-learna-module: artifact
+    x-learna-status: implemented
+    get:
+      tags: [artifacts]
+      summary: 成果列表
+      description: 按项目 / 技能点 / 类型 / 关键词过滤，默认 `updated_at DESC` 排序。
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: project_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: content_id
+          in: query
+          description: 按关联技能点过滤
+          schema:
+            type: string
+            format: uuid
+        - name: artifact_type
+          in: query
+          schema:
+            $ref: "#/components/schemas/ArtifactType"
+        - name: keyword
+          in: query
+          description: 按标题模糊搜索（最多 100 字）
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: 成果列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtifactListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [artifacts]
+      summary: 创建成果
+      description: |
+        创建成果 + 内联链接（单事务）。Phase 1 只支持链接类成果，`links` 至少 1 条；
+        附件、阶段/里程碑关联不在本阶段（ADR-014 D-59 ~ D-66）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateArtifactRequest"
+      responses:
+        "200":
+          description: 新建成果详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtifactDetailEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: project_id 不存在或不属于当前用户
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/artifacts/{artifact_id}:
+    x-learna-module: artifact
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ArtifactId"
+    get:
+      tags: [artifacts]
+      summary: 成果详情
+      description: 返回标量字段、links 与 contents。
+      responses:
+        "200":
+          description: 成果详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtifactDetailEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [artifacts]
+      summary: 更新成果
+      description: |
+        所有字段可选，至少一个；`description` 三态（缺失不变 / null 清空 / 值更新）；
+        `links` 提供即整体替换（1–20 条）；`project_id` / `owner_id` 不可修改（出现即 422）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateArtifactRequest"
+      responses:
+        "200":
+          description: 更新后的成果详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtifactDetailEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [artifacts]
+      summary: 删除成果
+      description: 物理删除；链接与技能点关联由外键级联清理。重复删除返回 404。
+      responses:
+        "200":
+          description: 删除成功（data 为 null）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/artifacts/{artifact_id}/contents:
+    x-learna-module: artifact
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ArtifactId"
+    get:
+      tags: [artifacts]
+      summary: 技能点关联列表
+      responses:
+        "200":
+          description: 技能点关联列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtifactContentListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [artifacts]
+      summary: 整体替换技能点关联
+      description: 传空数组清空；重复 content_id → 422；内容跨用户 → 422。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReplaceArtifactContentsRequest"
+      responses:
+        "200":
+          description: 替换后的技能点关联列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtifactContentListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -3564,6 +3740,14 @@ components:
       in: path
       required: true
       description: 错题状态 UUID
+      schema:
+        type: string
+        format: uuid
+    ArtifactId:
+      name: artifact_id
+      in: path
+      required: true
+      description: 实践成果 UUID
       schema:
         type: string
         format: uuid
@@ -7106,3 +7290,239 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/WrongQuestion"
+    # ==================== 实践成果档案（M09 Phase 1） ====================
+
+    ArtifactType:
+      type: string
+      description: 成果类型（ERD V1.2 §5.8 七值）
+      enum: [code_project, running_result, design_work, writing, audio, certificate, other]
+
+    ArtifactLinkType:
+      type: string
+      enum: [git_repo, commit, pull_request, demo, other]
+
+    ArtifactLinkInput:
+      type: object
+      required: [link_type, url]
+      properties:
+        link_type:
+          $ref: "#/components/schemas/ArtifactLinkType"
+        url:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: 仅允许 http / https；不校验可达性
+        title:
+          type: ["string", "null"]
+          maxLength: 200
+
+    ArtifactLink:
+      type: object
+      required: [link_type, url, created_at]
+      properties:
+        link_type:
+          $ref: "#/components/schemas/ArtifactLinkType"
+        url:
+          type: string
+        title:
+          type: ["string", "null"]
+        created_at:
+          type: string
+          format: date-time
+
+    ArtifactContentInput:
+      type: object
+      required: [content_id, contribution]
+      properties:
+        content_id:
+          type: string
+          format: uuid
+        contribution:
+          $ref: "#/components/schemas/Contribution"
+
+    ArtifactContent:
+      type: object
+      required: [content_id, title, contribution]
+      properties:
+        content_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        contribution:
+          $ref: "#/components/schemas/Contribution"
+
+    ArtifactSummary:
+      type: object
+      required:
+        - id
+        - project_id
+        - title
+        - artifact_type
+        - link_count
+        - content_count
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        artifact_type:
+          $ref: "#/components/schemas/ArtifactType"
+        link_count:
+          type: integer
+        content_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    ArtifactDetail:
+      type: object
+      required:
+        - id
+        - project_id
+        - title
+        - artifact_type
+        - links
+        - contents
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: ["string", "null"]
+        artifact_type:
+          $ref: "#/components/schemas/ArtifactType"
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/ArtifactLink"
+        contents:
+          type: array
+          items:
+            $ref: "#/components/schemas/ArtifactContent"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    ArtifactListData:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ArtifactSummary"
+        total:
+          type: integer
+
+    ArtifactContentListData:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ArtifactContent"
+        total:
+          type: integer
+
+    CreateArtifactRequest:
+      type: object
+      required: [project_id, title, artifact_type, links]
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 5000
+        artifact_type:
+          $ref: "#/components/schemas/ArtifactType"
+        links:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/ArtifactLinkInput"
+
+    UpdateArtifactRequest:
+      type: object
+      minProperties: 1
+      description: 所有字段可选；`project_id` / `owner_id` 不可修改
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: ["string", "null"]
+          maxLength: 5000
+        artifact_type:
+          $ref: "#/components/schemas/ArtifactType"
+        links:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/ArtifactLinkInput"
+
+    ReplaceArtifactContentsRequest:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/ArtifactContentInput"
+
+    ArtifactListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ArtifactListData"
+
+    ArtifactDetailEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ArtifactDetail"
+
+    ArtifactContentListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ArtifactContentListData"

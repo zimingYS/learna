@@ -1,4 +1,5 @@
 pub mod ai;
+pub mod artifact;
 pub mod auth;
 pub mod content;
 pub mod health;

@@ -1,4 +1,5 @@
 pub mod ai_task;
+pub mod artifact;
 pub mod audit;
 pub mod auth;
 pub mod content;
