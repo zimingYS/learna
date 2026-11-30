@@ -14,6 +14,7 @@ from app.schemas.analysis import AnalysisType
 TEMPLATE_DIR = Path(__file__).parent / "templates"
 SYSTEM_TEMPLATE = "_system.md"
 MASTERY_TEMPLATE = "mastery_suggest.md"
+PROPOSAL_TEMPLATE = "plan_propose.md"
 CONTEXT_PLACEHOLDER = "{{context}}"
 PERIOD_PLACEHOLDER = "{{period_days}}"
 FOCUS_PLACEHOLDER = "{{focus}}"
@@ -60,11 +61,18 @@ def render_mastery_prompt(*, context_json: str) -> str:
     return mastery_template().replace(CONTEXT_PLACEHOLDER, context_json)
 
 
+@lru_cache(maxsize=1)
+def proposal_template() -> str:
+    """提案模板: 一个 context 占位符 (M12 Phase 1 / ADR-020)。"""
+    return _read(PROPOSAL_TEMPLATE)
+
+
 def assert_templates_present() -> None:
     """启动闸门: 缺模板直接让服务起不来, 而不是等用户点分析时才 500"""
     names = [
         SYSTEM_TEMPLATE,
         MASTERY_TEMPLATE,
+        PROPOSAL_TEMPLATE,
         *(f"{item.value}.md" for item in AnalysisType),
     ]
     absent = [name for name in names if not (TEMPLATE_DIR / name).is_file()]

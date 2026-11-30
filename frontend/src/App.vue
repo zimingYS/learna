@@ -79,6 +79,11 @@ const navItems: { to: string; label: string; paths: string[] }[] = [
       "M18.5 15.5l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7Z",
     ],
   },
+  {
+    to: "/proposals",
+    label: "AI 提案",
+    paths: ["M9 11l3 3L22 4", "M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"],
+  },
   { to: "/reports", label: "报告", paths: ["M6 20v-6M12 20V6M18 20v-9", "M3 20h18"] },
   {
     to: "/settings",

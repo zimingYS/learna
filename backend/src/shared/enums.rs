@@ -576,3 +576,27 @@ string_enum! {
         All => "all",
     }
 }
+string_enum! {
+    /// AI 提案类型（ERD V1.2 §5.5）。
+    ///
+    /// Phase 1 只产生 `schedule_change` / `roadmap_change`（ADR-020 D-101）。
+    ProposalType {
+        ContentCreate => "content_create",
+        RoadmapChange => "roadmap_change",
+        ScheduleChange => "schedule_change",
+        MasteryChange => "mastery_change",
+    }
+}
+
+string_enum! {
+    /// AI 提案状态（ERD V1.2 §5.5）。
+    ///
+    /// Phase 1 不写入 `expired`；过期由 `created_at + 7d` 计算为 `is_expired`（ADR-020 D-105）。
+    ProposalStatus {
+        Pending => "pending",
+        Accepted => "accepted",
+        Rejected => "rejected",
+        Expired => "expired",
+        Applied => "applied",
+    }
+}

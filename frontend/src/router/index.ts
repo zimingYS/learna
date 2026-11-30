@@ -101,6 +101,12 @@ const routes: RouteRecordRaw[] = [
     component: () => import("../views/AiAnalysisView.vue"),
   },
   {
+    path: "/proposals",
+    name: "proposals",
+    meta: {title: "AI 提案"},
+    component: () => import("../views/ProposalsView.vue"),
+  },
+  {
     path: "/reports",
     name: "reports",
     meta: {title: "报告"},

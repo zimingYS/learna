@@ -1,8 +1,8 @@
 # M12 AI 智能服务模块
 
-**契约状态：** 学习分析 2 端点 ✅ **已实现**（`POST /api/v1/ai/analysis`、`GET /api/v1/ai/status`）；AI 提案接口 ❓ 未设计；内部端点中 `learning/analyze` + `status` 已实现，其余 4 个仍为 501 占位
-**实现状态：** Rust `ai_task` ✅ 分析链路可用（取数 + 编排 + 结构二次校验，不写业务表）；`AiClient` ✅ 90s 超时、GET/POST；Python `ai-service` ✅ LLM provider 抽象 + 严格 Schema + Prompt 管理，内部鉴权 fail-closed（启动期 + 请求期双闸门）；`plan_change` 🟡 仍为空壳
-**依据：** PRD §14（AI 能力与密钥管理）、§16.4（可解释性）、§3.2（AI 深度学习分析属后续版本）、§18 第 16 项；ERD §5.5 `ChangeProposal`；TAD §6.4（异步任务机制）、§11.9
+**契约状态：** 学习分析 2 端点 + AI 提案 5 端点 ✅ **已实现**（2026-11-30）；路线生成 / 报告 / 文档解析仍未设计或 501
+**实现状态：** Rust `ai_task` ✅ 分析链路可用；Rust `plan_change` ✅ 提案生成 / 列表 / 接受 / 拒绝（Migration `0018`）；Python `ai-service` ✅ 学习分析 + 提案生成；`AiClient` ✅ 90s 超时、GET/POST
+**依据：** PRD §14（AI 能力与密钥管理）、§16.4（可解释性）、§3.2（AI 深度学习分析属后续版本）、§18 第 16 项；ERD §5.5 `ChangeProposal`；TAD §6.4；ADR-020（D-101 ~ D-110）
 
 ## 1. 职责与边界
 
@@ -66,12 +66,15 @@ backend/src/modules/ai_task/        ✅ 分析链路
 ├── context.rs                      # 五条取数 SQL：owner 过滤 + 软删排除 + 条数/文本限量
 └── rules.rs                        # 类型解析、窗口边界、字符截断、空数据拦截（纯函数 + 单测）
 
-backend/src/modules/plan_change/    🟡 空 mod.rs（本阶段未动）
+backend/src/modules/plan_change/    ✅ 提案 Phase 1
 ├── mod.rs
-├── dto.rs                          # 待建：ProposalItem / AcceptProposalRequest
-├── handler.rs                      # 待建：列表 / 详情 / accept / reject
-├── service.rs                      # 待建：提案 CRUD + 接受时的领域校验编排
-└── payload.rs                      # 待建：各类提案 payload 的结构校验（不能绕过领域规则）
+├── dto.rs                          # 提案 DTO + Python 报文 + 取数行
+├── handler.rs                      # 生成 / 列表 / 详情 / accept / reject
+├── service.rs                      # 生成编排 + 列表 + 接受事务
+├── context.rs                      # 计划活动 / 未完成任务 / 近期活动取数
+├── apply.rs                        # 接受时的领域变更（同事务 SQL + 复用纯规则）
+├── rules.rs                        # 类型/状态解析、过期判断、窗口（纯函数 + 单测）
+└── payload.rs                      # schedule_change / roadmap_change 白名单
 
 backend/src/infrastructure/ai_client/   ✅
 ├── mod.rs                          # pub use client::AiClient
@@ -89,7 +92,7 @@ ai-service/                         ✅ 学习分析可用
 │   ├── learning.py                 # POST /internal/learning/analyze   ✅ 真实实现
 │   ├── status.py                   # GET  /internal/status            ✅ 只回 llm_configured + model
 │   ├── roadmaps.py                 # POST /internal/roadmaps/generate        → 501
-│   ├── plans.py                    # POST /internal/plans/propose-adjustment → 501
+│   ├── plans.py                    # POST /internal/plans/propose-adjustment ✅ 真实实现
 │   ├── reports.py                  # POST /internal/reports/generate         → 501
 │   └── documents.py                # POST /internal/documents/parse          → 501
 ├── app/llm/
@@ -97,8 +100,9 @@ ai-service/                         ✅ 学习分析可用
 │   └── errors.py                   # NotConfigured / Timeout / UpstreamError / OutputInvalid
 ├── app/prompts/
 │   ├── registry.py                 # 模板加载 + 占位符渲染 + 启动期完整性检查
-│   └── templates/                  # _system.md + 5 个分析类型各一份（.md 随 app 打包）
-├── app/schemas/analysis.py         # 请求 / LLM 输出模型，全部 extra="forbid"
+│   └── templates/                  # _system + 5 分析 + mastery + plan_propose（.md 随 app 打包）
+├── app/schemas/analysis.py         # 分析请求 / LLM 输出模型，全部 extra="forbid"
+├── app/schemas/proposals.py        # 提案请求 / LLM 输出模型（判别联合，extra="forbid"）
 ├── app/schemas/base.py             # ApiResponse + schema_version="v1"
 └── app/config/settings.py          # 内部 token + LLM 三要素（base_url / api_key / model）
 ```
@@ -113,13 +117,12 @@ ai-service/                         ✅ 学习分析可用
 |---|---|---|
 | POST | `/api/v1/ai/analysis` | ✅ 已实现（同步，30s 级等待） |
 | GET | `/api/v1/ai/status` | ✅ 已实现（永不 5xx，供前端降级提示） |
-| POST | `/api/v1/ai/roadmaps/generate` | ❓ |
-| POST | `/api/v1/ai/plans/propose` | ❓ |
-| GET | `/api/v1/ai/tasks/{id}` | ❓（若走异步） |
-| GET | `/api/v1/proposals` | ❓ |
-| GET | `/api/v1/proposals/{id}` | ❓ |
-| POST | `/api/v1/proposals/{id}/accept` | ❓ |
-| POST | `/api/v1/proposals/{id}/reject` | ❓ |
+| POST | `/api/v1/ai/plans/propose` | ✅ 已实现（同步生成提案，落库 pending） |
+| GET | `/api/v1/proposals` | ✅ 已实现（列表 + `is_expired`） |
+| GET | `/api/v1/proposals/{id}` | ✅ 已实现 |
+| POST | `/api/v1/proposals/{id}/accept` | ✅ 已实现（单事务应用） |
+| POST | `/api/v1/proposals/{id}/reject` | ✅ 已实现 |
+| POST | `/api/v1/ai/roadmaps/generate` | ❓ 未设计 |
 
 **`POST /api/v1/ai/analysis` 要点**：
 
@@ -161,9 +164,9 @@ Rust 的 `post_internal` 只判断 HTTP 状态与反序列化，**不解析 `cod
 | 1 | **AI 线形态**（P0-③ 未启动） | ✅ 已解除：本阶段定为「分析类 + 同步 + 不落库」，见 §1 |
 | 2 | **同步 vs 异步** | ✅ v1 定同步：一次分析 10~30s，30s 级等待用户可接受；整本书解析一类长任务仍待定（需 `ai_tasks` 表） |
 | 3 | **先做哪些能力** | ✅ 已定：五类学习分析先落地，路线生成延后（理由见 §1） |
-| 4 | **提案 payload 的结构** | ⬜ 仍未定，`change_proposals` 无 Migration，依赖 `plan_change` |
-| 5 | **提案过期规则** | ⬜ 仍未定（建议按 §6 采纳「不做 `expired` 状态，只回 `is_expired`」） |
-| 6 | **`accepted` 与 `applied` 的失败处理** | ⬜ 仍未定 |
+| 4 | **提案 payload 的结构** | ✅ 已定：`schedule_change` / `roadmap_change` 白名单（ADR-020 D-104） |
+| 5 | **提案过期规则** | ✅ 已定：不写 `expired`，只回 `is_expired`（7 天，ADR-020 D-105） |
+| 6 | **`accepted` 与 `applied` 的失败处理** | ✅ 已定：单事务，失败回滚保持 `pending`（ADR-020 D-106） |
 | 7 | **provider 与模型选择** | ✅ 已关闭：OpenAI 兼容三要素 + 超时 + 输出上限，见 §5 配置表 |
 | 8 | **成本与配额** | 🟡 部分：已记录 `prompt_tokens` / `completion_tokens` 到日志与响应，但无日限额 |
 | 9 | **降级策略** | ✅ 已实现：`GET /ai/status` 永不 5xx，前端据此禁用入口并显示原因；核心业务端点不依赖 AI |
@@ -264,19 +267,21 @@ A 的代价与 M02 的 `purge` 级联同构（`README.md` §2 依赖规则 2 已
 | 单段文本 | 300 字符（按字符不按字节） | 按字节切会把中文切成乱码 |
 | 窗口 | 1–365 天 | 越界 422，不静默 clamp |
 
-**唯一相关表：`change_proposals`（ERD §5.5，本阶段未建）**：
+**唯一相关表：`change_proposals`（ERD §5.5，Migration `0018` 已建）**：
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `id` | UUID | PK |
 | `owner_id` | UUID | FK → `User` |
-| `proposal_type` | VARCHAR(40) | `content_create / roadmap_change / schedule_change / mastery_change` |
-| `target_type` | VARCHAR(40) | 目标实体类型 |
-| `target_id` | UUID | 目标实体 ID，可空（新建类提案无目标） |
-| `payload` | JSONB | 提议变更（结构未定，见 §3 决策 4） |
+| `proposal_type` | VARCHAR(40) | `content_create / roadmap_change / schedule_change / mastery_change`；Phase 1 只产生后两者 |
+| `target_type` | VARCHAR(40) | 目标实体类型（`scheduled_activity` / `learning_task`） |
+| `target_id` | UUID | 目标实体 ID，可空（`create_task` 接受后回填新任务 ID） |
+| `payload` | JSONB | 提议变更，白名单结构（ADR-020 D-104） |
 | `reason` | TEXT | 提议理由（可解释性，PRD §16.4） |
-| `status` | VARCHAR(20) | `pending / accepted / rejected / expired / applied` |
+| `status` | VARCHAR(20) | `pending / accepted / rejected / expired / applied`；Phase 1 只写 `pending / rejected / applied` |
 | `created_at` / `reviewed_at` / `applied_at` | TIMESTAMPTZ | |
+
+**`scheduled_activities.proposal_id`**：可空 FK → `change_proposals`（`ON DELETE SET NULL`），接受计划调整提案后写入，用于追溯。
 
 **`ai_tasks` 表不存在**。v1 同步调用不需要它；若将来改异步，需新建（ERD 无此表）。
 
@@ -285,10 +290,10 @@ A 的代价与 M02 的 `purge` 级联同构（`README.md` §2 依赖规则 2 已
 | 不变量 | 依据 |
 |---|---|
 | 提案必属一个用户，且记录提出者（`ai`）与提出时间 | ERD §5.5 |
-| **`accepted` 与 `applied` 必须区分**：用户接受 ≠ 系统已执行，中间可能失败 | ERD §5.5 |
-| `expired` 需有时间依据，不能「查的时候判断」 | 否则同一提案今天可接受、明天不可，行为不可预测 |
-| 一条提案被接受后，产生的变更必须可追溯（写审计） | PRD §14.1、`README.md` §6.4 |
-| AI 产物落库时一律 `created_source = 'ai'`（或 `ai_confirmed`） | ERD §5.1 已有该列；便于统计与回溯 |
+| **接受与应用必须原子**：Phase 1 接受成功即 `applied`；失败整体回滚、保持 `pending`（不引入 `accepted` 中间态） | ADR-020 D-106 |
+| **过期不写状态**：只由 `created_at + 7d` 计算 `is_expired`，避免库里 pending、API 说 expired | ADR-020 D-105 |
+| 一条提案被接受后，产生的变更必须可追溯（`proposal_id` 回写 + 结构化日志） | PRD §14.1、`README.md` §6.4 |
+| AI 创建任务时 `created_source = 'ai'` | ERD §5.1；便于统计与回溯 |
 | 提案不得直接改 `importance_level` | PRD §5.1 |
 
 **最后一条的实现位置**：写进 `payload.rs` 的白名单校验——`roadmap_change` 的 payload 里出现 `importance_level` 字段直接拒绝，而不是指望「业务逻辑不会这么做」。
@@ -300,22 +305,22 @@ A 的代价与 M02 的 `purge` 级联同构（`README.md` §2 依赖规则 2 已
 | 当前 | 动作 | 目标 | 副作用 |
 |---|---|---|---|
 | （无） | AI 生成建议 | `pending` | `created_at`；`reason` 必填 |
-| `pending` | 用户接受且应用成功 | `applied` | `reviewed_at` + `applied_at`；执行业务变更；写审计 |
-| `pending` | 用户接受但应用失败 | `accepted`（或新增 `failed`） | `reviewed_at`；业务变更已回滚；**需决策 6** |
-| `accepted` | 重试应用 | `applied` | `applied_at` |
-| `pending` | 用户拒绝 | `rejected` | `reviewed_at` |
-| `pending` | 超时 | `expired` | 需定时任务或写入时计算过期标记 |
+| `pending` | 用户接受且应用成功 | `applied` | `reviewed_at` + `applied_at`；执行业务变更；`scheduled_activities.proposal_id` 回写；结构化日志 |
+| `pending` | 用户接受但应用失败 | **保持 `pending`** | 整体回滚；返回 404 / 409 / 422，修复后可重试 |
+| `pending` | 用户拒绝 | `rejected` | `reviewed_at`；不改学习数据 |
+| `pending` | 超过 7 天 | **不写状态** | 响应 `is_expired=true`；accept 409，reject 允许 |
 
-**`expired` 的实现陷阱**：若靠「查询时判断 `created_at + 7d < now()`」，则数据库里的 `status` 永远是 `pending`，而 API 返回 `expired`——两处不一致，统计与排查都会出错。正确做法是**定时任务批量置 `expired`**（个人工具可接受每天一次），或干脆**不做 `expired` 状态**、只保留 `pending` 并在响应里返回 `is_expired: true`。**推荐后者**：v1 提案量小，少一个状态机分支就少一类 bug。
+**过期不落状态（ADR-020 D-105）**：`is_expired` 只由 `created_at + 7d < now()` 计算，数据库 `status` 保持 `pending`。这样不存在「库里 pending、API 说 expired」的两套事实；代价是列表不能直接按 `expired` 过滤，需要时按时间条件查询。
 
 **副作用红线**：
 
 | 动作 | 写入 |
 |---|---|
-| AI 生成路线草案 | `roadmaps`（`status=draft`）+ `stages`；`created_source='ai_confirmed'` 仅在用户确认后改 |
+| AI 生成路线草案（未实现） | 将来写 `roadmaps`（`status=draft`）+ `stages`；`created_source='ai_confirmed'` 仅在用户确认后改 |
 | AI 生成任务建议 | 不直接写 `learning_tasks`，落 `change_proposals`（`proposal_type=roadmap_change`） |
-| 接受提案 | 业务变更 + `status=applied` + 审计，**同一事务** |
-| AI 调用失败 | 不写任何业务行；`Upstream` 错误带 detail 供排查 |
+| 接受计划调整提案 | 更新 `scheduled_activities` + `proposal_id` + `status=applied`，**同一事务** |
+| 接受任务提案 | `INSERT learning_tasks`（`status=todo`、`created_source=ai`）+ `target_id` 回填 + `status=applied`，**同一事务** |
+| AI 调用失败 | 不写任何业务行；`Upstream` / `Unavailable` 错误带可读 message |
 
 ## 7. 错误映射
 
@@ -382,49 +387,46 @@ Rust 侧（对外信封）：
 
 | 层 | 现状 |
 |---|---|
-| Rust `rules.rs` | ✅ 7 个单测：类型解析与候选项文案、窗口边界、中文字符截断、空串转 `None`、空数据拦截 |
+| Rust `ai_task/rules.rs` | ✅ 7 个单测：类型解析与候选项文案、窗口边界、中文字符截断、空串转 `None`、空数据拦截 |
+| Rust `plan_change/{rules,payload}.rs` | ✅ 7 个单测：7 天过期边界、周期上限、空数据拦截、payload 白名单 |
 | Rust 集成 `tests/ai_analysis_flow.rs` | ✅ 12 个用例，起本地 axum 桩走真实 HTTP |
-| Python `tests/` | ✅ 53 个用例；LLM 用 `httpx.MockTransport` 拦截，不连真实模型 |
+| Rust 集成 `tests/proposal_flow.rs` | ✅ 8 个用例：生成落库、接受改期、创建任务、冲突回滚、过期、越权、payload 白名单、非法模型输出 |
+| Python `tests/` | ✅ 58 个用例；LLM 用 `httpx.MockTransport` 拦截，不连真实模型；提案端点 5 例 |
 | 端到端 `scripts/dev/m12_e2e.py` | ✅ 真实 HTTP 打本地后端 + 真实业务数据，按 LLM 配置状态分两档断言 |
-| **LLM 真实调用** | ✅ 手工验证通过（2026-11-28，DeepSeek `deepseek-chat`）：五类分析各跑一次，输出结构与数据溯源均符合约定（结论见 §10）。**不进自动化测试**：桩能覆盖结构解析与错误映射，模型输出质量不属于回归范畴 |
+| **LLM 真实调用** | ✅ 分析手工验证通过（2026-11-28）；提案生成待真实模型试跑，结构由 Python/Rust 双层校验 |
 
-**Rust 集成测试覆盖的 12 条**：
+**提案集成测试覆盖的 8 条**：
 
 | 用例 | 断言 |
 |---|---|
-| 只送本人数据 | 桩捕获的请求体含本人项目/内容/活动/证据，**不含**他人任何字段 |
-| 越权项目筛选 | 他人 `project_id` → 404，且不触达桩 |
-| 空数据 | 422 且桩调用次数为 0（不白烧一次模型调用） |
-| AI 不可达 | 502，且 `/projects`、`/learning-sessions` 仍 200（PRD §14.3） |
-| 输出多字段 | 502（`deny_unknown_fields` 作为第二道闸） |
-| 类型回显不一致 | 502（防端点错配导致用户拿到别的结论） |
-| 模型未配置 | **503** 而非 502，message 含 `LLM_BASE_URL` |
-| 非法类型 / 窗口越界 | 422，message 列出可选项 |
-| 响应结构 | `context` 计数与 `generated_at` 正确 |
-| 软删活动 | 不进上下文，同时保留的内容仍在 |
-| status 三态 | 已配置 / 未配置 / 不可达，均 200 |
-| 未认证 | 401 且带 `request_id` |
+| 生成落库 | 桩返回 `schedule_change` → `pending`、`is_expired=false`、target 归属校验 |
+| 接受改期 | 活动日期更新 + `proposal_id` 回写 + `status=applied` |
+| 创建任务 | `learning_tasks` 落库（`created_source=ai`、`status=todo`）+ `target_id` 回填 |
+| 冲突回滚 | 409，提案仍 `pending`，活动未变 |
+| 过期 | 详情 `is_expired=true`；accept 409；reject 成功且再次 reject 409 |
+| payload 白名单 | 含 `importance_level` → 422，保持 `pending` |
+| 越权 | 他人提案 GET / accept → 404；本人列表仍可见 |
+| 无数据 / 非法输出 | 422 且桩调用 0；502 且不落库 |
 
-**Python 侧覆盖**：正常结构化返回、真实业务字段确实进提示词、密钥只出现在 `Authorization` 而不进 prompt、未配置 503、超时 504、不可达 502、provider 401 时原文不外泄、非 JSON 502、多字段/缺字段/非法枚举 502、超量列表截断到上限、模板缺失启动失败、模板占位符完整性。
-
-**本阶段没有的三条**（属提案流程，`plan_change` 未实现）：「AI 路线必须是 `draft`」「接受提案违反领域规则 → 409 且仍 `pending`」「提案应用写审计」。
+**Python 侧覆盖**：正常结构化返回、真实业务字段确实进提示词、密钥只出现在 `Authorization` 而不进 prompt、未配置 503、超时 504、不可达 502、provider 401 时原文不外泄、非 JSON 502、多字段/缺字段/非法枚举 502、超量列表截断到上限、模板缺失启动失败、模板占位符完整性；提案额外覆盖两类提案、payload 多字段拒绝、空提案允许。
 
 ## 10. 实现状态与缺口
 
-**已实现（2026-11-28）**：
+**已实现（2026-11-28 / 2026-11-30）**：
 
 | 项 | 状态 |
 |---|---|
 | `AiClient` | ✅ 90s 超时、`get_internal` / `post_internal`、错误截断 200 字符、未配 token 时省略 header |
 | Rust `ai_task` | ✅ 取数（5 条 SQL：owner 过滤 + 软删排除 + 限量）、编排、结构二次校验、不写业务表 |
-| Rust `router/ai.rs` | ✅ `/api/v1/ai/analysis`、`/api/v1/ai/status`，随业务路由统一过 auth |
+| Rust `plan_change` | ✅ 提案生成 / 列表 / 详情 / 接受 / 拒绝（Migration `0018`；接受单事务，失败回滚保持 pending） |
+| Rust `router` | ✅ `/api/v1/ai/*` 与 `/api/v1/proposals/*`，随业务路由统一过 auth |
 | Python LLM 抽象 | ✅ OpenAI 兼容、`response_format=json_object`、四类错误分类 |
-| Python Prompt 管理 | ✅ 6 个模板文件 + registry + 启动期完整性检查 |
-| Python 严格 Schema | ✅ `extra="forbid"`；超量/超长规范化，缺失/类型/枚举报错 |
+| Python Prompt 管理 | ✅ 7 个模板文件 + registry + 启动期完整性检查 |
+| Python 严格 Schema | ✅ `extra="forbid"`；分析 + 提案两类结构 |
 | Python 内部鉴权 | ✅ 双闸 fail-closed（启动期 + 请求期） |
-| 前端 | ✅ `/ai` 页面、状态横幅、五类选择、结构化结果、确认入口跳转 |
-| 端到端 | ✅ `scripts/dev/m12_e2e.py`（真实 HTTP + 真实业务数据） |
-| **真实模型调用** | ✅ 2026-11-28 实测 DeepSeek `deepseek-chat`：五类分析全部返回合约定结构；`context` 计数与库内数据逐项吻合；分析前后活动条数与时长不变 |
+| 前端 | ✅ `/ai` 分析页 + `/proposals` 提案页（生成 / 接受 / 拒绝） |
+| 端到端 | ✅ `scripts/dev/m12_e2e.py`（分析）；提案由 `proposal_flow.rs` 8 例覆盖 |
+| **真实模型调用** | ✅ 2026-11-28 分析实测；提案生成结构由 Python/Rust 双层校验，真实模型试跑待补 |
 
 **真实模型实测记录（2026-11-28）**：以 1 个项目 / 2 条内容 / 1 次 80 分钟练习 / 1 条错题证据
 为输入，五类分析各调用一次，全部通过。质量侧有两点值得记住：
@@ -440,18 +442,18 @@ Rust 侧（对外信封）：
 
 | # | 缺口 | 影响 |
 |---|---|---|
-| 1 | **`change_proposals` 无 Migration** | `plan_change` 无从下手，AI 建议无法转成可执行的变更 |
-| 2 | **无效输出不重试** | 结构不合直接 502，一次失败即一次付费调用浪费；重试需把校验错误回喂模型；实测五类各一次未触发 |
-| 3 | **无成本上限** | 已有 token 用量日志，但无日限额或熔断 |
-| 4 | **分析结果不可回看** | 有意取舍，见 §5 |
-| 5 | **真实模型未进 CI** | `.env` 里没有密钥就无法回归；`m12_e2e.py` 会自动降级到「未配置」档位而不是失败，因此 CI 里它只能证明链路通，不能证明模型通 |
-| 6 | 其余 4 个子路由仍 501 | roadmaps / plans / reports / documents |
+| 1 | **路线生成未实现** | `/ai/roadmaps/generate` 仍 501；它会写 `roadmaps` draft，需与提案边界分开 |
+| 2 | **提案未做真实模型回归** | 桩覆盖结构解析与领域校验；模型输出质量需真实使用观察 |
+| 3 | **无效输出不重试** | 结构不合直接 502，一次失败即一次付费调用浪费 |
+| 4 | **无成本上限** | 已有 token 用量日志，但无日限额或熔断 |
+| 5 | **分析结果不可回看** | 有意取舍，见 §5 |
+| 6 | **真实模型未进 CI** | `.env` 没有密钥无法回归；`m12_e2e.py` 自动降级到「未配置」档位 |
+| 7 | reports / documents 仍 501 | 未设计 |
 
 **下一阶段建议顺序**：
 
-1. ~~先跑通真实模型~~ **已完成（2026-11-28）**：五类分析实测通过，输出质量足以支撑下一步；
-2. 再决定要不要做**输出修复重试**——这是提升可用性性价比最高的一步（当前实测未遇到无效输出，可先观察真实使用中的失败率再决定）；
-3. 然后才是 `change_proposals` + 「把建议转成学习任务」：**这一步才开始产生业务写入**，必须同时配审计与用户确认流；
-4. `plan_change` 落地前不要动 `roadmaps` 的 AI 生成，两条路会争同一张表。
+1. 用真实模型试跑 `/internal/plans/propose-adjustment`，观察提案质量、引用 id 准确率与误报；
+2. 再决定是否做**输出修复重试**与**成本限额**；
+3. 最后才是 `roadmaps/generate`：它会写 `roadmaps` draft，必须与 `plan_change` 的提案应用路径分清。
 
 **一条已经落实的工程约束**：Python 侧的结构化校验是**严格模式**（`extra="forbid"`）。若放宽，LLM 多返回一个字段就会被 Rust 的 `serde` 静默忽略——表现为「AI 说要改 3 个阶段，实际只改了 1 个」，比 502 难排查得多。Rust 侧再用 `deny_unknown_fields` 兜一层，两侧都不依赖「模型会守规矩」。

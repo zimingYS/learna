@@ -8,6 +8,7 @@ pub mod mastery;
 pub mod planning;
 pub mod practice;
 pub mod project;
+pub mod proposal;
 pub mod question;
 pub mod report;
 pub mod review;

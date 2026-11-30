@@ -1,7 +1,7 @@
 use crate::app_state::AppState;
 use crate::router::{
-    ai, artifact, auth, content, health, life_log, mastery, planning, practice, project, question,
-    report, review, schedule, session,
+    ai, artifact, auth, content, health, life_log, mastery, planning, practice, project, proposal,
+    question, report, review, schedule, session,
 };
 use crate::shared::middleware::{auth_middleware, request_id_middleware};
 use axum::{Router, middleware};
@@ -14,6 +14,7 @@ pub fn build_router(state: AppState) -> Router {
     // 避免每加一个业务模块就复制一遍 layer 调用（漏挂即越权）
     let authed = Router::new()
         .nest("/ai", ai::router())
+        .nest("/proposals", proposal::router())
         .nest("/learning-sessions", session::sessions_router())
         .nest("/evidence", session::evidence_router())
         .nest("/life-records", life_log::records_router())

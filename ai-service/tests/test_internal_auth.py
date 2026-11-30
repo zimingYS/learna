@@ -22,7 +22,6 @@ ENVELOPE_KEYS = {"code", "message", "data", "request_id", "schema_version"}
 REQUEST_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 PLACEHOLDER_ENDPOINTS = [
     "/internal/roadmaps/generate",
-    "/internal/plans/propose-adjustment",
     "/internal/reports/generate",
     "/internal/documents/parse",
 ]

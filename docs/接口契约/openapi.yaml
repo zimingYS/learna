@@ -4188,6 +4188,164 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationError"
 
+  # ==================== AI 提案（M12 Phase 1） ====================
+
+  /api/v1/ai/plans/propose:
+    x-learna-module: plan_change
+    x-learna-status: implemented
+    post:
+      tags: [ai, proposals]
+      summary: 生成计划调整 / 任务创建提案
+      description: |
+        基于未来 `period_days` 天的计划活动、未完成任务与近期学习活动，同步生成
+        `schedule_change` / `roadmap_change` 提案并落库为 `pending`。AI 不直接修改学习数据；
+        用户逐条接受后才由后端按领域规则应用。没有可分析数据时 422，且不调用模型。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProposalGenerateRequest"
+      responses:
+        "200":
+          description: 本次生成的提案
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProposalGenerateEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/proposals:
+    x-learna-module: plan_change
+    x-learna-status: implemented
+    get:
+      tags: [proposals]
+      summary: 提案列表
+      description: 按创建时间倒序；`is_expired` 由 created_at + 7 天计算，不写入数据库。
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/ProposalStatus"
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: 提案列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProposalListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/proposals/{proposal_id}:
+    x-learna-module: plan_change
+    x-learna-status: implemented
+    parameters:
+      - name: proposal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [proposals]
+      summary: 提案详情
+      responses:
+        "200":
+          description: 提案详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProposalEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/proposals/{proposal_id}/accept:
+    x-learna-module: plan_change
+    x-learna-status: implemented
+    parameters:
+      - name: proposal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [proposals]
+      summary: 接受并应用提案
+      description: |
+        单事务：锁提案 → 校验 payload 与领域规则 → 应用变更 → 置 applied。
+        任一步失败整体回滚，提案保持 pending；已过期或已处理的提案返回 409。
+      responses:
+        "200":
+          description: 应用后的提案
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProposalEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/proposals/{proposal_id}/reject:
+    x-learna-module: plan_change
+    x-learna-status: implemented
+    parameters:
+      - name: proposal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [proposals]
+      summary: 拒绝提案
+      description: 只改提案状态，不修改任何学习数据；过期提案仍可拒绝。
+      responses:
+        "200":
+          description: 拒绝后的提案
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProposalEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -8919,6 +9077,212 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/AnalyticsLifeData"
+    # ==================== AI 提案（M12 Phase 1） ====================
+
+    ProposalType:
+      type: string
+      enum: [content_create, roadmap_change, schedule_change, mastery_change]
+
+    ProposalStatus:
+      type: string
+      enum: [pending, accepted, rejected, expired, applied]
+
+    ScheduleChangePayload:
+      type: object
+      required: [action, scheduled_activity_id]
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+          enum: [reschedule, change_duration, cancel]
+        scheduled_activity_id:
+          type: string
+          format: uuid
+        scheduled_date:
+          type: ["string", "null"]
+          format: date
+        starts_at:
+          type: ["string", "null"]
+          format: date-time
+        ends_at:
+          type: ["string", "null"]
+          format: date-time
+        planned_minutes:
+          type: ["integer", "null"]
+          minimum: 1
+          maximum: 1440
+
+    RoadmapChangePayload:
+      type: object
+      required: [action, project_id, title]
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+          enum: [create_task]
+        project_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: ["string", "null"]
+          maxLength: 5000
+        stage_id:
+          type: ["string", "null"]
+          format: uuid
+        priority:
+          type: ["integer", "null"]
+          minimum: 1
+          maximum: 5
+        estimated_minutes:
+          type: ["integer", "null"]
+          minimum: 1
+          maximum: 1440
+
+    ProposalPayload:
+      oneOf:
+        - $ref: "#/components/schemas/ScheduleChangePayload"
+        - $ref: "#/components/schemas/RoadmapChangePayload"
+
+    ProposalItem:
+      type: object
+      required:
+        - id
+        - proposal_type
+        - target_type
+        - payload
+        - reason
+        - status
+        - is_expired
+        - created_at
+        - reviewed_at
+        - applied_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        proposal_type:
+          $ref: "#/components/schemas/ProposalType"
+        target_type:
+          type: string
+        target_id:
+          type: ["string", "null"]
+          format: uuid
+        payload:
+          $ref: "#/components/schemas/ProposalPayload"
+        reason:
+          type: string
+        status:
+          $ref: "#/components/schemas/ProposalStatus"
+        is_expired:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        reviewed_at:
+          type: ["string", "null"]
+          format: date-time
+        applied_at:
+          type: ["string", "null"]
+          format: date-time
+
+    ProposalListData:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProposalItem"
+        total:
+          type: integer
+          format: int64
+
+    ProposalListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ProposalListData"
+
+    ProposalEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ProposalItem"
+
+    ProposalGenerateRequest:
+      type: object
+      properties:
+        period_days:
+          type: integer
+          minimum: 1
+          maximum: 30
+          default: 7
+        project_id:
+          type: ["string", "null"]
+          format: uuid
+
+    ProposalGenerateContext:
+      type: object
+      required:
+        - period_days
+        - project_id
+        - planned_count
+        - task_count
+        - session_count
+        - truncated
+      properties:
+        period_days:
+          type: integer
+        project_id:
+          type: ["string", "null"]
+          format: uuid
+        planned_count:
+          type: integer
+          format: int64
+        task_count:
+          type: integer
+          format: int64
+        session_count:
+          type: integer
+          format: int64
+        truncated:
+          type: boolean
+
+    ProposalGenerateResult:
+      type: object
+      required: [items, model, generated_at, context]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProposalItem"
+        model:
+          type: string
+        generated_at:
+          type: string
+          format: date-time
+        context:
+          $ref: "#/components/schemas/ProposalGenerateContext"
+
+    ProposalGenerateEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ProposalGenerateResult"
+
     # ==================== 每日目标与计划活动（M04 调度 Phase 1） ====================
 
     DailyGoal:
