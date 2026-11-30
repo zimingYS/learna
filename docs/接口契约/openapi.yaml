@@ -3571,6 +3571,317 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationError"
 
+  # ==================== 数据分析（M11 Phase 1，2026-11-30） ====================
+
+  /api/v1/analytics/dashboard:
+    x-learna-module: report
+    x-learna-status: implemented
+    get:
+      tags: [analytics]
+      summary: 个人总览
+      description: |
+        总学习时长、按日趋势与活跃项目。`from` / `to` 为 `YYYY-MM-DD`（Asia/Shanghai），
+        默认最近 7 天（含当天）；跨度超过 365 天返回 422。无数据返回 200 + 零值。
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: 个人总览
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyticsDashboardEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/analytics/projects/{project_id}:
+    x-learna-module: report
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    get:
+      tags: [analytics]
+      summary: 项目分析
+      description: |
+        项目时间投入、任务统计与当前 active 路线的阶段统计。
+        项目不存在或非本人返回 404；无数据返回 200 + 零值。
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: 项目分析
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyticsProjectEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/analytics/contents:
+    x-learna-module: report
+    x-learna-status: implemented
+    get:
+      tags: [analytics]
+      summary: 内容分析
+      description: |
+        知识点类型分布、最新掌握等级分布与薄弱项（最新 recognized_level ≤ 1）。
+        每个 project_content 取最新一次评价；未评价不计入薄弱项。
+      parameters:
+        - name: project_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 内容分析
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyticsContentEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/analytics/reviews:
+    x-learna-module: report
+    x-learna-status: implemented
+    get:
+      tags: [analytics]
+      summary: 复习负荷
+      description: |
+        固定「今天起 7 天」窗口（Asia/Shanghai）。只统计 active + auto_review_enabled
+        且已排期的 review_items；不写复习状态、不做逾期处罚。
+      responses:
+        "200":
+          description: 复习负荷
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyticsReviewEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  # ==================== 每日目标与计划活动（M04 调度 Phase 1，2026-11-30） ====================
+
+  /api/v1/daily-goals:
+    x-learna-module: schedule
+    x-learna-status: implemented
+    get:
+      tags: [schedule]
+      summary: 每日学习目标列表
+      description: 日期区间默认今天起 7 天（Asia/Shanghai），跨度不超过 366 天。
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: 每日目标列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyGoalListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/daily-goals/{date}:
+    x-learna-module: schedule
+    x-learna-status: implemented
+    parameters:
+      - name: date
+        in: path
+        required: true
+        description: 目标日期 YYYY-MM-DD
+        schema:
+          type: string
+          format: date
+    put:
+      tags: [schedule]
+      summary: 按日期 upsert 每日目标
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertDailyGoalRequest"
+      responses:
+        "200":
+          description: 每日目标
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyGoalEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/scheduled-activities:
+    x-learna-module: schedule
+    x-learna-status: implemented
+    get:
+      tags: [schedule]
+      summary: 计划活动列表
+      description: 按日期区间与状态过滤；默认今天起 7 天。
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/ScheduleActivityStatus"
+      responses:
+        "200":
+          description: 计划活动列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledActivityListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    post:
+      tags: [schedule]
+      summary: 创建计划活动
+      description: |
+        手工创建，默认 `scheduled` / `user`；task/review/free_learning 的引用组合由服务层校验。
+        时间段重叠且未传 `allow_conflict=true` 时返回 409。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateScheduledActivityRequest"
+      responses:
+        "200":
+          description: 计划活动
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledActivityEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/scheduled-activities/{scheduled_activity_id}:
+    x-learna-module: schedule
+    x-learna-status: implemented
+    parameters:
+      - name: scheduled_activity_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [schedule]
+      summary: 计划活动详情
+      responses:
+        "200":
+          description: 计划活动
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledActivityEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [schedule]
+      summary: 更新计划活动
+      description: |
+        可改日期、时间（三态）、分钟数与状态；类型与引用不可改。
+        时间/日期变化重新检测冲突；409 可用 allow_conflict 覆盖。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateScheduledActivityRequest"
+      responses:
+        "200":
+          description: 计划活动
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledActivityEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [schedule]
+      summary: 删除计划活动
+      description: 仅 proposed / scheduled 可删；终态保留历史。
+      responses:
+        "200":
+          description: 删除成功（data 为 null）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -7526,3 +7837,587 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/ArtifactContentListData"
+    # ==================== 数据分析（M11 Phase 1） ====================
+
+    AnalyticsDateRange:
+      type: object
+      required: [from, to, timezone]
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        timezone:
+          type: string
+          example: Asia/Shanghai
+
+    AnalyticsDailyPoint:
+      type: object
+      required: [date, minutes, session_count]
+      properties:
+        date:
+          type: string
+          format: date
+        minutes:
+          type: integer
+          format: int64
+        session_count:
+          type: integer
+          format: int64
+
+    AnalyticsDashboardSummary:
+      type: object
+      required: [total_minutes, session_count, active_days, active_project_count]
+      properties:
+        total_minutes:
+          type: integer
+          format: int64
+        session_count:
+          type: integer
+          format: int64
+        active_days:
+          type: integer
+          format: int64
+        active_project_count:
+          type: integer
+          format: int64
+
+    AnalyticsActiveProject:
+      type: object
+      required: [project_id, name, minutes, session_count]
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        minutes:
+          type: integer
+          format: int64
+        session_count:
+          type: integer
+          format: int64
+
+    AnalyticsDashboardData:
+      type: object
+      required: [range, summary, daily_series, active_projects]
+      properties:
+        range:
+          $ref: "#/components/schemas/AnalyticsDateRange"
+        summary:
+          $ref: "#/components/schemas/AnalyticsDashboardSummary"
+        daily_series:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnalyticsDailyPoint"
+        active_projects:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnalyticsActiveProject"
+
+    AnalyticsProjectRef:
+      type: object
+      required: [id, name, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          $ref: "#/components/schemas/ProjectStatus"
+
+    AnalyticsProjectSummary:
+      type: object
+      required: [total_minutes, session_count, active_days]
+      properties:
+        total_minutes:
+          type: integer
+          format: int64
+        session_count:
+          type: integer
+          format: int64
+        active_days:
+          type: integer
+          format: int64
+
+    AnalyticsTaskStats:
+      type: object
+      required: [total, todo, in_progress, blocked, completed, cancelled]
+      properties:
+        total:
+          type: integer
+          format: int64
+        todo:
+          type: integer
+          format: int64
+        in_progress:
+          type: integer
+          format: int64
+        blocked:
+          type: integer
+          format: int64
+        completed:
+          type: integer
+          format: int64
+        cancelled:
+          type: integer
+          format: int64
+
+    AnalyticsStageStats:
+      type: object
+      required: [total, pending, active, completed, skipped]
+      properties:
+        total:
+          type: integer
+          format: int64
+        pending:
+          type: integer
+          format: int64
+        active:
+          type: integer
+          format: int64
+        completed:
+          type: integer
+          format: int64
+        skipped:
+          type: integer
+          format: int64
+
+    AnalyticsProjectData:
+      type: object
+      required: [project, range, summary, daily_series, task_stats, stage_stats]
+      properties:
+        project:
+          $ref: "#/components/schemas/AnalyticsProjectRef"
+        range:
+          $ref: "#/components/schemas/AnalyticsDateRange"
+        summary:
+          $ref: "#/components/schemas/AnalyticsProjectSummary"
+        daily_series:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnalyticsDailyPoint"
+        task_stats:
+          $ref: "#/components/schemas/AnalyticsTaskStats"
+        stage_stats:
+          $ref: "#/components/schemas/AnalyticsStageStats"
+
+    AnalyticsContentSummary:
+      type: object
+      required: [content_count, assessed_count, unassessed_count, weak_count]
+      properties:
+        content_count:
+          type: integer
+          format: int64
+        assessed_count:
+          type: integer
+          format: int64
+        unassessed_count:
+          type: integer
+          format: int64
+        weak_count:
+          type: integer
+          format: int64
+
+    AnalyticsLevelCount:
+      type: object
+      required: [level, count]
+      properties:
+        level:
+          type: integer
+          minimum: 0
+          maximum: 4
+        count:
+          type: integer
+          format: int64
+
+    AnalyticsTypeCount:
+      type: object
+      required: [content_type, count]
+      properties:
+        content_type:
+          $ref: "#/components/schemas/ContentType"
+        count:
+          type: integer
+          format: int64
+
+    AnalyticsContentItem:
+      type: object
+      required:
+        - content_id
+        - title
+        - content_type
+        - current_status
+        - target_mastery_level
+        - is_weak
+      properties:
+        content_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        content_type:
+          $ref: "#/components/schemas/ContentType"
+        current_status:
+          $ref: "#/components/schemas/ProjectContentStatus"
+        target_mastery_level:
+          type: ["integer", "null"]
+          minimum: 0
+          maximum: 4
+          description: null 表示未设目标等级
+        recognized_level:
+          type: ["integer", "null"]
+          minimum: 0
+          maximum: 4
+        self_level:
+          type: ["integer", "null"]
+          minimum: 0
+          maximum: 4
+        assessed_at:
+          type: ["string", "null"]
+          format: date-time
+        is_weak:
+          type: boolean
+
+    AnalyticsContentData:
+      type: object
+      required:
+        - project_id
+        - summary
+        - level_distribution
+        - type_distribution
+        - items
+        - weak_items
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        summary:
+          $ref: "#/components/schemas/AnalyticsContentSummary"
+        level_distribution:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnalyticsLevelCount"
+        type_distribution:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnalyticsTypeCount"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnalyticsContentItem"
+        weak_items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnalyticsContentItem"
+
+    AnalyticsDashboardEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AnalyticsDashboardData"
+
+    AnalyticsProjectEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AnalyticsProjectData"
+
+    AnalyticsContentEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AnalyticsContentData"
+    AnalyticsReviewSummary:
+      type: object
+      required: [overdue, due_today, next_7_days, active_total]
+      properties:
+        overdue:
+          type: integer
+          format: int64
+        due_today:
+          type: integer
+          format: int64
+        next_7_days:
+          type: integer
+          format: int64
+        active_total:
+          type: integer
+          format: int64
+
+    AnalyticsReviewDailyPoint:
+      type: object
+      required: [date, due_count]
+      properties:
+        date:
+          type: string
+          format: date
+        due_count:
+          type: integer
+          format: int64
+
+    AnalyticsReviewItem:
+      type: object
+      required:
+        - review_item_id
+        - content_id
+        - content_title
+        - next_review_at
+        - overdue
+        - days_until
+      properties:
+        review_item_id:
+          type: string
+          format: uuid
+        content_id:
+          type: string
+          format: uuid
+        content_title:
+          type: string
+        project_content_id:
+          type: ["string", "null"]
+          format: uuid
+        project_id:
+          type: ["string", "null"]
+          format: uuid
+        project_name:
+          type: ["string", "null"]
+        next_review_at:
+          type: string
+          format: date-time
+        overdue:
+          type: boolean
+        days_until:
+          type: integer
+          description: 逾期为负数，今天为 0
+
+    AnalyticsReviewData:
+      type: object
+      required: [timezone, summary, daily_series, items]
+      properties:
+        timezone:
+          type: string
+          example: Asia/Shanghai
+        summary:
+          $ref: "#/components/schemas/AnalyticsReviewSummary"
+        daily_series:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnalyticsReviewDailyPoint"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnalyticsReviewItem"
+
+    AnalyticsReviewEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AnalyticsReviewData"
+    # ==================== 每日目标与计划活动（M04 调度 Phase 1） ====================
+
+    DailyGoal:
+      type: object
+      required: [goal_date, target_minutes, created_at, updated_at]
+      properties:
+        goal_date:
+          type: string
+          format: date
+        target_minutes:
+          type: integer
+        note:
+          type: ["string", "null"]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    DailyGoalListData:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/DailyGoal"
+
+    UpsertDailyGoalRequest:
+      type: object
+      required: [target_minutes]
+      properties:
+        target_minutes:
+          type: integer
+          minimum: 0
+          maximum: 1440
+        note:
+          type: ["string", "null"]
+          maxLength: 500
+
+    DailyGoalEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/DailyGoal"
+
+    DailyGoalListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/DailyGoalListData"
+
+    ScheduleActivityType:
+      type: string
+      enum: [task, review, free_learning]
+
+    ScheduleActivityStatus:
+      type: string
+      enum: [proposed, scheduled, completed, skipped, cancelled]
+
+    ScheduledActivity:
+      type: object
+      required:
+        - id
+        - scheduled_date
+        - planned_minutes
+        - activity_type
+        - status
+        - source
+      properties:
+        id:
+          type: string
+          format: uuid
+        scheduled_date:
+          type: string
+          format: date
+        starts_at:
+          type: ["string", "null"]
+          format: date-time
+        ends_at:
+          type: ["string", "null"]
+          format: date-time
+        planned_minutes:
+          type: integer
+        activity_type:
+          $ref: "#/components/schemas/ScheduleActivityType"
+        task_id:
+          type: ["string", "null"]
+          format: uuid
+        review_item_id:
+          type: ["string", "null"]
+          format: uuid
+        content_id:
+          type: ["string", "null"]
+          format: uuid
+        title:
+          type: ["string", "null"]
+        status:
+          $ref: "#/components/schemas/ScheduleActivityStatus"
+        source:
+          type: string
+          enum: [user, ai]
+
+    ScheduledActivityListData:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScheduledActivity"
+
+    CreateScheduledActivityRequest:
+      type: object
+      required: [scheduled_date, planned_minutes, activity_type]
+      properties:
+        scheduled_date:
+          type: string
+          format: date
+        starts_at:
+          type: ["string", "null"]
+          format: date-time
+        ends_at:
+          type: ["string", "null"]
+          format: date-time
+        planned_minutes:
+          type: integer
+          minimum: 0
+          maximum: 1440
+        activity_type:
+          $ref: "#/components/schemas/ScheduleActivityType"
+        task_id:
+          type: ["string", "null"]
+          format: uuid
+        review_item_id:
+          type: ["string", "null"]
+          format: uuid
+        content_id:
+          type: ["string", "null"]
+          format: uuid
+        allow_conflict:
+          type: boolean
+          default: false
+
+    UpdateScheduledActivityRequest:
+      type: object
+      minProperties: 1
+      description: 类型与引用不可修改；时间字段支持三态
+      properties:
+        scheduled_date:
+          type: string
+          format: date
+        starts_at:
+          type: ["string", "null"]
+          format: date-time
+        ends_at:
+          type: ["string", "null"]
+          format: date-time
+        planned_minutes:
+          type: integer
+          minimum: 0
+          maximum: 1440
+        status:
+          $ref: "#/components/schemas/ScheduleActivityStatus"
+        allow_conflict:
+          type: boolean
+          default: false
+
+    ScheduledActivityEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ScheduledActivity"
+
+    ScheduledActivityListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ScheduledActivityListData"

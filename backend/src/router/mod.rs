@@ -8,6 +8,8 @@ pub mod planning;
 pub mod practice;
 pub mod project;
 pub mod question;
+pub mod report;
 pub mod review;
 pub mod routes;
+pub mod schedule;
 pub mod session;

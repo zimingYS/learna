@@ -1,0 +1,142 @@
+import {request} from "./http";
+
+// ==================== 类型 ====================
+
+export type ScheduleActivityType = "task" | "review" | "free_learning";
+export type ScheduleActivityStatus =
+  | "proposed"
+  | "scheduled"
+  | "completed"
+  | "skipped"
+  | "cancelled";
+
+export interface DailyGoal {
+  goal_date: string;
+  target_minutes: number;
+  note: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DailyGoalListData {
+  items: DailyGoal[];
+}
+
+export interface UpsertDailyGoalInput {
+  target_minutes: number;
+  note?: string | null;
+}
+
+export interface ScheduledActivity {
+  id: string;
+  scheduled_date: string;
+  starts_at: string | null;
+  ends_at: string | null;
+  planned_minutes: number;
+  activity_type: ScheduleActivityType;
+  task_id: string | null;
+  review_item_id: string | null;
+  content_id: string | null;
+  title: string | null;
+  status: ScheduleActivityStatus;
+  source: "user" | "ai";
+}
+
+export interface ScheduledActivityListData {
+  items: ScheduledActivity[];
+}
+
+export interface DailyGoalQuery {
+  from?: string;
+  to?: string;
+}
+
+export interface ScheduledActivityQuery {
+  from?: string;
+  to?: string;
+  status?: ScheduleActivityStatus;
+}
+
+export interface CreateScheduledActivityInput {
+  scheduled_date: string;
+  starts_at?: string;
+  ends_at?: string;
+  planned_minutes: number;
+  activity_type: ScheduleActivityType;
+  task_id?: string;
+  review_item_id?: string;
+  content_id?: string;
+  allow_conflict?: boolean;
+}
+
+export interface UpdateScheduledActivityInput {
+  scheduled_date?: string;
+  starts_at?: string | null;
+  ends_at?: string | null;
+  planned_minutes?: number;
+  status?: ScheduleActivityStatus;
+  allow_conflict?: boolean;
+}
+
+// ==================== API ====================
+
+export function fetchDailyGoals(query: DailyGoalQuery = {}): Promise<DailyGoalListData> {
+  return request<DailyGoalListData>({
+    url: "/daily-goals",
+    method: "GET",
+    params: query,
+  });
+}
+
+export function upsertDailyGoal(date: string, input: UpsertDailyGoalInput): Promise<DailyGoal> {
+  return request<DailyGoal>({
+    url: `/daily-goals/${date}`,
+    method: "PUT",
+    data: input,
+  });
+}
+
+export function fetchScheduledActivities(
+  query: ScheduledActivityQuery = {},
+): Promise<ScheduledActivityListData> {
+  return request<ScheduledActivityListData>({
+    url: "/scheduled-activities",
+    method: "GET",
+    params: query,
+  });
+}
+
+export function createScheduledActivity(
+  input: CreateScheduledActivityInput,
+): Promise<ScheduledActivity> {
+  return request<ScheduledActivity>({
+    url: "/scheduled-activities",
+    method: "POST",
+    data: input,
+  });
+}
+
+export function fetchScheduledActivity(id: string): Promise<ScheduledActivity> {
+  return request<ScheduledActivity>({
+    url: `/scheduled-activities/${id}`,
+    method: "GET",
+  });
+}
+
+export function updateScheduledActivity(
+  id: string,
+  input: UpdateScheduledActivityInput,
+): Promise<ScheduledActivity> {
+  return request<ScheduledActivity>({
+    url: `/scheduled-activities/${id}`,
+    method: "PATCH",
+    data: input,
+  });
+}
+
+export function deleteScheduledActivity(id: string): Promise<null> {
+  return request<null>({
+    url: `/scheduled-activities/${id}`,
+    method: "DELETE",
+  });
+}

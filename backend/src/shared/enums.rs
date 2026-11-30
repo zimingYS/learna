@@ -521,3 +521,26 @@ string_enum! {
         Other => "other",
     }
 }
+string_enum! {
+    /// 计划活动类型（ERD V1.2 §5.5）。
+    ///
+    /// 与 M05 的学习活动 `ActivityType` **不是同一个枚举**，不要合并。
+    ScheduleActivityType {
+        Task => "task",
+        Review => "review",
+        FreeLearning => "free_learning",
+    }
+}
+
+string_enum! {
+    /// 计划活动状态（ERD V1.2 §5.5）。
+    ///
+    /// `proposed` 预留给 AI 提案；Phase 1 手工创建一律 `scheduled`。
+    ScheduleActivityStatus {
+        Proposed => "proposed",
+        Scheduled => "scheduled",
+        Completed => "completed",
+        Skipped => "skipped",
+        Cancelled => "cancelled",
+    }
+}

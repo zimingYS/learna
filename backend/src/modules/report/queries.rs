@@ -1,0 +1,278 @@
+//! 报表聚合 SQL 集中地：所有查询只读，必须带 owner 条件或先经项目归属校验。
+
+use chrono::NaiveDate;
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use super::dto::{
+    ActiveProjectRow, ContentAnalysisRow, DailyPointRow, DashboardSummaryRow, ProjectRow,
+    ProjectSummaryRow, ReviewLoadDailyRow, ReviewLoadItemRow, ReviewLoadSummaryRow, StatusCountRow,
+};
+use crate::shared::{AppError, AppResult};
+
+pub async fn dashboard_summary(
+    conn: &mut PgConnection,
+    owner_id: Uuid,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> AppResult<DashboardSummaryRow> {
+    sqlx::query_as::<_, DashboardSummaryRow>(
+        "SELECT COALESCE(SUM(s.duration_minutes), 0)::bigint AS total_minutes, \
+                COUNT(*)::bigint AS session_count, \
+                COUNT(DISTINCT (s.started_at AT TIME ZONE 'Asia/Shanghai')::date)::bigint AS active_days, \
+                COUNT(DISTINCT s.primary_project_id) \
+                    FILTER (WHERE s.primary_project_id IS NOT NULL)::bigint AS active_project_count \
+         FROM learning_sessions s \
+         WHERE s.owner_id = $1 AND s.deleted_at IS NULL \
+           AND s.started_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Shanghai') \
+           AND s.started_at < (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Shanghai')",
+    )
+    .bind(owner_id)
+    .bind(from)
+    .bind(to)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(AppError::from)
+}
+
+pub async fn daily_series(
+    conn: &mut PgConnection,
+    owner_id: Uuid,
+    from: NaiveDate,
+    to: NaiveDate,
+    project_id: Option<Uuid>,
+) -> AppResult<Vec<DailyPointRow>> {
+    sqlx::query_as::<_, DailyPointRow>(
+        "SELECT d.day::date AS date, \
+                COALESCE(SUM(s.duration_minutes), 0)::bigint AS minutes, \
+                COUNT(s.id)::bigint AS session_count \
+         FROM generate_series($2::date, $3::date, interval '1 day') AS d(day) \
+         LEFT JOIN learning_sessions s \
+                ON s.owner_id = $1 \
+               AND s.deleted_at IS NULL \
+               AND s.started_at >= (d.day::timestamp AT TIME ZONE 'Asia/Shanghai') \
+               AND s.started_at < ((d.day + interval '1 day')::timestamp AT TIME ZONE 'Asia/Shanghai') \
+               AND ($4::uuid IS NULL OR s.primary_project_id = $4) \
+         GROUP BY d.day \
+         ORDER BY d.day",
+    )
+    .bind(owner_id)
+    .bind(from)
+    .bind(to)
+    .bind(project_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(AppError::from)
+}
+
+pub async fn active_projects(
+    conn: &mut PgConnection,
+    owner_id: Uuid,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> AppResult<Vec<ActiveProjectRow>> {
+    sqlx::query_as::<_, ActiveProjectRow>(
+        "SELECT p.id AS project_id, p.name, \
+                COALESCE(SUM(s.duration_minutes), 0)::bigint AS minutes, \
+                COUNT(s.id)::bigint AS session_count \
+         FROM learning_sessions s \
+         JOIN learning_projects p ON p.id = s.primary_project_id \
+         WHERE s.owner_id = $1 AND s.deleted_at IS NULL AND s.primary_project_id IS NOT NULL \
+           AND s.started_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Shanghai') \
+           AND s.started_at < (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Shanghai') \
+         GROUP BY p.id, p.name \
+         ORDER BY minutes DESC, p.name ASC \
+         LIMIT 5",
+    )
+    .bind(owner_id)
+    .bind(from)
+    .bind(to)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(AppError::from)
+}
+
+pub async fn project_row(
+    conn: &mut PgConnection,
+    owner_id: Uuid,
+    project_id: Uuid,
+) -> AppResult<Option<ProjectRow>> {
+    sqlx::query_as::<_, ProjectRow>(
+        "SELECT id, name, status FROM learning_projects WHERE id = $1 AND owner_id = $2",
+    )
+    .bind(project_id)
+    .bind(owner_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(AppError::from)
+}
+
+pub async fn project_summary(
+    conn: &mut PgConnection,
+    owner_id: Uuid,
+    project_id: Uuid,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> AppResult<ProjectSummaryRow> {
+    sqlx::query_as::<_, ProjectSummaryRow>(
+        "SELECT COALESCE(SUM(s.duration_minutes), 0)::bigint AS total_minutes, \
+                COUNT(*)::bigint AS session_count, \
+                COUNT(DISTINCT (s.started_at AT TIME ZONE 'Asia/Shanghai')::date)::bigint AS active_days \
+         FROM learning_sessions s \
+         WHERE s.owner_id = $1 AND s.deleted_at IS NULL AND s.primary_project_id = $4 \
+           AND s.started_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Shanghai') \
+           AND s.started_at < (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Shanghai')",
+    )
+    .bind(owner_id)
+    .bind(from)
+    .bind(to)
+.bind(project_id)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(AppError::from)
+}
+
+// ==================== 复习负荷 ====================
+
+pub async fn review_load_summary(
+    conn: &mut PgConnection,
+    owner_id: Uuid,
+) -> AppResult<ReviewLoadSummaryRow> {
+    sqlx::query_as::<_, ReviewLoadSummaryRow>(
+        "WITH p AS ( \
+             SELECT (date_trunc('day', now() AT TIME ZONE 'Asia/Shanghai') \
+                     AT TIME ZONE 'Asia/Shanghai') AS day_start \
+         ) \
+         SELECT \
+             COUNT(*) FILTER (WHERE r.next_review_at < p.day_start)::bigint AS overdue, \
+             COUNT(*) FILTER (WHERE r.next_review_at >= p.day_start \
+                              AND r.next_review_at < p.day_start + interval '1 day')::bigint AS due_today, \
+             COUNT(*) FILTER (WHERE r.next_review_at >= p.day_start \
+                              AND r.next_review_at < p.day_start + interval '7 days')::bigint AS next_7_days, \
+             COUNT(*)::bigint AS active_total \
+         FROM review_items r CROSS JOIN p \
+         WHERE r.owner_id = $1 AND r.status = 'active' \
+           AND r.auto_review_enabled AND r.next_review_at IS NOT NULL",
+    )
+    .bind(owner_id)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(AppError::from)
+}
+
+pub async fn review_load_daily(
+    conn: &mut PgConnection,
+    owner_id: Uuid,
+) -> AppResult<Vec<ReviewLoadDailyRow>> {
+    sqlx::query_as::<_, ReviewLoadDailyRow>(
+        "WITH p AS ( \
+             SELECT (date_trunc('day', now() AT TIME ZONE 'Asia/Shanghai') \
+                     AT TIME ZONE 'Asia/Shanghai') AS day_start \
+         ), days AS ( \
+             SELECT generate_series(0, 6) AS offset \
+         ) \
+         SELECT ((p.day_start AT TIME ZONE 'Asia/Shanghai')::date + d.offset) AS day, \
+                COUNT(r.id)::bigint AS due_count \
+         FROM p CROSS JOIN days d \
+         LEFT JOIN review_items r \
+                ON r.owner_id = $1 AND r.status = 'active' \
+               AND r.auto_review_enabled AND r.next_review_at IS NOT NULL \
+               AND r.next_review_at >= p.day_start + make_interval(days => d.offset) \
+               AND r.next_review_at < p.day_start + make_interval(days => d.offset + 1) \
+         GROUP BY day \
+         ORDER BY day",
+    )
+    .bind(owner_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(AppError::from)
+}
+
+pub async fn review_load_items(
+    conn: &mut PgConnection,
+    owner_id: Uuid,
+) -> AppResult<Vec<ReviewLoadItemRow>> {
+    sqlx::query_as::<_, ReviewLoadItemRow>(
+        "WITH p AS ( \
+             SELECT (date_trunc('day', now() AT TIME ZONE 'Asia/Shanghai') \
+                     AT TIME ZONE 'Asia/Shanghai') AS day_start \
+         ) \
+         SELECT r.id AS review_item_id, r.content_id, lc.title AS content_title, \
+                r.project_content_id, pc.project_id, lp.name AS project_name, \
+                r.next_review_at, \
+                (r.next_review_at < p.day_start) AS overdue, \
+                ((r.next_review_at AT TIME ZONE 'Asia/Shanghai')::date \
+                 - (p.day_start AT TIME ZONE 'Asia/Shanghai')::date) AS days_until \
+         FROM review_items r \
+         JOIN learning_contents lc ON lc.id = r.content_id \
+         LEFT JOIN project_contents pc ON pc.id = r.project_content_id \
+         LEFT JOIN learning_projects lp ON lp.id = pc.project_id \
+         CROSS JOIN p \
+         WHERE r.owner_id = $1 AND r.status = 'active' \
+           AND r.auto_review_enabled AND r.next_review_at IS NOT NULL \
+           AND r.next_review_at < p.day_start + interval '7 days' \
+         ORDER BY r.next_review_at ASC, r.id ASC \
+         LIMIT 20",
+    )
+    .bind(owner_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(AppError::from)
+}
+
+pub async fn task_status_counts(
+    conn: &mut PgConnection,
+    project_id: Uuid,
+) -> AppResult<Vec<StatusCountRow>> {
+    sqlx::query_as::<_, StatusCountRow>(
+        "SELECT status, COUNT(*)::bigint AS count FROM learning_tasks \
+         WHERE project_id = $1 AND deleted_at IS NULL \
+         GROUP BY status",
+    )
+    .bind(project_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(AppError::from)
+}
+
+pub async fn stage_status_counts(
+    conn: &mut PgConnection,
+    project_id: Uuid,
+) -> AppResult<Vec<StatusCountRow>> {
+    sqlx::query_as::<_, StatusCountRow>(
+        "SELECT s.status, COUNT(*)::bigint AS count \
+         FROM stages s \
+         JOIN roadmaps r ON r.id = s.roadmap_id \
+         WHERE r.project_id = $1 AND r.status = 'active' \
+         GROUP BY s.status",
+    )
+    .bind(project_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(AppError::from)
+}
+
+pub async fn content_rows(
+    conn: &mut PgConnection,
+    project_id: Uuid,
+) -> AppResult<Vec<ContentAnalysisRow>> {
+    sqlx::query_as::<_, ContentAnalysisRow>(
+        "SELECT pc.content_id, lc.title, lc.content_type, pc.current_status, \
+                pc.target_mastery_level, latest.recognized_level, latest.self_level, latest.assessed_at \
+         FROM project_contents pc \
+         JOIN learning_contents lc ON lc.id = pc.content_id \
+         LEFT JOIN LATERAL ( \
+             SELECT ma.recognized_level, ma.self_level, ma.assessed_at \
+             FROM mastery_assessments ma \
+             WHERE ma.project_content_id = pc.id \
+             ORDER BY ma.assessed_at DESC, ma.id DESC \
+             LIMIT 1 \
+         ) latest ON true \
+         WHERE pc.project_id = $1 \
+         ORDER BY lc.content_type, lc.title, pc.content_id",
+    )
+    .bind(project_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(AppError::from)
+}
