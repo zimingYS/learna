@@ -111,3 +111,63 @@ async fn login_with_unknown_email_is_unauthorized(pool: PgPool) {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(envelope.code, "UNAUTHORIZED");
 }
+#[sqlx::test]
+async fn register_rejects_malformed_email(pool: PgPool) {
+    let app = build_app(pool);
+
+    let (status, envelope) = send_json::<serde_json::Value>(
+        &app,
+        Method::POST,
+        "/api/v1/auth/register",
+        None,
+        Some(json!({
+            "email": "not-an-email",
+            "password": "passw0rd",
+            "display_name": "Alice"
+        })),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(envelope.code, "VALIDATION_ERROR");
+}
+
+#[sqlx::test]
+async fn register_rejects_short_password(pool: PgPool) {
+    let app = build_app(pool);
+
+    let (status, envelope) = send_json::<serde_json::Value>(
+        &app,
+        Method::POST,
+        "/api/v1/auth/register",
+        None,
+        Some(json!({
+            "email": "short@example.com",
+            "password": "short",
+            "display_name": "Short"
+        })),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(envelope.code, "VALIDATION_ERROR");
+}
+
+#[sqlx::test]
+async fn login_trims_email_whitespace(pool: PgPool) {
+    let app = build_app(pool);
+    register_user(&app, "erin@example.com").await;
+
+    let (status, envelope) = send_json::<AuthData>(
+        &app,
+        Method::POST,
+        "/api/v1/auth/login",
+        None,
+        Some(json!({"email": "  erin@example.com  ", "password": "passw0rd"})),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    let data = envelope.data.expect("应返回认证数据");
+    assert_eq!(data.user.email, "erin@example.com");
+}

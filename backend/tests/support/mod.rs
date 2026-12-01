@@ -8,6 +8,7 @@ use axum::http::{Method, Request, StatusCode};
 use backend::app_state::AppState;
 use backend::config::AppConfig;
 use backend::infrastructure::ai_client::AiClient;
+use backend::infrastructure::storage::LocalStorage;
 use backend::router::routes::build_router;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -74,6 +75,7 @@ pub fn build_app_with_ai(pool: PgPool, ai_base_url: &str, ai_token: Option<&str>
         db: pool,
         config: Arc::new(config),
         ai_client,
+        storage: Arc::new(LocalStorage::new(PathBuf::from("./data/test"))),
     })
 }
 

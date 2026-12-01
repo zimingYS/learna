@@ -1,5 +1,6 @@
 use crate::config::AppConfig;
 use crate::modules::auth::dto::{AuthResponse, LoginRequest, RegisterRequest, UserResponse};
+use crate::modules::auth::rules;
 use crate::shared::types::Claims;
 use crate::shared::{AppError, AppResult};
 use bcrypt::{DEFAULT_COST, hash, verify};
@@ -43,6 +44,14 @@ async fn hash_password(password: String) -> AppResult<String> {
         .map_err(|e| AppError::Internal(format!("password hash: {e}")))
 }
 
+/// 密码验证
+async fn verify_password(password: String, password_hash: String) -> AppResult<bool> {
+    tokio::task::spawn_blocking(move || verify(password, &password_hash))
+        .await
+        .map_err(|e| AppError::Internal(format!("password verify task: {e}")))?
+        .map_err(|e| AppError::Hash(format!("verify failed: {e}")))
+}
+
 /// 将数据库记录映射为认证响应
 fn build_auth_response(user: UserRow, secret: &str) -> AppResult<AuthResponse> {
     let token = generate_token(&user.id, secret)?;
@@ -63,9 +72,12 @@ pub async fn register(
     config: &AppConfig,
     req: RegisterRequest,
 ) -> AppResult<AuthResponse> {
+    let email = req.email.trim().to_string();
+    rules::validate_register(&email, &req.password)?;
+
     // 检测邮箱是否注册
     let existing = sqlx::query_scalar::<_, String>("SELECT id::text FROM users WHERE email = $1")
-        .bind(&req.email)
+        .bind(&email)
         .fetch_optional(pool)
         .await
         .map_err(|e| AppError::Internal(format!("query existing user: {e}")))?;
@@ -93,7 +105,7 @@ pub async fn register(
             display_name
         "#,
     )
-    .bind(&req.email)
+    .bind(&email)
     .bind(&password_hash)
     .bind(&req.display_name)
     .fetch_one(pool)
@@ -117,6 +129,8 @@ pub async fn login(
     config: &AppConfig,
     req: LoginRequest,
 ) -> AppResult<AuthResponse> {
+    let email = req.email.trim().to_string();
+
     // 查询用户
     let user = sqlx::query_as::<_, UserRow>(
         r#"
@@ -129,7 +143,7 @@ pub async fn login(
         WHERE email = $1
         "#,
     )
-    .bind(&req.email)
+    .bind(&email)
     .fetch_optional(pool)
     .await
     .map_err(|e| AppError::Internal(format!("query user: {e}")))?;
@@ -142,8 +156,7 @@ pub async fn login(
     };
 
     // 验证密码
-    let valid = verify(req.password, user.password_hash.as_str())
-        .map_err(|e| AppError::Hash(format!("verify failed: {e}")))?;
+    let valid = verify_password(req.password, user.password_hash.clone()).await?;
 
     if !valid {
         return Err(AppError::Unauthorized("invalid credentials".to_string()));
