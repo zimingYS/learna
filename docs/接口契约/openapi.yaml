@@ -2777,6 +2777,78 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
 
+  /api/v1/overall-mastery:
+    x-learna-module: mastery
+    x-learna-status: designed
+    get:
+      tags: [mastery-assessments]
+      summary: 个人总体掌握列表
+      description: |
+        读取 `overall_mastery` 当前快照，不在 GET 上实时聚合（ADR-022 D-121）。
+        `weighted-recency-v1`：每个项目取最近认定，90 天半衰期 + 证据可信度加权。
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: 总体掌握快照列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OverallMasteryListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/overall-mastery/{content_id}:
+    x-learna-module: mastery
+    x-learna-status: designed
+    parameters:
+      - $ref: "#/components/parameters/ContentId"
+    get:
+      tags: [mastery-assessments]
+      summary: 单内容总体掌握详情
+      description: |
+        当前快照 + 最近 50 次历史。内容存在但尚无快照时返回 200 + `current=null` +
+        `history=[]`，区分「没算过」与「算出来是空」。
+      responses:
+        "200":
+          description: 当前快照与历史
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OverallMasteryDetailEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/overall-mastery/{content_id}/evaluate:
+    x-learna-module: mastery
+    x-learna-status: designed
+    parameters:
+      - $ref: "#/components/parameters/ContentId"
+    post:
+      tags: [mastery-assessments]
+      summary: 重算个人总体掌握
+      description: |
+        用户主动重算：聚合各项目最近认定 → 追加 `overall_mastery_assessments` →
+        UPSERT `overall_mastery`（单事务）。没有可聚合的项目级认定时返回 422，不伪造 L0。
+      responses:
+        "200":
+          description: 重算后的总体掌握
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OverallMasteryEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/v1/ai/status:
     x-learna-module: ai-service
     x-learna-status: designed
@@ -7269,6 +7341,118 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/MasteryAssessmentListData"
+
+    OverallMasteryItem:
+      type: object
+      required: [content_id, content_title, content_type, latest_assessment_id, current_level,
+                 confidence, evaluated_at, assessment_method]
+      properties:
+        content_id:
+          type: string
+          format: uuid
+        content_title:
+          type: string
+        content_type:
+          $ref: "#/components/schemas/ContentType"
+        latest_assessment_id:
+          type: string
+          format: uuid
+        current_level:
+          type: integer
+          minimum: 0
+          maximum: 4
+        confidence:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        evaluated_at:
+          type: string
+          format: date-time
+        assessment_method:
+          type: string
+          description: 当前为 weighted-recency-v1
+        explanation:
+          type: ["string", "null"]
+
+    OverallMasteryListData:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OverallMasteryItem"
+        total:
+          type: integer
+          format: int64
+
+    OverallMasteryHistoryItem:
+      type: object
+      required: [id, system_level, confidence, assessment_method, evidence_cutoff_at, evaluated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        system_level:
+          type: integer
+          minimum: 0
+          maximum: 4
+        confidence:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        assessment_method:
+          type: string
+        evidence_cutoff_at:
+          type: string
+          format: date-time
+        explanation:
+          type: ["string", "null"]
+        evaluated_at:
+          type: string
+          format: date-time
+
+    OverallMasteryDetailData:
+      type: object
+      required: [current, history]
+      properties:
+        current:
+          oneOf:
+            - $ref: "#/components/schemas/OverallMasteryItem"
+            - type: "null"
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/OverallMasteryHistoryItem"
+
+    OverallMasteryEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/OverallMasteryItem"
+
+    OverallMasteryListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/OverallMasteryListData"
+
+    OverallMasteryDetailEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/OverallMasteryDetailData"
 
     EvidenceAdequacy:
       type: string

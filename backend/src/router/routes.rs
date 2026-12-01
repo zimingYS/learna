@@ -23,6 +23,7 @@ pub fn build_router(state: AppState) -> Router {
         .nest("/content-tags", content::tags_router())
         .nest("/project-contents", content::project_contents_router())
         .nest("/mastery-assessments", mastery::router())
+        .nest("/overall-mastery", mastery::overall_router())
         .nest("/reviews", review::router())
         .nest("/review-policies", review::policy_router())
         .nest("/review-shares", review::share_router())

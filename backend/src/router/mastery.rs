@@ -27,3 +27,13 @@ pub fn router() -> Router<AppState> {
         )
         .route("/{assessment_id}/reject", post(handler::reject_assessment))
 }
+/// 个人总体掌握（M06 Phase 3）：列表 / 详情 / 手动重算。
+pub fn overall_router() -> Router<AppState> {
+    Router::new()
+        .route("/", get(handler::list_overall_mastery))
+        .route("/{content_id}", get(handler::detail_overall_mastery))
+        .route(
+            "/{content_id}/evaluate",
+            post(handler::evaluate_overall_mastery),
+        )
+}

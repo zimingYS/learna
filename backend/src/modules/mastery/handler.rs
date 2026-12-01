@@ -9,7 +9,10 @@ use crate::modules::mastery::dto::{
     AssessmentItem, AssessmentListData, AssessmentQuery, CreateAssessmentRequest, RejectRequest,
     SuggestRequest, SuggestionData,
 };
-use crate::modules::mastery::service;
+use crate::modules::mastery::overall_dto::{
+    OverallMasteryDetailData, OverallMasteryItem, OverallMasteryListData, OverallMasteryQuery,
+};
+use crate::modules::mastery::{overall, service};
 use crate::shared::types::UserId;
 use crate::shared::{ApiReply, RequestId};
 
@@ -75,6 +78,46 @@ pub async fn create_ai_suggestion(
 ) -> ApiReply<SuggestionData> {
     ApiReply(
         service::evaluate_ai(&state, user_id.0, payload).await,
+        req_id,
+    )
+}
+
+pub async fn list_overall_mastery(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Query(query): Query<OverallMasteryQuery>,
+) -> ApiReply<OverallMasteryListData> {
+    let page = query.page.unwrap_or(1).max(1);
+    let page_size = query.page_size.unwrap_or(20).clamp(1, 100);
+    let offset = (page - 1) * page_size;
+
+    ApiReply(
+        overall::list(&state.db, user_id.0, &query, page_size, offset).await,
+        req_id,
+    )
+}
+
+pub async fn detail_overall_mastery(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path(content_id): Path<Uuid>,
+) -> ApiReply<OverallMasteryDetailData> {
+    ApiReply(
+        overall::detail(&state.db, user_id.0, content_id).await,
+        req_id,
+    )
+}
+
+pub async fn evaluate_overall_mastery(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path(content_id): Path<Uuid>,
+) -> ApiReply<OverallMasteryItem> {
+    ApiReply(
+        overall::evaluate(&state.db, user_id.0, content_id).await,
         req_id,
     )
 }
