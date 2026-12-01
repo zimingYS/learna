@@ -12,10 +12,13 @@ use uuid::Uuid;
 
 use crate::modules::project::dto::{
     CreateProjectRequest, ExtendDeadlineRequest, ProjectItem, ProjectListData, ProjectQuery,
-    ProjectRow, PurgeProjectRequest, UpdateProjectRequest,
+    ProjectRow, UpdateProjectRequest,
 };
+use crate::modules::project::event;
 use crate::modules::project::rules::{self, ProjectAction};
-use crate::shared::{AppError, AppResult, DeadlineType, ProjectStatus, ProjectType};
+use crate::shared::{
+    AppError, AppResult, DeadlineType, ProjectEventType, ProjectStatus, ProjectType,
+};
 
 /// 项目表可返回的全部列（`RETURNING` / `SELECT` 共用，避免字段漂移）
 ///
@@ -51,6 +54,8 @@ pub async fn create(
         "#
     );
 
+    let mut tx = pool.begin().await?;
+
     let row = sqlx::query_as::<_, ProjectRow>(sqlx::AssertSqlSafe(sql))
         .bind(owner_id)
         .bind(&name)
@@ -60,11 +65,27 @@ pub async fn create(
         .bind(payload.importance_override_until)
         .bind(deadline_type.as_str())
         .bind(payload.deadline_at)
-        .fetch_one(pool)
+        .fetch_one(&mut *tx)
         .await
         .map_err(|e| AppError::Internal(format!("insert project: {e}")))?;
 
-    ProjectItem::try_from(row)
+    let item = ProjectItem::try_from(row)?;
+    event::record(
+        &mut tx,
+        owner_id,
+        item.id,
+        ProjectEventType::Created,
+        None,
+        Some(serde_json::json!({
+            "name": &item.name,
+            "status": item.status.as_str(),
+        })),
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+
+    Ok(item)
 }
 
 /// 项目列表。默认排除 `archived`（D-15），排序固定 `updated_at DESC, id DESC`。
@@ -146,18 +167,64 @@ async fn fetch_row(pool: &PgPool, owner_id: Uuid, project_id: Uuid) -> AppResult
         .ok_or_else(|| AppError::NotFound("项目不存在".to_string()))
 }
 
-/// 当前状态（用于迁移前判定）
-async fn fetch_status(pool: &PgPool, owner_id: Uuid, project_id: Uuid) -> AppResult<ProjectStatus> {
+/// 事务内锁定项目行；写操作与事件必须共用同一把锁。
+async fn fetch_row_locked(
+    tx: &mut Transaction<'_, Postgres>,
+    owner_id: Uuid,
+    project_id: Uuid,
+) -> AppResult<ProjectRow> {
+    let sql = format!(
+        r#"
+        SELECT {PROJECT_COLUMNS}
+        FROM learning_projects
+        WHERE id = $1 AND owner_id = $2
+        FOR UPDATE
+        "#
+    );
+
+    sqlx::query_as::<_, ProjectRow>(sqlx::AssertSqlSafe(sql))
+        .bind(project_id)
+        .bind(owner_id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or_else(|| AppError::NotFound("项目不存在".to_string()))
+}
+
+async fn fetch_status_locked(
+    tx: &mut Transaction<'_, Postgres>,
+    owner_id: Uuid,
+    project_id: Uuid,
+) -> AppResult<ProjectStatus> {
     let status = sqlx::query_scalar::<_, String>(
-        "SELECT status FROM learning_projects WHERE id = $1 AND owner_id = $2",
+        "SELECT status FROM learning_projects WHERE id = $1 AND owner_id = $2 FOR UPDATE",
     )
     .bind(project_id)
     .bind(owner_id)
-    .fetch_optional(pool)
+    .fetch_optional(&mut **tx)
     .await?
     .ok_or_else(|| AppError::NotFound("项目不存在".to_string()))?;
 
     ProjectStatus::parse(&status)
+}
+
+/// 归属校验：不存在与越权都返回 404。
+pub async fn ensure_owned<'e, E>(executor: E, owner_id: Uuid, project_id: Uuid) -> AppResult<()>
+where
+    E: sqlx::Executor<'e, Database = Postgres>,
+{
+    let exists = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM learning_projects WHERE id = $1 AND owner_id = $2)",
+    )
+    .bind(project_id)
+    .bind(owner_id)
+    .fetch_one(executor)
+    .await?;
+
+    if exists {
+        Ok(())
+    } else {
+        Err(AppError::NotFound("项目不存在".to_string()))
+    }
 }
 
 /// 部分更新（ADR-002 三态）。状态与 `owner_id` 不在可更新字段内。
@@ -169,7 +236,8 @@ pub async fn update(
     project_id: Uuid,
     payload: UpdateProjectRequest,
 ) -> AppResult<ProjectItem> {
-    let current = fetch_row(pool, owner_id, project_id).await?;
+    let mut tx = pool.begin().await?;
+    let current = fetch_row_locked(&mut tx, owner_id, project_id).await?;
     let current_deadline_type = DeadlineType::parse(&current.deadline_type)?;
 
     // 合并后的最终值，用于校验 deadline 组合而不只看单个字段
@@ -260,11 +328,58 @@ pub async fn update(
 
     let row = builder
         .build_query_as::<ProjectRow>()
-        .fetch_optional(pool)
+        .fetch_optional(&mut *tx)
         .await?
         .ok_or_else(|| AppError::NotFound("项目不存在".to_string()))?;
 
-    ProjectItem::try_from(row)
+    let item = ProjectItem::try_from(row)?;
+
+    let importance_changed = current.importance_level != item.importance_level
+        || current.importance_override_until != item.importance_override_until;
+    let deadline_changed = current.deadline_type != item.deadline_type.as_str()
+        || current.deadline_at != item.deadline_at;
+
+    if importance_changed {
+        event::record(
+            &mut tx,
+            owner_id,
+            project_id,
+            ProjectEventType::ImportanceChanged,
+            Some(serde_json::json!({
+                "importance_level": current.importance_level,
+                "importance_override_until": current.importance_override_until,
+            })),
+            Some(serde_json::json!({
+                "importance_level": item.importance_level,
+                "importance_override_until": item.importance_override_until,
+            })),
+            None,
+        )
+        .await?;
+    }
+
+    if deadline_changed {
+        event::record(
+            &mut tx,
+            owner_id,
+            project_id,
+            ProjectEventType::DeadlineChanged,
+            Some(serde_json::json!({
+                "deadline_type": current.deadline_type,
+                "deadline_at": current.deadline_at,
+            })),
+            Some(serde_json::json!({
+                "deadline_type": item.deadline_type.as_str(),
+                "deadline_at": item.deadline_at,
+            })),
+            None,
+        )
+        .await?;
+    }
+
+    tx.commit().await?;
+
+    Ok(item)
 }
 
 /// 生命周期动作的统一入口。
@@ -274,7 +389,8 @@ pub async fn apply_action(
     project_id: Uuid,
     action: ProjectAction,
 ) -> AppResult<ProjectItem> {
-    let current = fetch_status(pool, owner_id, project_id).await?;
+    let mut tx = pool.begin().await?;
+    let current = fetch_status_locked(&mut tx, owner_id, project_id).await?;
 
     let target = rules::transition(current, action).ok_or_else(|| {
         AppError::Conflict(format!(
@@ -306,11 +422,30 @@ pub async fn apply_action(
         .bind(project_id)
         .bind(owner_id)
         .bind(current.as_str())
-        .fetch_optional(pool)
+        .fetch_optional(&mut *tx)
         .await?
         .ok_or_else(|| AppError::Conflict("项目状态已被并发修改，请重试".to_string()))?;
 
-    ProjectItem::try_from(row)
+    let item = ProjectItem::try_from(row)?;
+    let event_type = match action {
+        ProjectAction::Archive => ProjectEventType::Archived,
+        ProjectAction::Reopen => ProjectEventType::Reopened,
+        _ => ProjectEventType::StatusChanged,
+    };
+    event::record(
+        &mut tx,
+        owner_id,
+        project_id,
+        event_type,
+        Some(serde_json::json!({"status": current.as_str()})),
+        Some(serde_json::json!({"status": target.as_str()})),
+        Some(action.as_str()),
+    )
+    .await?;
+
+    tx.commit().await?;
+
+    Ok(item)
 }
 
 /// 修改 `fixed` 截止日期（D-04）。
@@ -322,7 +457,8 @@ pub async fn extend_deadline(
     project_id: Uuid,
     payload: ExtendDeadlineRequest,
 ) -> AppResult<ProjectItem> {
-    let current = fetch_row(pool, owner_id, project_id).await?;
+    let mut tx = pool.begin().await?;
+    let current = fetch_row_locked(&mut tx, owner_id, project_id).await?;
 
     if DeadlineType::parse(&current.deadline_type)? != DeadlineType::Fixed {
         return Err(AppError::Validation(
@@ -355,9 +491,29 @@ pub async fn extend_deadline(
         .bind(payload.new_deadline_at)
         .bind(project_id)
         .bind(owner_id)
-        .fetch_optional(pool)
+        .fetch_optional(&mut *tx)
         .await?
         .ok_or_else(|| AppError::NotFound("项目不存在".to_string()))?;
+
+    let item = ProjectItem::try_from(row)?;
+    event::record(
+        &mut tx,
+        owner_id,
+        project_id,
+        ProjectEventType::DeadlineChanged,
+        Some(serde_json::json!({
+            "deadline_type": current.deadline_type,
+            "deadline_at": current.deadline_at,
+        })),
+        Some(serde_json::json!({
+            "deadline_type": item.deadline_type.as_str(),
+            "deadline_at": item.deadline_at,
+        })),
+        Some(payload.reason.as_str()),
+    )
+    .await?;
+
+    tx.commit().await?;
 
     tracing::warn!(
         project_id = %project_id,
@@ -368,218 +524,7 @@ pub async fn extend_deadline(
         "fixed 截止日期改期"
     );
 
-    ProjectItem::try_from(row)
-}
-
-/// 规划域各子对象计数（删除前统计，用于日志与影响面）
-#[derive(Debug, sqlx::FromRow)]
-struct PlanningCounts {
-    goals: i64,
-    roadmaps: i64,
-    stages: i64,
-    milestones: i64,
-    tasks: i64,
-}
-
-async fn count_planning(
-    tx: &mut Transaction<'_, Postgres>,
-    project_id: Uuid,
-) -> AppResult<PlanningCounts> {
-    let counts = sqlx::query_as::<_, PlanningCounts>(
-        r#"
-        SELECT
-            (SELECT COUNT(*) FROM project_goals WHERE project_id = $1) AS goals,
-            (SELECT COUNT(*) FROM roadmaps WHERE project_id = $1) AS roadmaps,
-            (SELECT COUNT(*) FROM stages s
-                JOIN roadmaps r ON r.id = s.roadmap_id
-                WHERE r.project_id = $1) AS stages,
-            (SELECT COUNT(*) FROM milestones m
-                JOIN stages s ON s.id = m.stage_id
-                JOIN roadmaps r ON r.id = s.roadmap_id
-                WHERE r.project_id = $1) AS milestones,
-            (SELECT COUNT(*) FROM learning_tasks WHERE project_id = $1) AS tasks
-        "#,
-    )
-    .bind(project_id)
-    .fetch_one(&mut **tx)
-    .await?;
-
-    Ok(counts)
-}
-
-/// 按依赖顺序物理删除项目的全部规划域数据。
-///
-/// DB 的 `ON DELETE CASCADE` 能兜住同样的结果，但显式删除让顺序与计数可控——
-/// 将来加审计快照时，需要「删之前」的数字，级联不提供。
-async fn cascade_delete_planning(
-    tx: &mut Transaction<'_, Postgres>,
-    project_id: Uuid,
-) -> AppResult<PlanningCounts> {
-    let counts = count_planning(tx, project_id).await?;
-
-    // 依赖行最先：两个外键都指向 learning_tasks
-    sqlx::query(
-        r#"
-        DELETE FROM task_dependencies d
-        USING learning_tasks t
-        WHERE (d.task_id = t.id OR d.depends_on_task_id = t.id)
-          AND t.project_id = $1
-        "#,
-    )
-    .bind(project_id)
-    .execute(&mut **tx)
-    .await?;
-
-    sqlx::query("DELETE FROM learning_tasks WHERE project_id = $1")
-        .bind(project_id)
-        .execute(&mut **tx)
-        .await?;
-
-    sqlx::query(
-        r#"
-        DELETE FROM goal_stages gs
-        USING project_goals g
-        WHERE gs.goal_id = g.id AND g.project_id = $1
-        "#,
-    )
-    .bind(project_id)
-    .execute(&mut **tx)
-    .await?;
-
-    sqlx::query(
-        r#"
-        DELETE FROM milestones m
-        USING stages s, roadmaps r
-        WHERE m.stage_id = s.id AND s.roadmap_id = r.id AND r.project_id = $1
-        "#,
-    )
-    .bind(project_id)
-    .execute(&mut **tx)
-    .await?;
-
-    sqlx::query(
-        r#"
-        DELETE FROM stages s
-        USING roadmaps r
-        WHERE s.roadmap_id = r.id AND r.project_id = $1
-        "#,
-    )
-    .bind(project_id)
-    .execute(&mut **tx)
-    .await?;
-
-    sqlx::query("DELETE FROM roadmaps WHERE project_id = $1")
-        .bind(project_id)
-        .execute(&mut **tx)
-        .await?;
-
-    sqlx::query("DELETE FROM project_goals WHERE project_id = $1")
-        .bind(project_id)
-        .execute(&mut **tx)
-        .await?;
-
-    Ok(counts)
-}
-
-/// 删除草稿项目（D-02a）。仅 `status=draft`，级联物理删除，单事务。
-///
-/// 草稿不因存在子数据而拒绝（D-03）：草稿内子数据均为编辑中空壳，故无 `cascade` 参数。
-pub async fn delete_draft(pool: &PgPool, owner_id: Uuid, project_id: Uuid) -> AppResult<()> {
-    let mut tx = pool.begin().await?;
-
-    let status = sqlx::query_scalar::<_, String>(
-        "SELECT status FROM learning_projects WHERE id = $1 AND owner_id = $2 FOR UPDATE",
-    )
-    .bind(project_id)
-    .bind(owner_id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or_else(|| AppError::NotFound("项目不存在".to_string()))?;
-
-    if ProjectStatus::parse(&status)? != ProjectStatus::Draft {
-        return Err(AppError::Conflict(
-            "仅草稿项目可直接删除；已实施项目请归档，或调用 purge 强制删除".to_string(),
-        ));
-    }
-
-    let counts = cascade_delete_planning(&mut tx, project_id).await?;
-
-    sqlx::query("DELETE FROM learning_projects WHERE id = $1 AND owner_id = $2")
-        .bind(project_id)
-        .bind(owner_id)
-        .execute(&mut *tx)
-        .await?;
-
-    tx.commit().await?;
-
-    tracing::info!(
-        project_id = %project_id,
-        goals = counts.goals,
-        roadmaps = counts.roadmaps,
-        stages = counts.stages,
-        milestones = counts.milestones,
-        tasks = counts.tasks,
-        "删除草稿项目"
-    );
-
-    Ok(())
-}
-
-/// 强制删除项目（D-02b）。任意状态，须重输项目名，单事务。
-pub async fn purge(
-    pool: &PgPool,
-    owner_id: Uuid,
-    project_id: Uuid,
-    payload: PurgeProjectRequest,
-) -> AppResult<()> {
-    let mut tx = pool.begin().await?;
-
-    let row = sqlx::query_as::<_, (String, String)>(
-        "SELECT name, status FROM learning_projects WHERE id = $1 AND owner_id = $2 FOR UPDATE",
-    )
-    .bind(project_id)
-    .bind(owner_id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or_else(|| AppError::NotFound("项目不存在".to_string()))?;
-
-    let (name, _status) = row;
-
-    if payload.confirm_name != name {
-        return Err(AppError::Validation(
-            "confirm_name 与项目名称不一致".to_string(),
-        ));
-    }
-
-    // deleting 只作行锁标记，随事务结束消失；常规写入一律拒绝该值（ADR-006 §2）
-    sqlx::query("UPDATE learning_projects SET status = 'deleting' WHERE id = $1")
-        .bind(project_id)
-        .execute(&mut *tx)
-        .await?;
-
-    let counts = cascade_delete_planning(&mut tx, project_id).await?;
-
-    sqlx::query("DELETE FROM learning_projects WHERE id = $1 AND owner_id = $2")
-        .bind(project_id)
-        .bind(owner_id)
-        .execute(&mut *tx)
-        .await?;
-
-    tx.commit().await?;
-
-    // v1 无审计表：purge 的结构化快照落 WARN 日志（ERD §8.1 step 9 的降级形态）
-    tracing::warn!(
-        project_id = %project_id,
-        name = name.as_str(),
-        goals = counts.goals,
-        roadmaps = counts.roadmaps,
-        stages = counts.stages,
-        milestones = counts.milestones,
-        tasks = counts.tasks,
-        "purge 项目（含规划域全部数据）"
-    );
-
-    Ok(())
+    Ok(item)
 }
 
 /// 供其他模块复用的时间戳类型别名，避免各处重复引入 chrono

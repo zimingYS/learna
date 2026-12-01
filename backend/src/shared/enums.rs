@@ -600,3 +600,70 @@ string_enum! {
         Applied => "applied",
     }
 }
+string_enum! {
+    /// 项目临时标记类型（PRD §5.3；ERD V1.2 §5.6）。
+    ///
+    /// 不同标记可并存，冲突只作提示，不静默覆盖（ADR-021 D-113）。
+    PriorityMarkerType {
+        ThisWeekFocus => "this_week_focus",
+        Sprint => "sprint",
+        MinimumCommitment => "minimum_commitment",
+        ReducedCommitment => "reduced_commitment",
+        PausedCommitment => "paused_commitment",
+    }
+}
+
+string_enum! {
+    /// 项目临时标记状态。
+    ///
+    /// 到期由 `effective_until` 实时判定，读取时追平为 `expired`；取消置 `cancelled`，不物理删除。
+    PriorityOverrideStatus {
+        Active => "active",
+        Expired => "expired",
+        Cancelled => "cancelled",
+    }
+}
+
+string_enum! {
+    /// 投入保障统计周期（PRD §5.4；ERD V1.2 §5.6）。
+    CommitmentPeriodType {
+        Daily => "daily",
+        Weekly => "weekly",
+        Monthly => "monthly",
+    }
+}
+
+string_enum! {
+    /// 投入保障指标类型。
+    CommitmentMetricType {
+        LearningDays => "learning_days",
+        LearningMinutes => "learning_minutes",
+    }
+}
+
+string_enum! {
+    /// 项目业务事件类型（ERD V1.2 §5.6）。
+    ///
+    /// `deleted` 保留但不写入：事件随项目级联删除，写入没有可查询价值（ADR-021 D-116）。
+    ProjectEventType {
+        Created => "created",
+        StatusChanged => "status_changed",
+        ImportanceChanged => "importance_changed",
+        DeadlineChanged => "deadline_changed",
+        ModuleToggled => "module_toggled",
+        PriorityOverrideChanged => "priority_override_changed",
+        CommitmentRuleChanged => "commitment_rule_changed",
+        Archived => "archived",
+        Reopened => "reopened",
+        Deleted => "deleted",
+    }
+}
+
+string_enum! {
+    /// 项目事件操作者。
+    ProjectEventActor {
+        User => "user",
+        System => "system",
+        Ai => "ai",
+    }
+}

@@ -8,6 +8,7 @@ import ProjectFormDialog from "../components/projects/ProjectFormDialog.vue";
 import ProjectDangerCard from "../components/projects/ProjectDangerCard.vue";
 import ProjectLifecycleCard from "../components/projects/ProjectLifecycleCard.vue";
 import ProjectOverviewCard from "../components/projects/ProjectOverviewCard.vue";
+import ProjectSchedulingPanel from "../components/projects/ProjectSchedulingPanel.vue";
 import ProjectStatusBadge from "../components/projects/ProjectStatusBadge.vue";
 import PurgeProjectDialog from "../components/projects/PurgeProjectDialog.vue";
 import {useProjectsStore} from "../stores/projects";
@@ -189,6 +190,8 @@ onMounted(() => {
             <ProjectDangerCard @purge="showPurge = true"/>
           </div>
         </div>
+
+        <ProjectSchedulingPanel :project-id="project.id"/>
 
         <ProjectFormDialog
           :open="showEdit"

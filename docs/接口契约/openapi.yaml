@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.1.0"
+  version: "2.2.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -493,6 +493,291 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EmptyEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/projects/{project_id}/priority-overrides:
+    x-learna-module: learning-planning
+    x-learna-status: designed
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    get:
+      tags: [projects]
+      summary: 项目临时标记列表
+      description: |
+        PRD §5.3 / ERD §5.6。读取前把已到期但仍为 active 的行追平为 expired，
+        避免「库里 active、API 说过期」。`conflicts` 是软警告，用于提示用户调整，
+        不改变任何配置（ADR-021 D-112 / D-113）。
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: 按状态过滤；缺省返回全部历史标记
+          schema:
+            $ref: "#/components/schemas/PriorityOverrideStatus"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: 临时标记列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PriorityOverrideListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [projects]
+      summary: 创建临时标记
+      description: |
+        同项目同类型同时只允许一条 active（部分唯一索引兜底，冲突返回 409）。
+        与其他标记或投入保障规则冲突时仍创建成功，响应 `conflicts` 提示用户自行调整。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePriorityOverrideRequest"
+      responses:
+        "200":
+          description: 创建成功（可能带软告警）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PriorityOverrideResultEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/projects/{project_id}/priority-overrides/{override_id}:
+    x-learna-module: learning-planning
+    x-learna-status: designed
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - $ref: "#/components/parameters/PriorityOverrideId"
+    patch:
+      tags: [projects]
+      summary: 修改临时标记
+      description: 仅 active 可修改，只允许改 `effective_until` 与 `note`（ADR-021 D-112）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePriorityOverrideRequest"
+      responses:
+        "200":
+          description: 修改后的标记与当前冲突
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PriorityOverrideResultEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/projects/{project_id}/priority-overrides/{override_id}/cancel:
+    x-learna-module: learning-planning
+    x-learna-status: designed
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - $ref: "#/components/parameters/PriorityOverrideId"
+    post:
+      tags: [projects]
+      summary: 取消临时标记
+      description: 置 `cancelled` 并保留历史；重复取消幂等返回 200（ADR-021 D-112）。
+      responses:
+        "200":
+          description: 取消后的标记
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PriorityOverrideResultEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/projects/{project_id}/commitment-rules:
+    x-learna-module: learning-planning
+    x-learna-status: designed
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    get:
+      tags: [projects]
+      summary: 投入保障规则列表
+      description: 包含停用规则；多条规则独立统计，不设唯一约束（ADR-021 D-115）。
+      parameters:
+        - name: enabled
+          in: query
+          required: false
+          description: 按启停状态过滤；缺省返回全部
+          schema:
+            type: boolean
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: 规则列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommitmentRuleListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [projects]
+      summary: 创建投入保障规则
+      description: |
+        周期口径：Asia/Shanghai、周一为周起始、自然月。`learning_days` 目标值受周期自然上界约束
+        （daily ≤ 1、weekly ≤ 7、monthly ≤ 31）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCommitmentRuleRequest"
+      responses:
+        "200":
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommitmentRuleEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/projects/{project_id}/commitment-rules/{rule_id}:
+    x-learna-module: learning-planning
+    x-learna-status: designed
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - $ref: "#/components/parameters/CommitmentRuleId"
+    patch:
+      tags: [projects]
+      summary: 修改投入保障规则
+      description: 系统不会自动改动规则；`enabled` 只由用户操作改变（ADR-021 D-115）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCommitmentRuleRequest"
+      responses:
+        "200":
+          description: 修改后的规则
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommitmentRuleEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [projects]
+      summary: 删除投入保障规则
+      description: 用户显式删除；删除前把规则快照写入 `project_events`。
+      responses:
+        "200":
+          description: 删除成功（data 为 null）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/projects/{project_id}/commitment-status:
+    x-learna-module: learning-planning
+    x-learna-status: designed
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    get:
+      tags: [projects]
+      summary: 投入保障当前周期进度
+      description: |
+        只计算当前生效（enabled 且日期范围内）的规则。已投入量按 `learning_sessions`
+        实时聚合，只统计 `primary_project_id`；`learning_days` 首期 `metric_basis=raw_activity_days`
+        （原始学习天数，非 AI 有效学习日）。`conflicts` 为软警告。
+      responses:
+        "200":
+          description: 各规则进度与冲突提示
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommitmentStatusEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/projects/{project_id}/events:
+    x-learna-module: learning-planning
+    x-learna-status: designed
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    get:
+      tags: [projects]
+      summary: 项目事件时间线
+      description: |
+        只读、追加写的业务事件（ADR-021 D-116 / D-117）。按 `occurred_at DESC, id DESC`
+        分页；可按事件类型与时间区间过滤。`deleted` 类型保留但不产生记录（事件随项目级联删除）。
+      parameters:
+        - name: event_type
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/ProjectEventType"
+        - name: from
+          in: query
+          required: false
+          description: 起始时间（RFC 3339）
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          description: 结束时间（RFC 3339），不得早于 from
+          schema:
+            type: string
+            format: date-time
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: 事件列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectEventListEnvelope"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -4382,6 +4667,22 @@ components:
       schema:
         type: string
         format: uuid
+    PriorityOverrideId:
+      name: override_id
+      in: path
+      required: true
+      description: 临时标记 UUID
+      schema:
+        type: string
+        format: uuid
+    CommitmentRuleId:
+      name: rule_id
+      in: path
+      required: true
+      description: 投入保障规则 UUID
+      schema:
+        type: string
+        format: uuid
     GoalId:
       name: goal_id
       in: path
@@ -4952,6 +5253,376 @@ components:
           minLength: 1
           maxLength: 160
           description: 必须与项目 `name` 完全一致，否则返回 422
+
+    # ==================== 项目调度配置与业务事件（M02 Phase 2） ====================
+
+    PriorityMarkerType:
+      type: string
+      description: 临时标记类型（PRD §5.3；ADR-021 D-113）
+      enum: [this_week_focus, sprint, minimum_commitment, reduced_commitment, paused_commitment]
+
+    PriorityOverrideStatus:
+      type: string
+      description: 临时标记状态；到期由 effective_until 实时判定
+      enum: [active, expired, cancelled]
+
+    CommitmentPeriodType:
+      type: string
+      description: 投入保障周期（Asia/Shanghai，周一为周起始）
+      enum: [daily, weekly, monthly]
+
+    CommitmentMetricType:
+      type: string
+      enum: [learning_days, learning_minutes]
+
+    ProjectEventType:
+      type: string
+      description: 项目业务事件类型；`deleted` 保留但当前不写入
+      enum:
+        - created
+        - status_changed
+        - importance_changed
+        - deadline_changed
+        - module_toggled
+        - priority_override_changed
+        - commitment_rule_changed
+        - archived
+        - reopened
+        - deleted
+
+    ProjectEventActor:
+      type: string
+      enum: [user, system, ai]
+
+    PriorityOverrideItem:
+      type: object
+      required: [id, project_id, marker_type, effective_from, status, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        marker_type:
+          $ref: "#/components/schemas/PriorityMarkerType"
+        effective_from:
+          type: string
+          format: date-time
+        effective_until:
+          type: ["string", "null"]
+          format: date-time
+        status:
+          $ref: "#/components/schemas/PriorityOverrideStatus"
+        note:
+          type: ["string", "null"]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    SchedulingConflict:
+      type: object
+      description: 调度配置冲突（软警告，不阻断保存）
+      required: [kind, message, related_type, related_id]
+      properties:
+        kind:
+          type: string
+          description: 冲突类型，如 paused_vs_commitment_rule
+        message:
+          type: string
+        related_type:
+          type: string
+          enum: [priority_override, commitment_rule]
+        related_id:
+          type: string
+          format: uuid
+
+    PriorityOverrideListData:
+      type: object
+      required: [items, total, conflicts]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PriorityOverrideItem"
+        total:
+          type: integer
+          format: int64
+        conflicts:
+          type: array
+          items:
+            $ref: "#/components/schemas/SchedulingConflict"
+
+    PriorityOverrideResult:
+      type: object
+      required: [item, conflicts]
+      properties:
+        item:
+          $ref: "#/components/schemas/PriorityOverrideItem"
+        conflicts:
+          type: array
+          items:
+            $ref: "#/components/schemas/SchedulingConflict"
+
+    CreatePriorityOverrideRequest:
+      type: object
+      required: [marker_type, effective_from]
+      properties:
+        marker_type:
+          $ref: "#/components/schemas/PriorityMarkerType"
+        effective_from:
+          type: string
+          format: date-time
+        effective_until:
+          type: ["string", "null"]
+          format: date-time
+          description: 为空表示持续生效直到取消；非空时必须晚于 effective_from
+        note:
+          type: string
+          maxLength: 500
+
+    UpdatePriorityOverrideRequest:
+      type: object
+      description: 至少提供一个字段；三态：缺失=不改、null=清空
+      properties:
+        effective_until:
+          type: ["string", "null"]
+          format: date-time
+        note:
+          type: ["string", "null"]
+          maxLength: 500
+
+    CommitmentRuleItem:
+      type: object
+      required: [id, project_id, period_type, metric_type, target_value, effective_from, enabled, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        period_type:
+          $ref: "#/components/schemas/CommitmentPeriodType"
+        metric_type:
+          $ref: "#/components/schemas/CommitmentMetricType"
+        target_value:
+          type: integer
+          minimum: 1
+        effective_from:
+          type: string
+          format: date
+        effective_until:
+          type: ["string", "null"]
+          format: date
+        enabled:
+          type: boolean
+        note:
+          type: ["string", "null"]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CommitmentRuleListData:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommitmentRuleItem"
+        total:
+          type: integer
+          format: int64
+
+    CreateCommitmentRuleRequest:
+      type: object
+      required: [period_type, metric_type, target_value, effective_from]
+      properties:
+        period_type:
+          $ref: "#/components/schemas/CommitmentPeriodType"
+        metric_type:
+          $ref: "#/components/schemas/CommitmentMetricType"
+        target_value:
+          type: integer
+          minimum: 1
+          description: learning_days 时 daily ≤ 1、weekly ≤ 7、monthly ≤ 31
+        effective_from:
+          type: string
+          format: date
+        effective_until:
+          type: ["string", "null"]
+          format: date
+        note:
+          type: string
+          maxLength: 500
+
+    UpdateCommitmentRuleRequest:
+      type: object
+      description: 至少提供一个字段；三态：缺失=不改、null=清空
+      properties:
+        target_value:
+          type: integer
+          minimum: 1
+        effective_until:
+          type: ["string", "null"]
+          format: date
+        enabled:
+          type: boolean
+        note:
+          type: ["string", "null"]
+          maxLength: 500
+
+    CommitmentProgressItem:
+      type: object
+      required: [rule_id, period_type, metric_type, target_value, achieved_value, remaining_value,
+                 period_start, period_end, elapsed_days, total_days, metric_basis, risk]
+      properties:
+        rule_id:
+          type: string
+          format: uuid
+        period_type:
+          $ref: "#/components/schemas/CommitmentPeriodType"
+        metric_type:
+          $ref: "#/components/schemas/CommitmentMetricType"
+        target_value:
+          type: integer
+        achieved_value:
+          type: integer
+          format: int64
+        remaining_value:
+          type: integer
+          format: int64
+        period_start:
+          type: string
+          format: date
+        period_end:
+          type: string
+          format: date
+        elapsed_days:
+          type: integer
+          format: int64
+        total_days:
+          type: integer
+          format: int64
+        metric_basis:
+          type: string
+          enum: [learning_minutes, raw_activity_days]
+          description: raw_activity_days = 原始学习天数，非 AI 有效学习日
+        risk:
+          type: string
+          enum: [met, on_track, at_risk]
+
+    CommitmentStatusData:
+      type: object
+      required: [items, conflicts, computed_at]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommitmentProgressItem"
+        conflicts:
+          type: array
+          items:
+            $ref: "#/components/schemas/SchedulingConflict"
+        computed_at:
+          type: string
+          format: date-time
+
+    ProjectEventItem:
+      type: object
+      required: [id, event_type, actor, occurred_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        event_type:
+          $ref: "#/components/schemas/ProjectEventType"
+        from_value:
+          type: ["object", "null"]
+          additionalProperties: true
+        to_value:
+          type: ["object", "null"]
+          additionalProperties: true
+        reason:
+          type: ["string", "null"]
+        actor:
+          $ref: "#/components/schemas/ProjectEventActor"
+        occurred_at:
+          type: string
+          format: date-time
+
+    ProjectEventListData:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectEventItem"
+        total:
+          type: integer
+          format: int64
+
+    PriorityOverrideListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/PriorityOverrideListData"
+
+    PriorityOverrideResultEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/PriorityOverrideResult"
+
+    CommitmentRuleEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/CommitmentRuleItem"
+
+    CommitmentRuleListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/CommitmentRuleListData"
+
+    CommitmentStatusEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/CommitmentStatusData"
+
+    ProjectEventListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ProjectEventListData"
 
     # ==================== 学习规划模块：目标 ====================
 

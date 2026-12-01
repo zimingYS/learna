@@ -10,7 +10,13 @@ use crate::modules::project::dto::{
     PurgeProjectRequest, UpdateProjectRequest,
 };
 use crate::modules::project::rules::ProjectAction;
-use crate::modules::project::service;
+use crate::modules::project::scheduling_dto::{
+    CommitmentRuleItem, CommitmentRuleListData, CommitmentRuleQuery, CommitmentStatusData,
+    CreateCommitmentRuleRequest, CreatePriorityOverrideRequest, PriorityOverrideListData,
+    PriorityOverrideQuery, PriorityOverrideResult, ProjectEventListData, ProjectEventQuery,
+    UpdateCommitmentRuleRequest, UpdatePriorityOverrideRequest,
+};
+use crate::modules::project::{commitment, delete as delete_service, event, priority, service};
 use crate::shared::types::UserId;
 use crate::shared::{ApiReply, RequestId};
 
@@ -76,7 +82,7 @@ pub async fn delete(
     Path(project_id): Path<Uuid>,
 ) -> ApiReply<()> {
     ApiReply(
-        service::delete_draft(&state.db, user_id.0, project_id).await,
+        delete_service::delete_draft(&state.db, user_id.0, project_id).await,
         req_id,
     )
 }
@@ -90,7 +96,7 @@ pub async fn purge(
     Json(payload): Json<PurgeProjectRequest>,
 ) -> ApiReply<()> {
     ApiReply(
-        service::purge(&state.db, user_id.0, project_id, payload).await,
+        delete_service::purge(&state.db, user_id.0, project_id, payload).await,
         req_id,
     )
 }
@@ -132,3 +138,148 @@ action_handler!(resume, ProjectAction::Resume);
 action_handler!(complete, ProjectAction::Complete);
 action_handler!(reopen, ProjectAction::Reopen);
 action_handler!(archive, ProjectAction::Archive);
+fn pagination(page: Option<i64>, page_size: Option<i64>) -> (i64, i64) {
+    let page = page.unwrap_or(1).max(1);
+    let page_size = page_size.unwrap_or(10).clamp(1, 100);
+    ((page - 1) * page_size, page_size)
+}
+
+/// 临时标记列表
+pub async fn list_priority_overrides(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path(project_id): Path<Uuid>,
+    Query(query): Query<PriorityOverrideQuery>,
+) -> ApiReply<PriorityOverrideListData> {
+    let (offset, limit) = pagination(query.page, query.page_size);
+    ApiReply(
+        priority::list(&state.db, user_id.0, project_id, &query, limit, offset).await,
+        req_id,
+    )
+}
+
+/// 创建临时标记
+pub async fn create_priority_override(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path(project_id): Path<Uuid>,
+    Json(payload): Json<CreatePriorityOverrideRequest>,
+) -> ApiReply<PriorityOverrideResult> {
+    ApiReply(
+        priority::create(&state.db, user_id.0, project_id, payload).await,
+        req_id,
+    )
+}
+
+/// 修改临时标记
+pub async fn update_priority_override(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path((project_id, override_id)): Path<(Uuid, Uuid)>,
+    Json(payload): Json<UpdatePriorityOverrideRequest>,
+) -> ApiReply<PriorityOverrideResult> {
+    ApiReply(
+        priority::update(&state.db, user_id.0, project_id, override_id, payload).await,
+        req_id,
+    )
+}
+
+/// 取消临时标记
+pub async fn cancel_priority_override(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path((project_id, override_id)): Path<(Uuid, Uuid)>,
+) -> ApiReply<PriorityOverrideResult> {
+    ApiReply(
+        priority::cancel(&state.db, user_id.0, project_id, override_id).await,
+        req_id,
+    )
+}
+
+/// 投入保障规则列表
+pub async fn list_commitment_rules(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path(project_id): Path<Uuid>,
+    Query(query): Query<CommitmentRuleQuery>,
+) -> ApiReply<CommitmentRuleListData> {
+    let (offset, limit) = pagination(query.page, query.page_size);
+    ApiReply(
+        commitment::list(&state.db, user_id.0, project_id, &query, limit, offset).await,
+        req_id,
+    )
+}
+
+/// 创建投入保障规则
+pub async fn create_commitment_rule(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path(project_id): Path<Uuid>,
+    Json(payload): Json<CreateCommitmentRuleRequest>,
+) -> ApiReply<CommitmentRuleItem> {
+    ApiReply(
+        commitment::create(&state.db, user_id.0, project_id, payload).await,
+        req_id,
+    )
+}
+
+/// 修改投入保障规则
+pub async fn update_commitment_rule(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path((project_id, rule_id)): Path<(Uuid, Uuid)>,
+    Json(payload): Json<UpdateCommitmentRuleRequest>,
+) -> ApiReply<CommitmentRuleItem> {
+    ApiReply(
+        commitment::update(&state.db, user_id.0, project_id, rule_id, payload).await,
+        req_id,
+    )
+}
+
+/// 删除投入保障规则
+pub async fn delete_commitment_rule(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path((project_id, rule_id)): Path<(Uuid, Uuid)>,
+) -> ApiReply<()> {
+    ApiReply(
+        commitment::delete(&state.db, user_id.0, project_id, rule_id).await,
+        req_id,
+    )
+}
+
+/// 投入保障当前周期进度
+pub async fn commitment_status(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path(project_id): Path<Uuid>,
+) -> ApiReply<CommitmentStatusData> {
+    ApiReply(
+        commitment::status(&state.db, user_id.0, project_id).await,
+        req_id,
+    )
+}
+
+/// 项目事件时间线
+pub async fn list_project_events(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path(project_id): Path<Uuid>,
+    Query(query): Query<ProjectEventQuery>,
+) -> ApiReply<ProjectEventListData> {
+    let (offset, limit) = pagination(query.page, query.page_size);
+    ApiReply(
+        event::list(&state.db, user_id.0, project_id, &query, limit, offset).await,
+        req_id,
+    )
+}
