@@ -126,9 +126,11 @@ pub async fn create(
 
     let (scope_type, project_content_id, content_id) = if let Some(pc_id) = req.project_content_id {
         let pc_row =
-            sqlx::query("SELECT content_id FROM project_contents WHERE id = $1 AND owner_id = $2")
-                .bind(pc_id)
-                .bind(owner_id)
+            sqlx::query(
+                "SELECT pc.content_id FROM project_contents pc                  JOIN learning_projects p ON p.id = pc.project_id                  WHERE pc.id = $1 AND p.owner_id = $2",
+            )
+            .bind(pc_id)
+            .bind(owner_id)
                 .fetch_optional(&mut *conn)
                 .await?
                 .ok_or_else(|| AppError::NotFound("项目内容关联不存在".to_string()))?;
