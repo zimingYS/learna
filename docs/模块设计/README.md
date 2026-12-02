@@ -83,7 +83,7 @@
 | M09 | 实践成果档案 | `artifact` | §4.5 | `artifacts` `artifact_links` `artifact_content_relations`（Phase 1 三表；`artifact_assets` 后续） | §10 | P2 | ✅ Phase 1（2026-11-30）：链接类成果 CRUD + 技能点关联；附件/阶段关联/M06 证据后续 |
 | M10 | 生活记录 | `life_log` | §4.7 | `sleep_records` `exercise_records` `meal_records` `body_measurements` `ai_data_permissions` | §12 | P3 | ✅ Phase 1（2026-11-30）：四类记录 + AI 授权 + CSV/JSON 导入；设备同步 / AI 读取后续 |
 | M11 | 数据分析 | `report` | §4.8（分析） | 无自有表（只读聚合） | §13 | P2 | ✅ Phase 1-3 + 生活分节（2026-11-30）：Dashboard / 项目 / 内容 / 复习负荷 / 计划分析 / 生活统计 |
-| M12 | AI 智能服务 | `ai_task` `plan_change` + `ai-service/` | §4.8（AI） | `change_proposals`（Migration `0018`）＋ ⚠ `ai_tasks`（v1 不需要） | §14 | P3 | ✅ 分析链路 + 提案 Phase 1（2026-11-30）；路线生成仍 501 |
+| M12 | AI 智能服务 | `ai_task` `plan_change` + `ai-service/` | §4.8（AI） | `change_proposals`（Migration `0018`）＋ ⚠ `ai_tasks`（v1 不需要） | §14 | P3 | ✅ 分析链路 + 提案 Phase 1 + 路线生成（2026-12-01）；报告/文档解析仍 501 |
 
 状态标记：✅ 已实现并可用 ｜ 🔶 过渡实现（非正式契约）｜ 🟡 空壳或骨架 ｜ ⬜ 未开始
 表标记：⚠ = **ERD 尚未定义**。V1.2 之后仅剩 `ai_tasks` 一处（v1 不需要），其余全部已进 ERD。

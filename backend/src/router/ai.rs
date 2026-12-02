@@ -11,5 +11,6 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/status", get(handler::status))
         .route("/analysis", post(handler::analyze))
+        .route("/roadmaps/generate", post(handler::generate_roadmap))
         .route("/plans/propose", post(proposal_handler::propose))
 }

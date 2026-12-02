@@ -6,7 +6,10 @@
 pub mod context;
 pub mod dto;
 pub mod handler;
+pub mod roadmap;
+pub mod roadmap_dto;
+pub mod roadmap_rules;
 pub mod rules;
 pub mod service;
 
-pub use handler::{analyze, status};
+pub use handler::{analyze, generate_roadmap, status};

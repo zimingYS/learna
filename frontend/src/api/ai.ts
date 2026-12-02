@@ -1,4 +1,5 @@
 import {request} from "./http";
+import type {RoadmapItem, StageItem} from "./planning";
 
 // 与 openapi AiAnalysisType 一致
 export type AiAnalysisType =
@@ -80,6 +81,26 @@ export function createAnalysis(input: AiAnalysisInput): Promise<AiAnalysisResult
   return request<AiAnalysisResult>({
     method: "POST",
     url: "/ai/analysis",
+    data: input,
+    timeout: ANALYSIS_TIMEOUT_MS,
+  });
+}
+export interface GenerateRoadmapInput {
+  project_id: string;
+  goal_description: string;
+}
+
+export interface GeneratedRoadmapData {
+  roadmap: RoadmapItem;
+  stages: StageItem[];
+  model: string;
+  generated_at: string;
+}
+
+export function generateAiRoadmap(input: GenerateRoadmapInput): Promise<GeneratedRoadmapData> {
+  return request<GeneratedRoadmapData>({
+    method: "POST",
+    url: "/ai/roadmaps/generate",
     data: input,
     timeout: ANALYSIS_TIMEOUT_MS,
   });

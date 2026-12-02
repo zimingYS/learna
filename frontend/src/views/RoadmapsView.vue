@@ -3,6 +3,7 @@ import {computed, onMounted, ref} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import {fetchProjects, type ProjectItem} from "../api/projects";
 import {describeError} from "../api/http";
+import {generateAiRoadmap} from "../api/ai";
 import {usePlanningStore} from "../stores/planning";
 import GoalPanel from "../components/planning/GoalPanel.vue";
 import RoadmapPanel from "../components/planning/RoadmapPanel.vue";
@@ -25,6 +26,9 @@ const projects = ref<ProjectItem[]>([]);
 const projectsLoading = ref(false);
 const projectsError = ref("");
 const tab = ref<Tab>("roadmaps");
+const aiGenerating = ref(false);
+const aiMessage = ref("");
+const aiError = ref("");
 
 const currentProject = computed(
   () => projects.value.find((item) => item.id === store.projectId) ?? null,
@@ -66,6 +70,34 @@ async function selectProject(projectId: string): Promise<void> {
 
   await store.setProject(projectId);
   await syncQuery(projectId, tab.value);
+}
+
+async function generateAiRoadmapDraft(): Promise<void> {
+  if (!store.projectId || aiGenerating.value) {
+    return;
+  }
+
+  const goal = window.prompt("请输入学习目标描述（例如：3 个月掌握 Rust 异步编程）");
+  if (!goal || goal.trim() === "") {
+    return;
+  }
+
+  aiGenerating.value = true;
+  aiMessage.value = "";
+  aiError.value = "";
+
+  try {
+    const data = await generateAiRoadmap({
+      project_id: store.projectId,
+      goal_description: goal.trim(),
+    });
+    aiMessage.value = `已生成草稿路线 v${data.roadmap.version}（${data.stages.length} 个阶段），请审阅后手动确认。`;
+    await store.loadRoadmaps();
+  } catch (cause: unknown) {
+    aiError.value = describeError(cause);
+  } finally {
+    aiGenerating.value = false;
+  }
 }
 
 async function selectTab(next: Tab): Promise<void> {
@@ -126,6 +158,19 @@ function onProjectChange(event: Event): void {
           </select>
         </label>
       </header>
+
+      <div class="ai-roadmap-bar">
+        <button
+          class="ai-generate-btn"
+          :disabled="aiGenerating || !store.projectId"
+          type="button"
+          @click="generateAiRoadmapDraft"
+        >
+          {{ aiGenerating ? "AI 生成中…" : "AI 生成路线草案" }}
+        </button>
+        <span v-if="aiMessage" class="ai-message">{{ aiMessage }}</span>
+        <span v-if="aiError" class="ai-error">{{ aiError }}</span>
+      </div>
 
       <p v-if="projectsError" class="error-banner" role="alert">{{ projectsError }}</p>
       <p v-if="store.error" class="error-banner" role="alert">{{ store.error }}</p>

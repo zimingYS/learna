@@ -15,6 +15,7 @@ TEMPLATE_DIR = Path(__file__).parent / "templates"
 SYSTEM_TEMPLATE = "_system.md"
 MASTERY_TEMPLATE = "mastery_suggest.md"
 PROPOSAL_TEMPLATE = "plan_propose.md"
+ROADMAP_TEMPLATE = "roadmap_generate.md"
 CONTEXT_PLACEHOLDER = "{{context}}"
 PERIOD_PLACEHOLDER = "{{period_days}}"
 FOCUS_PLACEHOLDER = "{{focus}}"
@@ -67,12 +68,23 @@ def proposal_template() -> str:
     return _read(PROPOSAL_TEMPLATE)
 
 
+@lru_cache(maxsize=1)
+def roadmap_template() -> str:
+    """路线生成模板: 一个 context 占位符 (M12 Phase 2 / ADR-024)。"""
+    return _read(ROADMAP_TEMPLATE)
+
+
+def render_roadmap_prompt(*, context_json: str) -> str:
+    return roadmap_template().replace(CONTEXT_PLACEHOLDER, context_json)
+
+
 def assert_templates_present() -> None:
     """启动闸门: 缺模板直接让服务起不来, 而不是等用户点分析时才 500"""
     names = [
         SYSTEM_TEMPLATE,
         MASTERY_TEMPLATE,
         PROPOSAL_TEMPLATE,
+        ROADMAP_TEMPLATE,
         *(f"{item.value}.md" for item in AnalysisType),
     ]
     absent = [name for name in names if not (TEMPLATE_DIR / name).is_file()]

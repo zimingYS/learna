@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.3.0"
+  version: "2.4.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -2913,6 +2913,40 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/ai/roadmaps/generate:
+    x-learna-module: ai-service
+    x-learna-status: designed
+    post:
+      tags: [ai]
+      summary: 生成学习路线草案
+      description: |
+        同步调用 ai-service 生成路线草案；**只写 `roadmaps(draft, source=ai)` + `stages(pending)`**，
+        不自动 confirm、不写任务/依赖/完成条件。输出经 Python 严格 schema 与 Rust 二次校验，
+        结构不合预期一律 502 且不落库。用户需到规划工作台手动确认草稿。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiRoadmapGenerateRequest"
+      responses:
+        "200":
+          description: 生成后的草稿路线与阶段
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiRoadmapDraftEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
         "502":
           $ref: "#/components/responses/UpstreamError"
         "503":
@@ -7961,6 +7995,43 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/AiStatus"
+
+    AiRoadmapGenerateRequest:
+      type: object
+      required: [project_id, goal_description]
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        goal_description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+
+    AiRoadmapDraft:
+      type: object
+      required: [roadmap, stages, model, generated_at]
+      properties:
+        roadmap:
+          $ref: "#/components/schemas/RoadmapItem"
+        stages:
+          type: array
+          items:
+            $ref: "#/components/schemas/StageItem"
+        model:
+          type: string
+        generated_at:
+          type: string
+          format: date-time
+
+    AiRoadmapDraftEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AiRoadmapDraft"
 
     # ==================== M07 复习管理 ====================
 
