@@ -8,6 +8,7 @@ import ProjectFormDialog from "../components/projects/ProjectFormDialog.vue";
 import ProjectDangerCard from "../components/projects/ProjectDangerCard.vue";
 import ProjectLifecycleCard from "../components/projects/ProjectLifecycleCard.vue";
 import ProjectOverviewCard from "../components/projects/ProjectOverviewCard.vue";
+import ProjectOverviewMetrics from "../components/projects/ProjectOverviewMetrics.vue";
 import ProjectSchedulingPanel from "../components/projects/ProjectSchedulingPanel.vue";
 import ProjectStatusBadge from "../components/projects/ProjectStatusBadge.vue";
 import PurgeProjectDialog from "../components/projects/PurgeProjectDialog.vue";
@@ -206,6 +207,8 @@ async function handlePurged(): Promise<void> {
             <ProjectDangerCard @purge="showPurge = true"/>
           </div>
         </div>
+
+        <ProjectOverviewMetrics :project-id="project.id"/>
 
         <section class="workflow-card">
           <header class="workflow-head">
