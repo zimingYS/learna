@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import router from "../src/router/index.ts";
+import router, {legacyRedirect} from "../src/router/index.ts";
 
 describe("项目工作空间路由", () => {
   it("每个项目子页面都携带 projectId", () => {
@@ -34,5 +34,31 @@ describe("项目工作空间路由", () => {
     const overview = router.resolve("/projects/p-2");
     expect(overview.name).toBe("project-overview");
     expect(overview.matched[0]?.path).toBe("/projects/:projectId");
+  });
+});
+
+describe("旧路由兼容", () => {
+  it("带项目的旧入口进入对应项目页", () => {
+    expect(legacyRedirect("/roadmaps", {project: "p-1"})).toMatchObject({path: "/projects/p-1/planning"});
+    expect(legacyRedirect("/contents", {project: "p-1"})).toMatchObject({path: "/projects/p-1/contents"});
+    expect(legacyRedirect("/mastery", {project: "p-1"})).toMatchObject({path: "/projects/p-1/mastery"});
+    expect(legacyRedirect("/sessions", {project: "p-1"})).toMatchObject({path: "/projects/p-1/execution"});
+    expect(legacyRedirect("/artifacts", {project: "p-1"})).toMatchObject({path: "/projects/p-1/artifacts"});
+    expect(legacyRedirect("/reports", {project: "p-1"})).toMatchObject({path: "/projects/p-1/analytics"});
+    expect(legacyRedirect("/practice", {project: "p-1"})).toMatchObject({path: "/projects/p-1/practice"});
+    expect(legacyRedirect("/questions", {project: "p-1"})).toMatchObject({path: "/projects/p-1/practice"});
+  });
+
+  it("无项目的旧入口保留全局视图，不猜测项目", () => {
+    expect(legacyRedirect("/contents", {q: "rust"})).toMatchObject({path: "/knowledge"});
+    expect(legacyRedirect("/roadmaps", {})).toBe("/projects");
+    expect(legacyRedirect("/mastery", {})).toBe("/projects");
+    expect(legacyRedirect("/sessions", {})).toBeNull();
+    expect(legacyRedirect("/artifacts", {})).toBeNull();
+    expect(legacyRedirect("/reports", {})).toBeNull();
+  });
+
+  it("/plans 迁到今日计划", () => {
+    expect(legacyRedirect("/plans", {})).toMatchObject({path: "/today"});
   });
 });

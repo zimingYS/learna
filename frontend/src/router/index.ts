@@ -214,7 +214,7 @@ function projectFromQuery(query: LocationQueryRaw): string | null {
  * 旧链接兼容：带 project 的旧入口进入项目工作空间；不带 project 的内容进入全局知识库。
  * 这里只做跳转，不猜测项目，也不复制数据。
  */
-function legacyRedirect(path: string, query: LocationQueryRaw): RouteLocationRaw | null {
+export function legacyRedirect(path: string, query: LocationQueryRaw): RouteLocationRaw | null {
   const project = projectFromQuery(query);
 
   if (path === "/plans") {
