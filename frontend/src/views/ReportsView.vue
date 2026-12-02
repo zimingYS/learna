@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {onBeforeUnmount, onMounted, ref, watch} from "vue";
+import {useRoute} from "vue-router";
 import {
   fetchContentAnalysis,
   fetchDashboard,
@@ -28,8 +29,11 @@ import ReviewLoadPanel from "../components/report/ReviewLoadPanel.vue";
 const from = ref("");
 const to = ref("");
 const granularity = ref<AnalyticsGranularity>("day");
+const route = useRoute();
+const routeProjectId =
+  typeof route.params.projectId === "string" ? route.params.projectId : "";
 const projects = ref<ProjectItem[]>([]);
-const selectedProjectId = ref("");
+const selectedProjectId = ref(routeProjectId);
 
 const dashboard = ref<DashboardData | null>(null);
 const dashboardLoading = ref(false);
@@ -52,6 +56,7 @@ onMounted(async () => {
     loadReviewLoad(),
     loadPlanAnalysis(),
     loadLifeAnalysis(),
+    ...(routeProjectId !== "" ? [loadProject(routeProjectId), loadContent(routeProjectId)] : []),
   ]);
 });
 

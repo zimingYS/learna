@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {onMounted, ref} from "vue";
+import {useRoute} from "vue-router";
 import type {SessionDetailItem} from "../api/sessions";
 import EvidencePanel from "../components/sessions/EvidencePanel.vue";
 import SessionContentEditor from "../components/sessions/SessionContentEditor.vue";
@@ -11,7 +12,10 @@ import SessionTaskEditor from "../components/sessions/SessionTaskEditor.vue";
 import SessionTimerPanel from "../components/sessions/SessionTimerPanel.vue";
 import {useSessionsStore, type TimerSnapshot} from "../stores/sessions";
 
+const route = useRoute();
 const store = useSessionsStore();
+const projectId =
+  typeof route.params.projectId === "string" ? route.params.projectId : "";
 
 const formOpen = ref(false);
 const editing = ref<SessionDetailItem | null>(null);
@@ -53,7 +57,12 @@ async function remove(id: string): Promise<void> {
 }
 
 onMounted(async () => {
-  await Promise.all([store.load(), store.loadOptions(), store.loadEvidence()]);
+  if (projectId !== "") {
+    await store.setProject(projectId);
+  } else {
+    await store.load();
+  }
+  await Promise.all([store.loadOptions(), store.loadEvidence()]);
 });
 </script>
 

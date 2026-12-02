@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {onMounted, ref} from "vue";
+import {useRoute} from "vue-router";
 import {
   fetchArtifact,
   fetchArtifacts,
@@ -15,6 +16,9 @@ import ArtifactFormDialog from "../components/artifact/ArtifactFormDialog.vue";
 import ArtifactListPanel from "../components/artifact/ArtifactListPanel.vue";
 import {ARTIFACT_TYPE_OPTIONS} from "./artifact/artifact-rules";
 
+const route = useRoute();
+const projectId =
+  typeof route.params.projectId === "string" ? route.params.projectId : "";
 const items = ref<ArtifactSummary[]>([]);
 const total = ref(0);
 const loading = ref(false);
@@ -34,6 +38,7 @@ const editing = ref<ArtifactDetail | null>(null);
 const contentsOpen = ref(false);
 
 onMounted(async () => {
+  projectFilter.value = projectId;
   await Promise.all([loadProjects(), loadList()]);
 });
 
@@ -149,7 +154,7 @@ function clearFilters(): void {
       <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
 
       <section class="filter-bar">
-        <select v-model="projectFilter" class="pf-input filter-select">
+        <select v-if="projectId === ''" v-model="projectFilter" class="pf-input filter-select">
           <option value="">全部项目</option>
           <option v-for="project in projects" :key="project.id" :value="project.id">
             {{ project.name }}

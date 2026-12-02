@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, onMounted, ref, watch} from "vue";
+import {useRoute} from "vue-router";
 
 import ReviewToolsPanel from "../components/review/ReviewToolsPanel.vue";
 import {useRefreshStore} from "../stores/refresh";
@@ -18,7 +19,10 @@ import {
 } from "./review/review-rules";
 import type {ReviewPerformance} from "../api/review";
 
+const route = useRoute();
 const store = useReviewStore();
+const projectId =
+  typeof route.params.projectId === "string" ? route.params.projectId : "";
 const refresh = useRefreshStore();
 
 // 反馈表单
@@ -35,6 +39,7 @@ const rescheduleReason = ref("");
 const filterTab = ref<"today" | "overdue" | "all">("all");
 
 onMounted(() => {
+  store.filterProjectId = projectId;
   void store.loadItems();
 });
 

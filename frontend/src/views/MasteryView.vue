@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, onMounted, ref, watch} from "vue";
+import {useRoute} from "vue-router";
 
 import AssessmentHistory from "../components/mastery/AssessmentHistory.vue";
 import LevelBadge from "../components/mastery/LevelBadge.vue";
@@ -12,7 +13,10 @@ import {
   validateSelfAssessment,
 } from "./mastery/mastery-rules";
 
+const route = useRoute();
 const store = useMasteryStore();
+const projectId =
+  typeof route.params.projectId === "string" ? route.params.projectId : "";
 
 const formLevel = ref<number | null>(null);
 const formReason = ref("");
@@ -31,7 +35,11 @@ const targetLevel = computed(() => store.selectedRow?.link.target_mastery_level 
 const canDeclare = computed(() => targetLevel.value === null);
 
 onMounted(async () => {
-  await Promise.all([store.loadProjects(), store.loadEvidenceOptions()]);
+  await store.loadProjects();
+  if (projectId !== "") {
+    await store.selectProject(projectId);
+  }
+  await store.loadEvidenceOptions();
 });
 
 // 换内容时清空草稿，避免把上一条内容的理由与等级带过去
@@ -158,7 +166,7 @@ async function onReject(id: string): Promise<void> {
           </p>
         </div>
 
-        <label class="project-field">
+        <label v-if="projectId === ''" class="project-field">
           <span>学习项目</span>
           <select :value="store.projectId" @change="onProjectChange">
             <option v-if="store.projects.length === 0" value="">暂无项目</option>
