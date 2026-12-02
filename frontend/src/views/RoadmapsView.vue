@@ -6,18 +6,21 @@ import type {TaskItem} from "../api/planning";
 import {describeError} from "../api/http";
 import {generateAiRoadmap} from "../api/ai";
 import {usePlanningStore} from "../stores/planning";
+import {todayShanghai} from "./schedule/schedule-rules";
 import GoalPanel from "../components/planning/GoalPanel.vue";
 import RoadmapPanel from "../components/planning/RoadmapPanel.vue";
 import StageBoard from "../components/planning/StageBoard.vue";
 import TaskContentsDialog from "../components/planning/TaskContentsDialog.vue";
+import ActivityFormDialog from "../components/schedule/ActivityFormDialog.vue";
 import TaskPanel from "../components/planning/TaskPanel.vue";
 
-type Tab = "goals" | "roadmaps" | "tasks";
+type Tab = "goals" | "roadmaps" | "tasks" | "todo";
 
 const TABS: { value: Tab; label: string }[] = [
   { value: "goals", label: "目标" },
   { value: "roadmaps", label: "路线与阶段" },
-  { value: "tasks", label: "任务" },
+  { value: "tasks", label: "全部任务" },
+  { value: "todo", label: "待开始任务" },
 ];
 
 const store = usePlanningStore();
@@ -33,6 +36,9 @@ const aiMessage = ref("");
 const aiError = ref("");
 const contentsTask = ref<TaskItem | null>(null);
 const contentsOpen = ref(false);
+const scheduleOpen = ref(false);
+const scheduleTask = ref<TaskItem | null>(null);
+const scheduleMessage = ref("");
 
 const currentProject = computed(
   () => projects.value.find((item) => item.id === store.projectId) ?? null,
@@ -45,7 +51,7 @@ const routeProjectId = computed(() =>
 const isProjectWorkspace = computed(() => routeProjectId.value !== null);
 
 function normalizeTab(value: unknown): Tab {
-  return value === "goals" || value === "tasks" ? value : "roadmaps";
+  return value === "goals" || value === "tasks" || value === "todo" ? value : "roadmaps";
 }
 
 async function loadProjects(): Promise<void> {
@@ -122,6 +128,10 @@ async function selectTab(next: Tab): Promise<void> {
   if (next === "roadmaps") {
     await store.loadStages();
   } else if (next === "tasks") {
+    await store.setTaskStatusFilter("all");
+    await store.loadTasks();
+  } else if (next === "todo") {
+    await store.setTaskStatusFilter("todo");
     await store.loadTasks();
   }
 }
@@ -129,6 +139,17 @@ async function selectTab(next: Tab): Promise<void> {
 function openTaskContents(task: TaskItem): void {
   contentsTask.value = task;
   contentsOpen.value = true;
+}
+
+function openSchedule(task: TaskItem): void {
+  scheduleTask.value = task;
+  scheduleOpen.value = true;
+  scheduleMessage.value = "";
+}
+
+async function onScheduled(): Promise<void> {
+  scheduleOpen.value = false;
+  scheduleMessage.value = "已安排到今日计划";
 }
 
 onMounted(async () => {
@@ -209,7 +230,7 @@ function onProjectChange(event: Event): void {
         </button>
       </nav>
 
-      <p v-if="!projectsLoading && projects.length === 0" class="empty-page">
+      <p v-if="!isProjectWorkspace && !projectsLoading && projects.length === 0" class="empty-page">
         目前没有进行中的项目。请先到「学习项目」创建一个项目并开始推进，再回来规划它的目标与路线。
       </p>
 
@@ -233,10 +254,25 @@ function onProjectChange(event: Event): void {
         <article v-else class="card-block">
           <TaskPanel
             :show-contents="isProjectWorkspace"
+            :show-schedule="isProjectWorkspace"
             @open-contents="openTaskContents"
+            @schedule="openSchedule"
           />
         </article>
       </section>
+
+      <ActivityFormDialog
+        v-if="isProjectWorkspace"
+        :open="scheduleOpen"
+        :date="todayShanghai()"
+        :projects="projects"
+        :preset-project-id="store.projectId ?? ''"
+        :preset-task-id="scheduleTask?.id"
+        @close="scheduleOpen = false"
+        @saved="onScheduled"
+      />
+
+      <p v-if="scheduleMessage" class="schedule-notice" role="status">{{ scheduleMessage }}</p>
 
       <TaskContentsDialog
         v-if="isProjectWorkspace"
@@ -413,6 +449,12 @@ function onProjectChange(event: Event): void {
   gap: 16px;
   align-items: start;
   grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+}
+
+.schedule-notice {
+  margin: 10px 0 0;
+  color: var(--green-ink);
+  font-size: 12.5px;
 }
 
 .footnote {

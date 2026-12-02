@@ -31,10 +31,25 @@ const newTitle = ref("");
 const newType = ref<ContentType>("knowledge_point");
 const creating = ref(false);
 
+const filteredLinks = computed(() =>
+  links.value.filter((link) => {
+    const content = contentById.value.get(link.content_id);
+    if (contentTypeFilter.value !== "" && content?.content_type !== contentTypeFilter.value) {
+      return false;
+    }
+    if (contentStatusFilter.value !== "" && link.current_status !== contentStatusFilter.value) {
+      return false;
+    }
+    return true;
+  }),
+);
+
 const linkedIds = computed(() => new Set(links.value.map((item) => item.content_id)));
 const availableContents = computed(() =>
   contents.value.filter((item) => !linkedIds.value.has(item.id)),
 );
+const contentTypeFilter = ref("");
+const contentStatusFilter = ref("");
 const contentById = computed(() => {
   const map = new Map<string, ContentItem>();
   contents.value.forEach((item) => map.set(item.id, item));
@@ -77,7 +92,6 @@ async function attachExisting(): Promise<void> {
     await attachContent({
       project_id: projectId.value,
       content_id: addContentId.value,
-      target_mastery_level: 0,
       priority: 3,
     });
     addContentId.value = "";
@@ -104,7 +118,6 @@ async function createAndAttach(): Promise<void> {
     await attachContent({
       project_id: projectId.value,
       content_id: created.item.id,
-      target_mastery_level: 0,
       priority: 3,
     });
     newTitle.value = "";
@@ -198,6 +211,28 @@ function titleOf(link: ProjectContentItem): string {
     </section>
 
     <section class="panel">
+      <div class="content-filters">
+        <label>
+          类型
+          <select v-model="contentTypeFilter" class="pf-input">
+            <option value="">全部类型</option>
+            <option v-for="item in CONTENT_TYPE_OPTIONS" :key="item.value" :value="item.value">
+              {{ item.label }}
+            </option>
+          </select>
+        </label>
+        <label>
+          状态
+          <select v-model="contentStatusFilter" class="pf-input">
+            <option value="">全部状态</option>
+            <option v-for="item in statusOptions" :key="item.value" :value="item.value">
+              {{ item.label }}
+            </option>
+            <option value="achieved">已达标</option>
+          </select>
+        </label>
+      </div>
+
       <div class="list-head">
         <h2>本项目内容</h2>
         <span>{{ links.length }} 项</span>
@@ -205,9 +240,10 @@ function titleOf(link: ProjectContentItem): string {
 
       <p v-if="loading" class="state">加载中…</p>
       <p v-else-if="links.length === 0" class="state">这个项目还没有关联学习内容。</p>
+      <p v-else-if="filteredLinks.length === 0" class="state">当前筛选条件下没有内容。</p>
 
       <ul v-else class="content-list">
-        <li v-for="link in links" :key="link.id" class="content-row">
+        <li v-for="link in filteredLinks" :key="link.id" class="content-row">
           <div class="content-main">
             <strong>{{ titleOf(link) }}</strong>
             <span class="meta">
@@ -312,6 +348,26 @@ function titleOf(link: ProjectContentItem): string {
   gap: 5px;
   color: var(--ink-3);
   font-size: 11.5px;
+}
+
+.content-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.content-filters label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+.content-filters .pf-input {
+  width: auto;
+  min-width: 120px;
 }
 
 .list-head {

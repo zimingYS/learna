@@ -27,6 +27,7 @@ const props = defineProps<{
   projects: ProjectItem[];
   activity?: ScheduledActivity | null;
   presetProjectId?: string;
+  presetTaskId?: string;
 }>();
 
 const isEditing = computed(() => props.activity != null);
@@ -86,11 +87,11 @@ function toLocalInput(value: string): string {
 function resetForm(): void {
   const activity = props.activity;
   scheduledDate.value = activity?.scheduled_date ?? props.date;
-  type.value = activity?.activity_type ?? "free_learning";
+  type.value = activity?.activity_type ?? (props.presetTaskId ? "task" : "free_learning");
   projectId.value = activity
     ? (activity.project_id ?? "")
     : (props.presetProjectId ?? "");
-  taskId.value = activity?.task_id ?? "";
+  taskId.value = activity?.task_id ?? props.presetTaskId ?? "";
   contentId.value = activity?.content_id ?? "";
   reviewItemId.value = activity?.review_item_id ?? "";
   startsAt.value = activity?.starts_at ? toLocalInput(activity.starts_at) : "";
@@ -122,7 +123,9 @@ async function loadTasks(id: string): Promise<void> {
   try {
     const data = await fetchTasks(id, {page: 1, page_size: 100});
     tasks.value = data.items;
-    taskId.value = data.items[0]?.id ?? "";
+    taskId.value = props.presetTaskId
+      ? (data.items.find((item) => item.id === props.presetTaskId)?.id ?? "")
+      : (data.items[0]?.id ?? "");
   } catch (err: unknown) {
     error.value = describeError(err);
   }
