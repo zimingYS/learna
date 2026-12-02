@@ -75,9 +75,10 @@ pub fn normalize_description(value: Option<&str>) -> AppResult<Option<String>> {
 
 /// 校验链接形态并规范化。
 pub fn normalize_links(links: &[ArtifactLinkInput]) -> AppResult<Vec<NormalizedLink>> {
-    if links.is_empty() || links.len() > MAX_LINKS {
+    // Phase 2 起允许无外链的附件类成果；附件可在创建后上传（ADR-025 D-139）。
+    if links.len() > MAX_LINKS {
         return Err(AppError::Validation(format!(
-            "链接数量必须在 1–{MAX_LINKS} 条之间"
+            "链接数量不能超过 {MAX_LINKS} 条"
         )));
     }
 

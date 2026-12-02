@@ -134,3 +134,68 @@ export function replaceArtifactContents(
     data: {items},
   });
 }
+export type ArtifactAssetRole =
+  | "screenshot"
+  | "document"
+  | "audio"
+  | "video"
+  | "archive"
+  | "other";
+
+export interface ArtifactAsset {
+  id: string;
+  artifact_id: string;
+  asset_role: ArtifactAssetRole;
+  file_name: string | null;
+  mime_type: string | null;
+  size_bytes: number;
+  sequence_no: number;
+  created_at: string;
+}
+
+export interface ArtifactAssetListData {
+  items: ArtifactAsset[];
+  total: number;
+}
+
+export function fetchArtifactAssets(id: string): Promise<ArtifactAssetListData> {
+  return request<ArtifactAssetListData>({
+    url: `/artifacts/${id}/attachments`,
+    method: "GET",
+  });
+}
+
+export function uploadArtifactAsset(
+  id: string,
+  file: File,
+  assetRole?: ArtifactAssetRole,
+): Promise<ArtifactAsset> {
+  const data = new FormData();
+  data.append("file", file);
+  if (assetRole) {
+    data.append("asset_role", assetRole);
+  }
+  return request<ArtifactAsset>({
+    url: `/artifacts/${id}/attachments`,
+    method: "POST",
+    data,
+  });
+}
+
+export function deleteArtifactAsset(id: string, assetId: string): Promise<null> {
+  return request<null>({
+    url: `/artifacts/${id}/attachments/${assetId}`,
+    method: "DELETE",
+  });
+}
+
+export async function downloadArtifactAsset(id: string, assetId: string): Promise<Blob> {
+  const token = localStorage.getItem("learna_token");
+  const response = await fetch(`/api/v1/artifacts/${id}/attachments/${assetId}/download`, {
+    headers: token ? {Authorization: `Bearer ${token}`} : undefined,
+  });
+  if (!response.ok) {
+    throw new Error(`下载失败（HTTP ${response.status}）`);
+  }
+  return response.blob();
+}

@@ -1,7 +1,7 @@
 //! 实践成果域路由。
 
 use axum::Router;
-use axum::routing::get;
+use axum::routing::{delete, get};
 
 use crate::app_state::AppState;
 use crate::modules::artifact::handler;
@@ -18,5 +18,17 @@ pub fn router() -> Router<AppState> {
         .route(
             "/{id}/contents",
             get(handler::list_contents).put(handler::replace_contents),
+        )
+        .route(
+            "/{id}/attachments",
+            get(handler::list_attachments).post(handler::upload_attachment),
+        )
+        .route(
+            "/{id}/attachments/{asset_id}",
+            delete(handler::delete_attachment),
+        )
+        .route(
+            "/{id}/attachments/{asset_id}/download",
+            get(handler::download_attachment),
         )
 }

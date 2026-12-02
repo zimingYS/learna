@@ -532,6 +532,18 @@ string_enum! {
         Other => "other",
     }
 }
+
+string_enum! {
+    /// 成果附件角色（ERD V1.2 §5.8）。
+    ArtifactAssetRole {
+        Screenshot => "screenshot",
+        Document => "document",
+        Audio => "audio",
+        Video => "video",
+        Archive => "archive",
+        Other => "other",
+    }
+}
 string_enum! {
     /// 计划活动类型（ERD V1.2 §5.5）。
     ///

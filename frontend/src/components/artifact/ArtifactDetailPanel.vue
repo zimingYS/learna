@@ -2,6 +2,7 @@
 import {ref} from "vue";
 import {deleteArtifact, type ArtifactDetail} from "../../api/artifact";
 import {describeError} from "../../api/http";
+import ArtifactAttachments from "./ArtifactAttachments.vue";
 import {
   ARTIFACT_LINK_TYPE_LABELS,
   ARTIFACT_TYPE_LABELS,
@@ -81,6 +82,10 @@ async function remove(): Promise<void> {
             </a>
           </li>
         </ul>
+      </div>
+
+      <div class="section-block">
+        <ArtifactAttachments :artifact-id="artifact.id"/>
       </div>
 
       <div class="section-block">
