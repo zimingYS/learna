@@ -622,3 +622,125 @@ async fn review_load_empty_user_returns_zeroes(pool: PgPool) {
     );
     assert_eq!(data["items"].as_array().unwrap().len(), 0);
 }
+fn total_minutes(series: &Value) -> i64 {
+    series
+        .as_array()
+        .expect("序列应为数组")
+        .iter()
+        .map(|point| point["minutes"].as_i64().unwrap_or(0))
+        .sum()
+}
+
+#[sqlx::test]
+async fn dashboard_supports_week_and_month_granularity(pool: PgPool) {
+    let app = support::build_app(pool.clone());
+    let email = "report-granularity@example.com";
+    let token = register_user(&app, email).await;
+    let owner = user_id(&pool, email).await;
+
+    insert_session(&pool, owner, None, "2026-12-01T10:00:00+08:00", 30, false).await;
+    insert_session(&pool, owner, None, "2026-12-08T10:00:00+08:00", 30, false).await;
+    insert_session(&pool, owner, None, "2026-12-15T10:00:00+08:00", 10, false).await;
+
+    let (status, envelope) = send_json::<Value>(
+        &app,
+        Method::GET,
+        "/api/v1/analytics/dashboard?from=2026-12-01&to=2026-12-31&granularity=day",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let data = envelope.data.unwrap();
+    let day_series = &data["daily_series"];
+    assert_eq!(day_series.as_array().unwrap().len(), 31);
+    assert_eq!(total_minutes(day_series), 70);
+
+    let (status, envelope) = send_json::<Value>(
+        &app,
+        Method::GET,
+        "/api/v1/analytics/dashboard?from=2026-12-01&to=2026-12-31&granularity=week",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let data = envelope.data.unwrap();
+    let week_series = &data["daily_series"];
+    assert_eq!(
+        week_series.as_array().unwrap().len(),
+        5,
+        "12 月跨 5 个自然周"
+    );
+    assert_eq!(total_minutes(week_series), 70);
+
+    let (status, envelope) = send_json::<Value>(
+        &app,
+        Method::GET,
+        "/api/v1/analytics/dashboard?from=2026-12-01&to=2026-12-31&granularity=month",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let data = envelope.data.unwrap();
+    let month_series = &data["daily_series"];
+    assert_eq!(month_series.as_array().unwrap().len(), 1);
+    assert_eq!(month_series[0]["date"], "2026-12-01");
+    assert_eq!(month_series[0]["minutes"], 70);
+    assert_eq!(month_series[0]["session_count"], 3);
+
+    let (status, _) = send_json::<Value>(
+        &app,
+        Method::GET,
+        "/api/v1/analytics/dashboard?from=2026-12-01&to=2026-12-31&granularity=year",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[sqlx::test]
+async fn plan_analysis_supports_month_granularity(pool: PgPool) {
+    let app = support::build_app(pool.clone());
+    let email = "report-plan-granularity@example.com";
+    let token = register_user(&app, email).await;
+    let owner = user_id(&pool, email).await;
+    let project_id = create_project(&app, &token, "粒度项目").await;
+    let project_uuid = Uuid::parse_str(&project_id).unwrap();
+
+    insert_session(
+        &pool,
+        owner,
+        Some(project_uuid),
+        "2026-12-08T10:00:00+08:00",
+        30,
+        false,
+    )
+    .await;
+    sqlx::query(
+        "INSERT INTO scheduled_activities \
+         (owner_id, scheduled_date, planned_minutes, activity_type, status) \
+         VALUES ($1, '2026-12-08', 60, 'free_learning', 'scheduled')",
+    )
+    .bind(owner)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, envelope) = send_json::<Value>(
+        &app,
+        Method::GET,
+        "/api/v1/analytics/plans?from=2026-12-01&to=2026-12-31&granularity=month",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "月粒度计划分析应成功: {envelope:?}");
+    let data = envelope.data.unwrap();
+    let series = data["daily_series"].as_array().unwrap();
+    assert_eq!(series.len(), 1);
+    assert_eq!(series[0]["planned_minutes"], 60);
+    assert_eq!(series[0]["actual_minutes"], 30);
+}

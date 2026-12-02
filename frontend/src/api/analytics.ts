@@ -113,9 +113,13 @@ export interface ContentAnalysisData {
   weak_items: ContentAnalysisItem[];
 }
 
+export type AnalyticsGranularity = "day" | "week" | "month";
+
 export interface AnalyticsRangeQuery {
   from?: string;
   to?: string;
+  /** 趋势粒度；生活统计固定按日，调用方不传。 */
+  granularity?: AnalyticsGranularity;
 }
 
 export interface ReviewLoadSummary {

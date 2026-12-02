@@ -10,6 +10,7 @@ use super::dto::{
     PlanTaskSummaryRow, ProjectRow, ProjectSummaryRow, ReviewLoadDailyRow, ReviewLoadItemRow,
     ReviewLoadSummaryRow, StatusCountRow,
 };
+use crate::shared::TimeGranularity;
 use crate::shared::{AppError, AppResult};
 
 pub async fn dashboard_summary(
@@ -43,25 +44,44 @@ pub async fn daily_series(
     from: NaiveDate,
     to: NaiveDate,
     project_id: Option<Uuid>,
+    granularity: TimeGranularity,
 ) -> AppResult<Vec<DailyPointRow>> {
     sqlx::query_as::<_, DailyPointRow>(
-        "SELECT d.day::date AS date, \
+        "WITH params AS ( \
+             SELECT CASE $5::text \
+                 WHEN 'week' THEN interval '1 week' \
+                 WHEN 'month' THEN interval '1 month' \
+                 ELSE interval '1 day' \
+             END AS step \
+         ), buckets AS ( \
+             SELECT generate_series( \
+                 date_trunc($5::text, $2::date::timestamp), \
+                 date_trunc($5::text, $3::date::timestamp), \
+                 (SELECT step FROM params) \
+             )::date AS day \
+         ) \
+         SELECT b.day AS date, \
                 COALESCE(SUM(s.duration_minutes), 0)::bigint AS minutes, \
                 COUNT(s.id)::bigint AS session_count \
-         FROM generate_series($2::date, $3::date, interval '1 day') AS d(day) \
+         FROM buckets b \
          LEFT JOIN learning_sessions s \
                 ON s.owner_id = $1 \
                AND s.deleted_at IS NULL \
-               AND s.started_at >= (d.day::timestamp AT TIME ZONE 'Asia/Shanghai') \
-               AND s.started_at < ((d.day + interval '1 day')::timestamp AT TIME ZONE 'Asia/Shanghai') \
+               AND s.started_at >= GREATEST( \
+                       (b.day::timestamp AT TIME ZONE 'Asia/Shanghai'), \
+                       ($2::date::timestamp AT TIME ZONE 'Asia/Shanghai')) \
+               AND s.started_at < LEAST( \
+                       ((b.day + (SELECT step FROM params))::timestamp AT TIME ZONE 'Asia/Shanghai'), \
+                       (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Shanghai')) \
                AND ($4::uuid IS NULL OR s.primary_project_id = $4) \
-         GROUP BY d.day \
-         ORDER BY d.day",
+         GROUP BY b.day \
+         ORDER BY b.day",
     )
     .bind(owner_id)
     .bind(from)
     .bind(to)
     .bind(project_id)
+    .bind(granularity.as_str())
     .fetch_all(&mut *conn)
     .await
     .map_err(AppError::from)
@@ -210,20 +230,23 @@ pub async fn plan_daily(
     owner_id: Uuid,
     from: NaiveDate,
     to: NaiveDate,
+    granularity: TimeGranularity,
 ) -> AppResult<Vec<PlanDailyRow>> {
     sqlx::query_as::<_, PlanDailyRow>(
-        "WITH days AS ( \
-             SELECT generate_series($2::date, $3::date, interval '1 day') AS day \
-         ) \
-         SELECT d.day::date AS date, \
-                COALESCE(plan.planned_minutes, 0)::bigint AS planned_minutes, \
-                COALESCE(plan.planned_count, 0)::bigint AS planned_count, \
-                COALESCE(plan.completed_count, 0)::bigint AS completed_count, \
-                COALESCE(actual.actual_minutes, 0)::bigint AS actual_minutes, \
-                COALESCE(task.task_completed_count, 0)::bigint AS task_completed_count \
-         FROM days d \
-         LEFT JOIN ( \
-             SELECT scheduled_date, \
+        "WITH params AS ( \
+             SELECT CASE $4::text \
+                 WHEN 'week' THEN interval '1 week' \
+                 WHEN 'month' THEN interval '1 month' \
+                 ELSE interval '1 day' \
+             END AS step \
+         ), buckets AS ( \
+             SELECT generate_series( \
+                 date_trunc($4::text, $2::date::timestamp), \
+                 date_trunc($4::text, $3::date::timestamp), \
+                 (SELECT step FROM params) \
+             )::date AS day \
+         ), plan AS ( \
+             SELECT date_trunc($4::text, scheduled_date::timestamp)::date AS day, \
                     SUM(planned_minutes) FILTER (WHERE status IN ('scheduled', 'completed', 'skipped')) \
                         AS planned_minutes, \
                     COUNT(*) FILTER (WHERE status IN ('scheduled', 'completed', 'skipped')) \
@@ -231,19 +254,17 @@ pub async fn plan_daily(
                     COUNT(*) FILTER (WHERE status = 'completed') AS completed_count \
              FROM scheduled_activities \
              WHERE owner_id = $1 AND scheduled_date BETWEEN $2 AND $3 \
-             GROUP BY scheduled_date \
-         ) plan ON plan.scheduled_date = d.day::date \
-         LEFT JOIN ( \
-             SELECT (started_at AT TIME ZONE 'Asia/Shanghai')::date AS day, \
+             GROUP BY day \
+         ), actual AS ( \
+             SELECT date_trunc($4::text, started_at AT TIME ZONE 'Asia/Shanghai')::date AS day, \
                     SUM(duration_minutes) AS actual_minutes \
              FROM learning_sessions \
              WHERE owner_id = $1 AND deleted_at IS NULL AND primary_project_id IS NOT NULL \
                AND started_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Shanghai') \
                AND started_at < (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Shanghai') \
              GROUP BY day \
-         ) actual ON actual.day = d.day::date \
-         LEFT JOIN ( \
-             SELECT (t.completed_at AT TIME ZONE 'Asia/Shanghai')::date AS day, \
+         ), task AS ( \
+             SELECT date_trunc($4::text, t.completed_at AT TIME ZONE 'Asia/Shanghai')::date AS day, \
                     COUNT(*) AS task_completed_count \
              FROM learning_tasks t \
              JOIN learning_projects p ON p.id = t.project_id \
@@ -251,12 +272,23 @@ pub async fn plan_daily(
                AND t.completed_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Shanghai') \
                AND t.completed_at < (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Shanghai') \
              GROUP BY day \
-         ) task ON task.day = d.day::date \
-         ORDER BY date",
+         ) \
+         SELECT b.day AS date, \
+                COALESCE(plan.planned_minutes, 0)::bigint AS planned_minutes, \
+                COALESCE(plan.planned_count, 0)::bigint AS planned_count, \
+                COALESCE(plan.completed_count, 0)::bigint AS completed_count, \
+                COALESCE(actual.actual_minutes, 0)::bigint AS actual_minutes, \
+                COALESCE(task.task_completed_count, 0)::bigint AS task_completed_count \
+         FROM buckets b \
+         LEFT JOIN plan ON plan.day = b.day \
+         LEFT JOIN actual ON actual.day = b.day \
+         LEFT JOIN task ON task.day = b.day \
+         ORDER BY b.day",
     )
     .bind(owner_id)
     .bind(from)
     .bind(to)
+    .bind(granularity.as_str())
     .fetch_all(&mut *conn)
     .await
     .map_err(AppError::from)

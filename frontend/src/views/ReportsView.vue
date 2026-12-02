@@ -7,6 +7,7 @@ import {
   fetchPlanAnalysis,
   fetchProjectAnalysis,
   fetchReviewLoad,
+  type AnalyticsGranularity,
   type AnalyticsRangeQuery,
   type ContentAnalysisData,
   type DashboardData,
@@ -26,6 +27,7 @@ import ReviewLoadPanel from "../components/report/ReviewLoadPanel.vue";
 
 const from = ref("");
 const to = ref("");
+const granularity = ref<AnalyticsGranularity>("day");
 const projects = ref<ProjectItem[]>([]);
 const selectedProjectId = ref("");
 
@@ -62,10 +64,11 @@ watch(selectedProjectId, async (id) => {
   await Promise.all([loadProject(id), loadContent(id)]);
 });
 
-function rangeQuery(): AnalyticsRangeQuery {
+function rangeQuery(includeGranularity = true): AnalyticsRangeQuery {
   return {
     from: from.value || undefined,
     to: to.value || undefined,
+    granularity: includeGranularity ? granularity.value : undefined,
   };
 }
 
@@ -148,7 +151,7 @@ async function loadPlanAnalysis(): Promise<void> {
 async function loadLifeAnalysis(): Promise<void> {
   lifeLoading.value = true;
   try {
-    lifeData.value = await fetchLifeAnalysis(rangeQuery());
+    lifeData.value = await fetchLifeAnalysis(rangeQuery(false));
   } catch (err: unknown) {
     error.value = describeError(err);
     lifeData.value = null;
@@ -169,7 +172,7 @@ function selectProject(id: string): void {
         <div>
           <h1>报告</h1>
           <p>
-            只读统计：学习时长、按日趋势、项目投入与任务/阶段进度、内容掌握分布。
+            只读统计：学习时长、按日 / 按周 / 按月趋势、项目投入与任务/阶段进度、内容掌握分布。
             时区固定为 Asia/Shanghai；默认最近 7 天，最长 365 天。
           </p>
         </div>
@@ -185,6 +188,14 @@ function selectProject(id: string): void {
         <label class="date-field">
           <span>结束</span>
           <input v-model="to" class="pf-input" type="date" :min="from || undefined">
+        </label>
+        <label class="date-field">
+          <span>粒度</span>
+          <select v-model="granularity" class="pf-input">
+            <option value="day">按日</option>
+            <option value="week">按周</option>
+            <option value="month">按月</option>
+          </select>
         </label>
         <button class="pf-btn pf-btn--ghost" type="button" @click="applyRange">应用区间</button>
         <span class="filter-hint">留空则默认最近 7 天</span>

@@ -31,6 +31,20 @@ describe("报表端点契约", () => {
     });
   });
 
+  it("Dashboard 支持周 / 月粒度参数", async () => {
+    await fetchDashboard({
+      from: "2026-12-01",
+      to: "2026-12-31",
+      granularity: "week",
+    });
+
+    expect(requestMock).toHaveBeenLastCalledWith({
+      url: "/analytics/dashboard",
+      method: "GET",
+      params: {from: "2026-12-01", to: "2026-12-31", granularity: "week"},
+    });
+  });
+
   it("项目分析路径带项目 id 与区间", async () => {
     await fetchProjectAnalysis("p-1", {from: "2026-11-01", to: "2026-11-30"});
 

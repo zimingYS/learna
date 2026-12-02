@@ -27,10 +27,12 @@ pub async fn dashboard(
     query: &RangeQuery,
 ) -> AppResult<DashboardDto> {
     let range = rules::resolve_range(query)?;
+    let granularity = rules::parse_granularity(query.granularity.as_deref())?;
 
     let mut tx = begin_snapshot(pool).await?;
     let summary = queries::dashboard_summary(&mut tx, owner_id, range.from, range.to).await?;
-    let daily = queries::daily_series(&mut tx, owner_id, range.from, range.to, None).await?;
+    let daily =
+        queries::daily_series(&mut tx, owner_id, range.from, range.to, None, granularity).await?;
     let projects = queries::active_projects(&mut tx, owner_id, range.from, range.to).await?;
     tx.commit().await?;
 
@@ -62,6 +64,7 @@ pub async fn project_analysis(
     query: &RangeQuery,
 ) -> AppResult<ProjectAnalysisDto> {
     let range = rules::resolve_range(query)?;
+    let granularity = rules::parse_granularity(query.granularity.as_deref())?;
 
     let mut tx = begin_snapshot(pool).await?;
     let project = queries::project_row(&mut tx, owner_id, project_id)
@@ -69,8 +72,15 @@ pub async fn project_analysis(
         .ok_or_else(|| AppError::NotFound("项目不存在".to_string()))?;
     let summary =
         queries::project_summary(&mut tx, owner_id, project_id, range.from, range.to).await?;
-    let daily =
-        queries::daily_series(&mut tx, owner_id, range.from, range.to, Some(project_id)).await?;
+    let daily = queries::daily_series(
+        &mut tx,
+        owner_id,
+        range.from,
+        range.to,
+        Some(project_id),
+        granularity,
+    )
+    .await?;
     let task_rows = queries::task_status_counts(&mut tx, project_id).await?;
     let stage_rows = queries::stage_status_counts(&mut tx, project_id).await?;
     tx.commit().await?;
@@ -281,12 +291,13 @@ pub async fn plan_analysis(
     query: &RangeQuery,
 ) -> AppResult<PlanAnalysisDto> {
     let range = rules::resolve_range(query)?;
+    let granularity = rules::parse_granularity(query.granularity.as_deref())?;
 
     let mut tx = begin_snapshot(pool).await?;
     let plan = queries::plan_summary(&mut tx, owner_id, range.from, range.to).await?;
     let actual = queries::plan_actual_summary(&mut tx, owner_id, range.from, range.to).await?;
     let tasks = queries::plan_task_summary(&mut tx, owner_id, range.from, range.to).await?;
-    let daily = queries::plan_daily(&mut tx, owner_id, range.from, range.to).await?;
+    let daily = queries::plan_daily(&mut tx, owner_id, range.from, range.to, granularity).await?;
     tx.commit().await?;
 
     let completion_rate = if plan.planned_count == 0 {

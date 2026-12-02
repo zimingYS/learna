@@ -690,3 +690,14 @@ string_enum! {
         Ai => "ai",
     }
 }
+
+string_enum! {
+    /// 报表时间序列粒度（M11 Phase 4）。
+    ///
+    /// 周桶以周一为起点，月桶以自然月起点标记；统计区间仍由 from/to 裁剪。
+    TimeGranularity {
+        Day => "day",
+        Week => "week",
+        Month => "month",
+    }
+}
