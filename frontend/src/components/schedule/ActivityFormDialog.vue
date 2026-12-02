@@ -28,6 +28,7 @@ const props = defineProps<{
   activity?: ScheduledActivity | null;
   presetProjectId?: string;
   presetTaskId?: string;
+  presetReviewItemId?: string;
 }>();
 
 const isEditing = computed(() => props.activity != null);
@@ -87,13 +88,13 @@ function toLocalInput(value: string): string {
 function resetForm(): void {
   const activity = props.activity;
   scheduledDate.value = activity?.scheduled_date ?? props.date;
-  type.value = activity?.activity_type ?? (props.presetTaskId ? "task" : "free_learning");
+  type.value = activity?.activity_type ?? (props.presetReviewItemId ? "review" : props.presetTaskId ? "task" : "free_learning");
   projectId.value = activity
     ? (activity.project_id ?? "")
     : (props.presetProjectId ?? "");
   taskId.value = activity?.task_id ?? props.presetTaskId ?? "";
   contentId.value = activity?.content_id ?? "";
-  reviewItemId.value = activity?.review_item_id ?? "";
+  reviewItemId.value = activity?.review_item_id ?? props.presetReviewItemId ?? "";
   startsAt.value = activity?.starts_at ? toLocalInput(activity.starts_at) : "";
   endsAt.value = activity?.ends_at ? toLocalInput(activity.ends_at) : "";
   minutes.value = activity?.planned_minutes ?? 60;

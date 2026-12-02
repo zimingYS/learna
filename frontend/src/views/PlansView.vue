@@ -2,6 +2,9 @@
 import {computed, onMounted, ref, watch} from "vue";
 import {describeError} from "../api/http";
 import {fetchProjects, type ProjectItem} from "../api/projects";
+import {fetchTasks, type TaskItem} from "../api/planning";
+import {fetchReviewItems, type ReviewItem} from "../api/review";
+import {useRouter} from "vue-router";
 import {
   deleteScheduledActivity,
   fetchDailyGoals,
@@ -19,6 +22,7 @@ import DailyGoalPanel from "../components/schedule/DailyGoalPanel.vue";
 import {formatDateLabel, todayShanghai} from "./schedule/schedule-rules";
 import {useRefreshStore} from "../stores/refresh";
 
+const router = useRouter();
 const refresh = useRefreshStore();
 const date = ref(todayShanghai());
 const goal = ref<DailyGoal | null>(null);
@@ -29,6 +33,22 @@ const loading = ref(false);
 const error = ref("");
 const dialogOpen = ref(false);
 const editingActivity = ref<ScheduledActivity | null>(null);
+const unscheduledTasks = ref<TaskItem[]>([]);
+const dueReviews = ref<ReviewItem[]>([]);
+const presetProjectId = ref("");
+const presetTaskId = ref("");
+const presetReviewItemId = ref("");
+
+const hasUnscheduled = computed(() => unscheduledTasks.value.length > 0);
+const dueReviewCount = computed(() => dueReviews.value.length);
+const plannedMinutes = computed(() =>
+  activities.value
+    .filter((item) => item.status !== "cancelled")
+    .reduce((sum, item) => sum + item.planned_minutes, 0),
+);
+const completedCount = computed(
+  () => activities.value.filter((item) => item.status === "completed").length,
+);
 
 const projectNames = computed<Record<string, string>>(() =>
   Object.fromEntries(projects.value.map((item) => [item.id, item.name])),
@@ -66,11 +86,57 @@ async function loadDay(): Promise<void> {
     goal.value = goals.items.find((item) => item.goal_date === date.value) ?? null;
     activities.value = acts.items;
     suggestions.value = suggestionData;
+    await Promise.all([loadUnscheduledTasks(), loadDueReviews()]);
   } catch (err: unknown) {
     error.value = describeError(err);
   } finally {
     loading.value = false;
   }
+}
+
+async function loadUnscheduledTasks(): Promise<void> {
+  const scheduledTaskIds = new Set(
+    activities.value.map((item) => item.task_id).filter((id): id is string => id !== null),
+  );
+  const next: TaskItem[] = [];
+
+  for (const project of projects.value.filter((item) => item.status === "active")) {
+    const data = await fetchTasks(project.id, {page: 1, page_size: 100, status: "todo"});
+    next.push(...data.items.filter((task) => !scheduledTaskIds.has(task.id)));
+  }
+
+  unscheduledTasks.value = next.slice(0, 6);
+}
+
+async function loadDueReviews(): Promise<void> {
+  const [todayResult, overdueResult] = await Promise.allSettled([
+    fetchReviewItems({page: 1, page_size: 100, due: "today", status: "active"}),
+    fetchReviewItems({page: 1, page_size: 100, due: "overdue", status: "active"}),
+  ]);
+  dueReviews.value = [
+    ...(todayResult.status === "fulfilled" ? todayResult.value.items : []),
+    ...(overdueResult.status === "fulfilled" ? overdueResult.value.items : []),
+  ];
+}
+
+function openScheduleTask(task: TaskItem): void {
+  presetProjectId.value = task.project_id;
+  presetTaskId.value = task.id;
+  presetReviewItemId.value = "";
+  dialogOpen.value = true;
+}
+
+function openScheduleReview(review: ReviewItem): void {
+  presetProjectId.value = "";
+  presetTaskId.value = "";
+  presetReviewItemId.value = review.id;
+  dialogOpen.value = true;
+}
+
+function startActivity(activity: ScheduledActivity): void {
+  const project = activity.project_id;
+  const suffix = project ? `&project_id=${project}` : "";
+  void router.push(`/sessions?create=1${suffix}`);
 }
 
 async function changeStatus(id: string, status: ScheduleActivityStatus): Promise<void> {
@@ -96,6 +162,9 @@ async function removeActivity(id: string): Promise<void> {
 
 function openCreate(): void {
   editingActivity.value = null;
+  presetProjectId.value = "";
+  presetTaskId.value = "";
+  presetReviewItemId.value = "";
   dialogOpen.value = true;
 }
 
@@ -160,12 +229,46 @@ async function onSaved(): Promise<void> {
       </section>
 
       <DailyGoalPanel :goal="goal" :date="date" :loading="loading" @saved="loadDay"/>
+
+      <section class="plan-summary" aria-label="今日执行摘要">
+        <span>已安排 <strong>{{ plannedMinutes }}</strong> 分钟</span>
+        <span>已完成 <strong>{{ completedCount }}</strong> 项</span>
+        <span>到期复习 <strong>{{ dueReviewCount }}</strong> 项</span>
+        <span>待安排 <strong>{{ unscheduledTasks.length }}</strong> 项</span>
+      </section>
+
+      <section v-if="hasUnscheduled" class="queue-panel">
+        <h2>待安排任务</h2>
+        <p>尚未进入计划的待开始任务，可直接安排到所选日期。</p>
+        <ul>
+          <li v-for="task in unscheduledTasks" :key="task.id">
+            <span>{{ task.title }}</span>
+            <button class="pf-btn pf-btn--ghost" type="button" @click="openScheduleTask(task)">
+              安排到今日
+            </button>
+          </li>
+        </ul>
+      </section>
+
+      <section v-if="dueReviews.length > 0" class="queue-panel">
+        <h2>到期复习</h2>
+        <ul>
+          <li v-for="review in dueReviews" :key="review.id">
+            <span>{{ review.content_title }}</span>
+            <button class="pf-btn pf-btn--ghost" type="button" @click="openScheduleReview(review)">
+              安排复习
+            </button>
+          </li>
+        </ul>
+      </section>
       <ActivityListPanel
         :items="activities"
         :loading="loading"
         :project-names="projectNames"
         :show-project="true"
+        :show-start="true"
         @create="openCreate"
+        @start="startActivity"
         @edit="openEdit"
         @status="changeStatus"
         @delete="removeActivity"
@@ -177,6 +280,9 @@ async function onSaved(): Promise<void> {
       :activity="editingActivity"
       :date="date"
       :projects="projects"
+      :preset-project-id="presetProjectId"
+      :preset-task-id="presetTaskId"
+      :preset-review-item-id="presetReviewItemId"
       @close="dialogOpen = false"
       @saved="onSaved"
     />

@@ -14,11 +14,13 @@ const props = defineProps<{
   items: ScheduledActivity[];
   loading: boolean;
   showProject?: boolean;
+  showStart?: boolean;
   projectNames?: Record<string, string>;
 }>();
 
 const emit = defineEmits<{
   create: [];
+  start: [item: ScheduledActivity];
   edit: [item: ScheduledActivity];
   status: [id: string, status: ScheduleActivityStatus];
   delete: [id: string];
@@ -69,9 +71,17 @@ function projectLabel(item: ScheduledActivity): string {
             </div>
           </div>
 
-          <div class="activity-actions">
-            <button
-              v-if="item.status === 'scheduled' || item.status === 'proposed'"
+        <div class="activity-actions">
+          <button
+            v-if="props.showStart"
+            class="pf-btn pf-btn--ghost"
+            type="button"
+            @click="emit('start', item)"
+          >
+            开始学习
+          </button>
+          <button
+            v-if="item.status === 'scheduled' || item.status === 'proposed'"
               class="pf-btn pf-btn--ghost"
               type="button"
               @click="emit('edit', item)"

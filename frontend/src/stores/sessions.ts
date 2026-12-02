@@ -1,4 +1,5 @@
 import {defineStore} from "pinia";
+import {clearTimerDraft, loadTimerDraft, saveTimerDraft} from "./timer-draft";
 import {computed, ref} from "vue";
 import {fetchContents} from "../api/contents";
 import {describeError} from "../api/http";
@@ -82,10 +83,11 @@ export const useSessionsStore = defineStore("sessions", () => {
   const detailLoading = ref(false);
   const error = ref("");
 
-  // 计时状态全部在内存：重新加载页面即丢失，这是 ADR-010 选定的代价
-  const timerFirstStartedAt = ref<number | null>(null);
-  const timerRunStartedAt = ref<number | null>(null);
-  const timerAccumulatedMs = ref(0);
+  // 服务端仍不存 timer；仅把未提交的客户端草稿保存在本机 localStorage
+  const timerDraft = loadTimerDraft();
+  const timerFirstStartedAt = ref(timerDraft.firstStartedAt);
+  const timerRunStartedAt = ref(timerDraft.runStartedAt);
+  const timerAccumulatedMs = ref(timerDraft.accumulatedMs);
 
   const timerRunning = computed(() => timerRunStartedAt.value !== null);
   const timerStarted = computed(() => timerFirstStartedAt.value !== null);
@@ -390,6 +392,11 @@ export const useSessionsStore = defineStore("sessions", () => {
 
     timerFirstStartedAt.value ??= now;
     timerRunStartedAt.value = now;
+    saveTimerDraft({
+      firstStartedAt: timerFirstStartedAt.value,
+      runStartedAt: timerRunStartedAt.value,
+      accumulatedMs: timerAccumulatedMs.value,
+    });
   }
 
   function pauseTimer(): void {
@@ -399,12 +406,18 @@ export const useSessionsStore = defineStore("sessions", () => {
 
     timerAccumulatedMs.value += Date.now() - timerRunStartedAt.value;
     timerRunStartedAt.value = null;
+    saveTimerDraft({
+      firstStartedAt: timerFirstStartedAt.value,
+      runStartedAt: timerRunStartedAt.value,
+      accumulatedMs: timerAccumulatedMs.value,
+    });
   }
 
   function resetTimer(): void {
     timerFirstStartedAt.value = null;
     timerRunStartedAt.value = null;
     timerAccumulatedMs.value = 0;
+    clearTimerDraft();
   }
 
   /** 当前累计毫秒：运行中要把「本轮已过时间」算进去 */

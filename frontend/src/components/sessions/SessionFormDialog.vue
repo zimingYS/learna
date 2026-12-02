@@ -94,7 +94,12 @@ async function submit(): Promise<void> {
     return;
   }
 
-  if (await store.create(built.value)) {
+  const payload = {
+    ...built.value,
+    created_source: props.preset ? ("timer" as const) : ("user" as const),
+  };
+
+  if (await store.create(payload)) {
     emit("saved", store.selected?.id ?? "");
     emit("close");
   }
