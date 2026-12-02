@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, onMounted} from "vue";
+import {RouterLink} from "vue-router";
 
 import AnalysisResultPanel from "../components/ai/AnalysisResultPanel.vue";
 import {
@@ -11,6 +12,7 @@ import {
 const store = useAiStore();
 
 const canRun = computed(() => !store.running && store.status?.available === true);
+const notConfigured = computed(() => store.status?.reason?.includes("未配置") ?? false);
 
 function refreshStatus(): void {
   void store.loadStatus();
@@ -54,9 +56,10 @@ onMounted(async () => {
         </svg>
 
         <span>
-          <strong>AI 能力暂不可用。</strong>
+          <strong>{{ notConfigured ? "AI 服务尚未配置。" : "AI 服务暂不可用。" }}</strong>
           {{ store.status.reason }}
           学习记录、项目、内容等核心功能不受影响。
+          <RouterLink class="status-link" to="/settings">前往设置查看</RouterLink>
         </span>
       </p>
 
@@ -111,6 +114,10 @@ onMounted(async () => {
               </select>
             </label>
           </div>
+
+          <p class="data-note">
+            将读取：所选时间范围内的学习活动记录、学习内容与证据、相关任务；AI 不会写入或修改任何业务数据。
+          </p>
 
           <label class="field">
             <span>额外关注点（可选）</span>
@@ -249,6 +256,20 @@ onMounted(async () => {
 
 .status-banner strong {
   font-weight: 700;
+}
+
+.status-link {
+  margin-left: 6px;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.data-note {
+  margin: 0 0 12px;
+  color: var(--ink-4);
+  font-size: 11.5px;
+  line-height: 1.7;
 }
 
 .status-banner--ok {

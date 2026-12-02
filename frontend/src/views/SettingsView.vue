@@ -12,6 +12,7 @@ import {
   updateProfile,
   type UserProfile,
 } from "../api/user";
+import {fetchAiStatus, type AiStatus} from "../api/ai";
 
 const router = useRouter();
 const authStore = useAuthStore();
@@ -19,6 +20,9 @@ const authStore = useAuthStore();
 const profile = ref<UserProfile | null>(null);
 const loading = ref(false);
 const error = ref("");
+
+const aiStatus = ref<AiStatus | null>(null);
+const aiStatusLoading = ref(false);
 
 const displayName = ref("");
 const savingProfile = ref(false);
@@ -54,6 +58,17 @@ async function loadProfile(): Promise<void> {
     error.value = describeError(cause);
   } finally {
     loading.value = false;
+  }
+}
+
+async function loadAiStatus(): Promise<void> {
+  aiStatusLoading.value = true;
+  try {
+    aiStatus.value = await fetchAiStatus();
+  } catch {
+    aiStatus.value = {available: false, model: null, reason: "AI 服务状态查询失败，核心学习功能不受影响"};
+  } finally {
+    aiStatusLoading.value = false;
   }
 }
 
@@ -161,6 +176,7 @@ async function removeAccount(): Promise<void> {
 
 onMounted(() => {
   void loadProfile();
+  void loadAiStatus();
 });
 </script>
 
@@ -226,6 +242,25 @@ onMounted(() => {
               <span v-if="passwordNotice" class="notice" role="status">{{ passwordNotice }}</span>
             </div>
           </form>
+        </section>
+
+        <section class="panel">
+          <header class="panel-head">
+            <h2>AI 服务</h2>
+            <p>
+              AI 分析、AI 提案等能力由服务器端统一配置，密钥仅保存在服务端，此处不显示也不接收任何 API Key。
+            </p>
+          </header>
+
+          <p v-if="aiStatusLoading" class="panel-state">检测中…</p>
+          <div v-else class="ai-status">
+            <span class="ai-badge" :class="{'ai-badge--ok': aiStatus?.available}">
+              {{ aiStatus?.available ? "已就绪" : "尚未配置 / 不可用" }}
+            </span>
+            <span v-if="aiStatus?.available" class="ai-detail">模型：{{ aiStatus.model ?? "—" }}</span>
+            <span v-else class="ai-detail">{{ aiStatus?.reason ?? "AI 服务当前不可用" }}</span>
+          </div>
+          <p class="ai-note">即使 AI 服务不可用，学习记录、项目、复习、练习等核心功能仍可正常使用。</p>
         </section>
 
         <section class="panel">
@@ -414,5 +449,39 @@ onMounted(() => {
 .notice {
   color: #157a52;
   font-size: 12.5px;
+}
+
+.ai-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.ai-badge {
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--amber-soft);
+  color: #8a5f08;
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.ai-badge--ok {
+  background: var(--green-soft);
+  color: #0d7a3e;
+}
+
+.ai-detail {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.ai-note {
+  margin: 0;
+  color: var(--ink-4);
+  font-size: 11.5px;
+  line-height: 1.7;
 }
 </style>

@@ -118,7 +118,10 @@ pub async fn status(state: &AppState) -> AiStatusData {
                 reason: if data.llm_configured {
                     None
                 } else {
-                    Some("模型未配置：需要 LLM_BASE_URL / LLM_API_KEY / LLM_MODEL 三项".to_string())
+                    Some(
+                        "模型未配置：请在服务器端启用 AI 模型服务，核心学习功能不受影响"
+                            .to_string(),
+                    )
                 },
             },
             None => AiStatusData {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onMounted, ref} from "vue";
+import {computed, onMounted, ref} from "vue";
 import {
   acceptProposal,
   fetchProposals,
@@ -34,6 +34,26 @@ const projectFilter = ref("");
 const periodDays = ref(7);
 const generating = ref(false);
 const busyId = ref<string | null>(null);
+
+const projectNames = computed(() => {
+  const map = new Map<string, string>();
+  projects.value.forEach((project) => map.set(project.id, project.name));
+  return map;
+});
+
+function proposalProjectName(item: ProposalItem): string {
+  const projectId = (item.payload as {project_id?: string}).project_id;
+  if (projectId && projectNames.value.has(projectId)) {
+    return projectNames.value.get(projectId) ?? "—";
+  }
+  return "—";
+}
+
+function impactText(item: ProposalItem): string {
+  if (item.proposal_type === "schedule_change") return "影响范围：调整一条计划活动的时间 / 时长 / 状态";
+  if (item.proposal_type === "roadmap_change") return "影响范围：在所属项目中新增一条任务";
+  return "影响范围：未知";
+}
 
 onMounted(async () => {
   await Promise.all([loadProjects(), load()]);
@@ -183,6 +203,10 @@ async function decide(id: string, action: () => Promise<void>): Promise<void> {
 
           <p class="card-reason">{{ item.reason }}</p>
           <p class="card-summary">{{ proposalSummary(item) }}</p>
+          <div class="card-facts">
+            <span>所属项目：{{ proposalProjectName(item) }}</span>
+            <span>{{ impactText(item) }}</span>
+          </div>
           <p v-for="line in payloadDetail(item)" :key="line" class="card-detail">{{ line }}</p>
 
           <footer class="card-foot">
@@ -384,6 +408,15 @@ async function decide(id: string, action: () => Promise<void>): Promise<void> {
   margin: 6px 0 0;
   color: var(--ink-2);
   font-size: 12.5px;
+}
+
+.card-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 8px;
+  color: var(--ink-3);
+  font-size: 11.5px;
 }
 
 .card-detail {

@@ -24,7 +24,9 @@ export const PROPOSAL_STATUS_LABELS: Record<ProposalStatus, string> = {
 export const PROPOSAL_STATUS_OPTIONS: {value: ProposalStatus; label: string}[] = [
   {value: "pending", label: "待处理"},
   {value: "applied", label: "已应用"},
+  {value: "accepted", label: "已接受"},
   {value: "rejected", label: "已拒绝"},
+  {value: "expired", label: "已过期"},
 ];
 
 export const SCHEDULE_ACTION_LABELS: Record<ScheduleChangePayload["action"], string> = {
