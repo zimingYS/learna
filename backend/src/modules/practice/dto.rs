@@ -16,6 +16,7 @@ pub struct PracticeSessionRow {
     pub project_id: Option<Uuid>,
     pub mode: String,
     pub content_id: Option<Uuid>,
+    pub question_set_id: Option<Uuid>,
     pub time_limit_seconds: Option<i32>,
     pub status: String,
     pub started_at: DateTime<Utc>,
@@ -102,6 +103,7 @@ pub struct PracticeSessionDto {
     pub mode: PracticeMode,
     pub project_id: Option<Uuid>,
     pub content_id: Option<Uuid>,
+    pub question_set_id: Option<Uuid>,
     pub time_limit_seconds: Option<i32>,
     pub status: PracticeSessionStatus,
     pub started_at: DateTime<Utc>,
@@ -145,15 +147,31 @@ pub struct PracticeStartData {
 #[derive(Debug, Clone, Serialize)]
 pub struct SubmitAnswerResultDto {
     pub question_id: Uuid,
-    pub is_correct: bool,
-    pub score: f64,
-    pub max_score: f64,
-    pub graded_by: PracticeGradedBy,
+    pub is_correct: Option<bool>,
+    pub score: Option<f64>,
+    pub max_score: Option<f64>,
+    pub graded_by: Option<PracticeGradedBy>,
+    pub requires_self_grading: bool,
     pub correct_answer: serde_json::Value,
     pub analysis: Option<String>,
     pub answered_count: i32,
     pub correct_count: i32,
     pub session_status: PracticeSessionStatus,
+}
+
+/// 主观题自评评分请求（0–1）。
+#[derive(Debug, Clone, Deserialize)]
+pub struct GradeAnswerRequest {
+    pub score: f64,
+}
+
+/// 自评结果。
+#[derive(Debug, Clone, Serialize)]
+pub struct GradeAnswerResultDto {
+    pub question_id: Uuid,
+    pub score: f64,
+    pub max_score: f64,
+    pub graded_by: PracticeGradedBy,
 }
 
 /// 逐题结果。
@@ -202,6 +220,9 @@ pub struct StartPracticeRequest {
     pub project_id: Option<Uuid>,
     pub question_ids: Option<Vec<Uuid>>,
     pub question_count: Option<i64>,
+    pub question_set_id: Option<Uuid>,
+    pub time_limit_seconds: Option<i32>,
+    pub learning_session_id: Option<Uuid>,
 }
 
 /// 提交作答请求。

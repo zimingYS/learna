@@ -446,7 +446,7 @@ async fn wrong_question_mode_respects_active_state(pool: sqlx::PgPool) {
 }
 
 #[sqlx::test]
-async fn timed_and_question_set_modes_are_not_open(pool: sqlx::PgPool) {
+async fn timed_and_question_set_modes_require_parameters(pool: sqlx::PgPool) {
     let app = support::build_app(pool);
     let token = register_user(&app, "practice-modes@example.com").await;
 
@@ -461,7 +461,11 @@ async fn timed_and_question_set_modes_are_not_open(pool: sqlx::PgPool) {
             Some(json!({ "mode": mode })),
         )
         .await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{mode} 应 422");
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{mode} 缺参数应 422"
+        );
         assert_eq!(envelope.code, "VALIDATION_ERROR");
     }
 }

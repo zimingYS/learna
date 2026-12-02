@@ -16,6 +16,7 @@ import {
   buildAnswerPayload,
   defaultOptions,
   isChoiceType,
+  isSubjectiveType,
   nextOptionKey,
   PHASE1_QUESTION_TYPES,
   validateDraft,
@@ -33,6 +34,7 @@ const stem = ref("");
 const options = ref<QuestionOptionInput[]>(defaultOptions());
 const trueFalse = ref(true);
 const fillText = ref("");
+const scoringPoints = ref("");
 const analysis = ref("");
 const difficulty = ref<number | null>(null);
 const selectedContentIds = ref<string[]>([]);
@@ -71,6 +73,7 @@ function resetForm(): void {
     options.value = defaultOptions();
     trueFalse.value = true;
     fillText.value = "";
+    scoringPoints.value = "";
     analysis.value = "";
     difficulty.value = null;
     selectedContentIds.value = [];
@@ -88,6 +91,13 @@ function resetForm(): void {
   trueFalse.value = question.answer_payload.value === true;
   fillText.value = Array.isArray(question.answer_payload.blanks)
     ? (question.answer_payload.blanks as string[]).join("\n")
+    : String(
+        question.answer_payload.reference_answer ??
+          question.answer_payload.reference_solution ??
+          "",
+      );
+  scoringPoints.value = Array.isArray(question.answer_payload.scoring_points)
+    ? (question.answer_payload.scoring_points as string[]).join("\n")
     : "";
   analysis.value = question.analysis ?? "";
   difficulty.value = question.difficulty;
@@ -131,7 +141,13 @@ async function submit(): Promise<void> {
 
   loading.value = true;
   try {
-    const answerPayload = buildAnswerPayload(type.value, options.value, trueFalse.value, fillText.value);
+    const answerPayload = buildAnswerPayload(
+      type.value,
+      options.value,
+      trueFalse.value,
+      fillText.value,
+      scoringPoints.value,
+    );
     const common = {
       stem: stem.value.trim(),
       answer_payload: answerPayload,
@@ -170,7 +186,7 @@ async function submit(): Promise<void> {
   <ModalDialog
     :open="open"
     :title="isEditing ? '编辑题目' : '新建题目'"
-    description="Phase 1 支持单选、多选、判断、填空四类客观题；答案由服务端按题型校验。"
+    description="支持九类题型：四类客观题自动判分，五类主观题由练习后自评评分。"
     @close="emit('close')"
   >
     <form class="pf-form" @submit.prevent="submit">
@@ -252,14 +268,27 @@ async function submit(): Promise<void> {
       </fieldset>
 
       <label v-else class="pf-group">
-        <span class="pf-label">填空答案<span class="pf-required">*</span></span>
+        <span class="pf-label">
+          {{ type === "fill_blank" ? "填空答案" : "参考答案 / 参考解法" }}
+          <span class="pf-required">*</span>
+        </span>
         <textarea
           v-model="fillText"
           class="pf-input"
           rows="3"
-          placeholder="每行一个空；判分时忽略首尾空格与大小写"
+          :placeholder="type === 'fill_blank' ? '每行一个空；判分时忽略首尾空格与大小写' : '填写参考答案或参考解法，练习后由用户自评'"
         />
-        <span class="pf-hint">多个空按顺序填写，每行一个答案。</span>
+        <span v-if="type === 'fill_blank'" class="pf-hint">多个空按顺序填写，每行一个答案。</span>
+      </label>
+
+      <label v-if="isSubjectiveType(type) && type !== 'programming'" class="pf-group">
+        <span class="pf-label">评分要点（可选，每行一条）</span>
+        <textarea
+          v-model="scoringPoints"
+          class="pf-input"
+          rows="2"
+          placeholder="例如：提到 ε 的定义；写出 δ 的取法"
+        />
       </label>
 
       <label class="pf-group">

@@ -212,3 +212,94 @@ export function updateWrongQuestion(
     data: {status},
   });
 }
+// ==================== 题组（M08 Phase 2） ====================
+
+export type QuestionSetType = "manual" | "auto" | "wrong_book";
+
+export interface QuestionSetItem {
+  question_id: string;
+  question_type: QuestionType;
+  stem: string;
+  sequence_no: number;
+}
+
+export interface QuestionSetSummary {
+  id: string;
+  project_id: string | null;
+  title: string;
+  description: string | null;
+  set_type: QuestionSetType;
+  item_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface QuestionSetDetail {
+  id: string;
+  project_id: string | null;
+  title: string;
+  description: string | null;
+  set_type: QuestionSetType;
+  items: QuestionSetItem[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface QuestionSetListData {
+  items: QuestionSetSummary[];
+  total: number;
+}
+
+export interface QuestionSetQuery {
+  page?: number;
+  page_size?: number;
+  project_id?: string;
+  set_type?: QuestionSetType;
+}
+
+export interface CreateQuestionSetInput {
+  title: string;
+  description?: string;
+  project_id?: string;
+  question_ids?: string[];
+}
+
+export interface UpdateQuestionSetInput {
+  title?: string;
+  description?: string | null;
+  project_id?: string | null;
+}
+
+export function fetchQuestionSets(query: QuestionSetQuery = {}): Promise<QuestionSetListData> {
+  return request<QuestionSetListData>({url: "/question-sets", method: "GET", params: query});
+}
+
+export function fetchQuestionSet(id: string): Promise<QuestionSetDetail> {
+  return request<QuestionSetDetail>({url: `/question-sets/${id}`, method: "GET"});
+}
+
+export function createQuestionSet(input: CreateQuestionSetInput): Promise<QuestionSetDetail> {
+  return request<QuestionSetDetail>({url: "/question-sets", method: "POST", data: input});
+}
+
+export function updateQuestionSet(
+  id: string,
+  input: UpdateQuestionSetInput,
+): Promise<QuestionSetDetail> {
+  return request<QuestionSetDetail>({url: `/question-sets/${id}`, method: "PATCH", data: input});
+}
+
+export function deleteQuestionSet(id: string): Promise<void> {
+  return request<void>({url: `/question-sets/${id}`, method: "DELETE"});
+}
+
+export function replaceQuestionSetItems(
+  id: string,
+  questionIds: string[],
+): Promise<QuestionSetDetail> {
+  return request<QuestionSetDetail>({
+    url: `/question-sets/${id}/items`,
+    method: "PUT",
+    data: {question_ids: questionIds},
+  });
+}

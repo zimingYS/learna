@@ -438,6 +438,17 @@ string_enum! {
 }
 
 string_enum! {
+    /// 题组类型（ERD V1.2 §5.7；ADR-013 D-54）。
+    ///
+    /// Phase 2 只开放 `manual`（有序试卷）；`wrong_book` 是错题动态视图，不落成员行。
+    QuestionSetType {
+        Manual => "manual",
+        Auto => "auto",
+        WrongBook => "wrong_book",
+    }
+}
+
+string_enum! {
     /// 题目版本创建者与审核操作者（ERD V1.2 §5.7）。
     ///
     /// 与 [`CreatedSource`] 区分：本枚举只有 `user` / `ai` 两值，不承载 `template`。

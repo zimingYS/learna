@@ -9,7 +9,12 @@ import {
   type StartPracticeInput,
 } from "../../api/practice";
 import {fetchProjects, type ProjectItem} from "../../api/projects";
-import {fetchQuestions, type QuestionSummary} from "../../api/question";
+import {
+  fetchQuestions,
+  fetchQuestionSets,
+  type QuestionSetSummary,
+  type QuestionSummary,
+} from "../../api/question";
 import {PHASE1_PRACTICE_MODES} from "../../views/practice/practice-rules";
 
 const emit = defineEmits<{started: [data: PracticeStartData]}>();
@@ -19,21 +24,29 @@ const contentId = ref("");
 const projectId = ref("");
 const questionCount = ref(20);
 const customIds = ref<string[]>([]);
+const questionSetId = ref("");
+const timeLimitSeconds = ref(300);
 
 const contents = ref<ContentItem[]>([]);
 const projects = ref<ProjectItem[]>([]);
 const questions = ref<QuestionSummary[]>([]);
+const questionSets = ref<QuestionSetSummary[]>([]);
 const loading = ref(false);
 const error = ref("");
 
 onMounted(async () => {
-  await Promise.all([loadContents(), loadProjects(), loadQuestions()]);
+  await Promise.all([loadContents(), loadProjects(), loadQuestions(), loadQuestionSets()]);
 });
 
 watch(mode, async (value) => {
   error.value = "";
   if (value === "custom" && questions.value.length === 0) {
     await loadQuestions();
+  }
+  if (value === "question_set" || value === "timed") {
+    if (questionSets.value.length === 0) {
+      await loadQuestionSets();
+    }
   }
 });
 
@@ -64,6 +77,15 @@ async function loadQuestions(): Promise<void> {
   }
 }
 
+async function loadQuestionSets(): Promise<void> {
+  try {
+    const data = await fetchQuestionSets({page: 1, page_size: 100});
+    questionSets.value = data.items;
+  } catch (err: unknown) {
+    error.value = describeError(err);
+  }
+}
+
 async function start(): Promise<void> {
   error.value = "";
   const input: StartPracticeInput = {
@@ -87,6 +109,21 @@ async function start(): Promise<void> {
     input.question_ids = customIds.value;
     input.question_count = undefined;
   }
+  if (mode.value === "question_set" || mode.value === "timed") {
+    if (questionSetId.value === "") {
+      error.value = "请选择题组";
+      return;
+    }
+    input.question_set_id = questionSetId.value;
+    input.question_count = undefined;
+  }
+  if (mode.value === "timed") {
+    if (timeLimitSeconds.value <= 0) {
+      error.value = "限时时间必须大于 0";
+      return;
+    }
+    input.time_limit_seconds = timeLimitSeconds.value;
+  }
 
   loading.value = true;
   try {
@@ -104,7 +141,7 @@ async function start(): Promise<void> {
   <section class="setup-panel">
     <header class="panel-head">
       <h2>开始练习</h2>
-      <p>Phase 1 支持知识点专项、随机、错题重练与自定义练习；限时测试与题组留待后续阶段。</p>
+      <p>支持知识点专项、随机、错题重练、自定义练习、题组练习与限时测试；主观题练习后由用户自评。</p>
     </header>
 
     <p v-if="error" class="pf-error" role="alert">{{ error }}</p>
@@ -143,7 +180,28 @@ async function start(): Promise<void> {
         </select>
       </label>
 
-      <label v-if="mode !== 'custom'" class="pf-group">
+      <label
+        v-if="mode === 'question_set' || mode === 'timed'"
+        class="pf-group"
+      >
+        <span class="pf-label">题组<span class="pf-required">*</span></span>
+        <select v-model="questionSetId" class="pf-input">
+          <option value="">请选择题组</option>
+          <option v-for="item in questionSets" :key="item.id" :value="item.id">
+            {{ item.title }}（{{ item.item_count }} 题）
+          </option>
+        </select>
+      </label>
+
+      <label v-if="mode === 'timed'" class="pf-group">
+        <span class="pf-label">限时（秒）<span class="pf-required">*</span></span>
+        <input v-model.number="timeLimitSeconds" class="pf-input" type="number" min="1" max="86400">
+      </label>
+
+      <label
+        v-if="mode !== 'custom' && mode !== 'question_set' && mode !== 'timed'"
+        class="pf-group"
+      >
         <span class="pf-label">题目数量</span>
         <input v-model.number="questionCount" class="pf-input" type="number" min="1" max="100">
       </label>

@@ -53,18 +53,9 @@ pub fn parse_source(value: &str) -> AppResult<QuestionSource> {
         .map_err(|_| AppError::Validation(format!("未知题目来源: {}", value.trim())))
 }
 
-/// Phase 1 只开放四类客观题（ADR-013 D-47）。
-pub fn ensure_phase1_type(question_type: QuestionType) -> AppResult<()> {
-    match question_type {
-        QuestionType::SingleChoice
-        | QuestionType::MultipleChoice
-        | QuestionType::TrueFalse
-        | QuestionType::FillBlank => Ok(()),
-        other => Err(AppError::Validation(format!(
-            "题型 {} 将在后续阶段开放，Phase 1 暂不支持",
-            other.as_str()
-        ))),
-    }
+/// 九类题型均已开放（ADR-013 D-47；Phase 2 追加五类主观题）。
+pub fn ensure_supported_type(_question_type: QuestionType) -> AppResult<()> {
+    Ok(())
 }
 
 pub fn normalize_stem(value: &str) -> AppResult<String> {
@@ -208,6 +199,18 @@ pub fn validate_answer_payload(
         | (QuestionType::FillBlank, AnswerKey::FillBlank { .. }) => {
             if !options.is_empty() {
                 return Err(AppError::Validation("判断题/填空题不支持选项".to_string()));
+            }
+        }
+        (
+            QuestionType::ShortAnswer
+            | QuestionType::Calculation
+            | QuestionType::Programming
+            | QuestionType::Essay
+            | QuestionType::Translation,
+            AnswerKey::Subjective { .. },
+        ) => {
+            if !options.is_empty() {
+                return Err(AppError::Validation("主观题不支持选项".to_string()));
             }
         }
         _ => {
@@ -388,9 +391,10 @@ mod tests {
     }
 
     #[test]
-    fn phase1_rejects_subjective_types() {
-        assert!(ensure_phase1_type(QuestionType::Essay).is_err());
-        assert!(ensure_phase1_type(QuestionType::SingleChoice).is_ok());
+    fn all_question_types_are_supported_in_phase2() {
+        assert!(ensure_supported_type(QuestionType::Essay).is_ok());
+        assert!(ensure_supported_type(QuestionType::Programming).is_ok());
+        assert!(ensure_supported_type(QuestionType::SingleChoice).is_ok());
     }
 
     #[test]

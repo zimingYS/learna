@@ -261,7 +261,7 @@ pub async fn create(
     }
 
     let question_type = rules::parse_question_type(&req.question_type)?;
-    rules::ensure_phase1_type(question_type)?;
+    rules::ensure_supported_type(question_type)?;
     let stem = rules::normalize_stem(&req.stem)?;
     let analysis = rules::normalize_analysis(req.analysis.as_deref())?;
     let difficulty = req

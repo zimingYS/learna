@@ -28,12 +28,14 @@ pub struct SelectedQuestion {
 /// `knowledge_point` / `random` 只抽 `approved` 且未归档题；
 /// `custom` 允许未审核题（临时练习），但已归档题返回 422；
 /// `wrong_question` 从 active 错题状态抽题，不限制审核状态。
+#[allow(clippy::too_many_arguments)]
 pub async fn pick(
     conn: &mut PgConnection,
     owner_id: Uuid,
     mode: PracticeMode,
     content_id: Option<Uuid>,
     project_id: Option<Uuid>,
+    question_set_id: Option<Uuid>,
     question_ids: Option<&[Uuid]>,
     question_count: i64,
 ) -> AppResult<Vec<SelectedQuestion>> {
@@ -106,54 +108,98 @@ pub async fn pick(
             let ids = question_ids.ok_or_else(|| {
                 AppError::Validation("自定义练习必须提供 question_ids".to_string())
             })?;
-            let rows = sqlx::query_as::<_, CustomPickRow>(
-                "SELECT q.id AS question_id, v.id AS version_id, q.question_type, v.stem, q.archived_at \
-                 FROM questions q \
-                 JOIN LATERAL ( \
-                     SELECT id, stem FROM question_versions \
-                     WHERE question_id = q.id ORDER BY version_no DESC LIMIT 1 \
-                 ) v ON true \
-                 WHERE q.owner_id = $1 AND q.id = ANY($2)",
-            )
-            .bind(owner_id)
-            .bind(ids)
-            .fetch_all(&mut *conn)
-            .await?;
-
-            if rows.len() != ids.len() {
-                return Err(AppError::NotFound(
-                    "部分题目不存在或不属于当前用户".to_string(),
-                ));
-            }
-            if rows.iter().any(|row| row.archived_at.is_some()) {
-                return Err(AppError::Validation("已归档题目不能用于练习".to_string()));
-            }
-
-            let by_id: HashMap<Uuid, CustomPickRow> =
-                rows.into_iter().map(|row| (row.question_id, row)).collect();
-            ids.iter()
-                .map(|id| {
-                    let row = by_id
-                        .get(id)
-                        .ok_or_else(|| AppError::NotFound("部分题目不存在".to_string()))?;
-                    Ok(QuestionPickRow {
-                        question_id: row.question_id,
-                        version_id: row.version_id,
-                        question_type: row.question_type.clone(),
-                        stem: row.stem.clone(),
-                    })
-                })
-                .collect::<AppResult<Vec<_>>>()?
+            pick_custom(conn, owner_id, ids).await?
         }
-        PracticeMode::QuestionSet | PracticeMode::Timed => {
-            return Err(AppError::Validation(format!(
-                "练习模式 {} 将在后续阶段开放",
-                mode.as_str()
-            )));
+        PracticeMode::QuestionSet => {
+            let set_id = question_set_id.ok_or_else(|| {
+                AppError::Validation("题组练习必须提供 question_set_id".to_string())
+            })?;
+            pick_set(conn, owner_id, set_id).await?
+        }
+        PracticeMode::Timed => {
+            if let Some(set_id) = question_set_id {
+                pick_set(conn, owner_id, set_id).await?
+            } else {
+                let ids = question_ids.ok_or_else(|| {
+                    AppError::Validation(
+                        "限时测试必须提供 question_set_id 或 question_ids".to_string(),
+                    )
+                })?;
+                pick_custom(conn, owner_id, ids).await?
+            }
         }
     };
 
     hydrate(conn, picks).await
+}
+
+async fn pick_custom(
+    conn: &mut PgConnection,
+    owner_id: Uuid,
+    ids: &[Uuid],
+) -> AppResult<Vec<QuestionPickRow>> {
+    let rows = sqlx::query_as::<_, CustomPickRow>(
+        "SELECT q.id AS question_id, v.id AS version_id, q.question_type, v.stem, q.archived_at \
+         FROM questions q \
+         JOIN LATERAL ( \
+             SELECT id, stem FROM question_versions \
+             WHERE question_id = q.id ORDER BY version_no DESC LIMIT 1 \
+         ) v ON true \
+         WHERE q.owner_id = $1 AND q.id = ANY($2)",
+    )
+    .bind(owner_id)
+    .bind(ids)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    if rows.len() != ids.len() {
+        return Err(AppError::NotFound(
+            "部分题目不存在或不属于当前用户".to_string(),
+        ));
+    }
+    if rows.iter().any(|row| row.archived_at.is_some()) {
+        return Err(AppError::Validation("已归档题目不能用于练习".to_string()));
+    }
+
+    let by_id: HashMap<Uuid, CustomPickRow> =
+        rows.into_iter().map(|row| (row.question_id, row)).collect();
+    ids.iter()
+        .map(|id| {
+            let row = by_id
+                .get(id)
+                .ok_or_else(|| AppError::NotFound("部分题目不存在".to_string()))?;
+            Ok(QuestionPickRow {
+                question_id: row.question_id,
+                version_id: row.version_id,
+                question_type: row.question_type.clone(),
+                stem: row.stem.clone(),
+            })
+        })
+        .collect()
+}
+
+async fn pick_set(
+    conn: &mut PgConnection,
+    owner_id: Uuid,
+    set_id: Uuid,
+) -> AppResult<Vec<QuestionPickRow>> {
+    let rows = sqlx::query_as::<_, QuestionPickRow>(
+        "SELECT q.id AS question_id, v.id AS version_id, q.question_type, v.stem \
+         FROM question_set_items qsi \
+         JOIN questions q ON q.id = qsi.question_id \
+         JOIN LATERAL ( \
+             SELECT id, stem FROM question_versions \
+             WHERE question_id = q.id ORDER BY version_no DESC LIMIT 1 \
+         ) v ON true \
+         WHERE qsi.question_set_id = $1 AND q.owner_id = $2 AND q.archived_at IS NULL \
+         ORDER BY qsi.sequence_no",
+    )
+    .bind(set_id)
+    .bind(owner_id)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    Ok(rows)
 }
 
 async fn hydrate(

@@ -29,6 +29,7 @@ pub fn build_router(state: AppState) -> Router {
         .nest("/review-shares", review::share_router())
         .nest("/questions", question::router())
         .nest("/wrong-questions", question::wrong_question_router())
+        .nest("/question-sets", question::question_sets_router())
         .nest("/practice-sessions", practice::router())
         .nest("/artifacts", artifact::router())
         .nest("/analytics", report::router())

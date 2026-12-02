@@ -6,7 +6,21 @@ export const PHASE1_PRACTICE_MODES: {value: PracticeMode; label: string; hint: s
   {value: "random", label: "随机练习", hint: "从全部已审核题中随机抽取"},
   {value: "wrong_question", label: "错题重练", hint: "只抽错题本中 active 的题"},
   {value: "custom", label: "自定义练习", hint: "手选题目，允许未审核题作临时练习"},
+  {value: "question_set", label: "题组练习", hint: "按题组顺序练习一份试卷"},
+  {value: "timed", label: "限时测试", hint: "在限定时间内完成题组或自选题"},
 ];
+
+export const SUBJECTIVE_QUESTION_TYPES: QuestionType[] = [
+  "short_answer",
+  "calculation",
+  "programming",
+  "essay",
+  "translation",
+];
+
+export function isSubjectiveQuestion(type: QuestionType): boolean {
+  return SUBJECTIVE_QUESTION_TYPES.includes(type);
+}
 
 export const PRACTICE_MODE_LABELS: Record<PracticeMode, string> = {
   knowledge_point: "知识点专项",
@@ -44,6 +58,9 @@ export function buildAnswer(
         .filter((line) => line.length > 0),
     };
   }
+  if (isSubjectiveQuestion(type)) {
+    return {text: String(value).trim()};
+  }
   return {};
 }
 
@@ -67,6 +84,10 @@ export function answerDisplay(
   if (type === "fill_blank") {
     const blanks = answer.blanks;
     return Array.isArray(blanks) ? blanks.join(" / ") : "";
+  }
+  if (isSubjectiveQuestion(type)) {
+    const text = answer.text ?? answer.reference_answer ?? answer.reference_solution;
+    return typeof text === "string" ? text : "";
   }
   return JSON.stringify(answer);
 }

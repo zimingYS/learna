@@ -7,4 +7,6 @@ pub mod grading;
 pub mod handler;
 pub mod rules;
 pub mod service;
+pub mod set;
+pub mod set_dto;
 pub mod wrong_question;

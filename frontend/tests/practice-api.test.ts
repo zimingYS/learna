@@ -1,7 +1,9 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
 import {
+  abandonPracticeSession,
   fetchPracticeResult,
   fetchPracticeSessions,
+  gradePracticeAnswer,
   startPractice,
   submitPracticeAnswer,
   submitPracticeSession,
@@ -71,6 +73,32 @@ describe("练习端点契约", () => {
       url: "/practice-sessions",
       method: "GET",
       params: {page: 1, page_size: 10, status: "completed"},
+    });
+  });
+
+  it("限时测试提交题组与时限，主观题走自评端点", async () => {
+    await startPractice({
+      mode: "timed",
+      question_set_id: "set-1",
+      time_limit_seconds: 300,
+    });
+    expect(requestMock).toHaveBeenLastCalledWith({
+      url: "/practice-sessions",
+      method: "POST",
+      data: {mode: "timed", question_set_id: "set-1", time_limit_seconds: 300},
+    });
+
+    await gradePracticeAnswer("s-2", "q-2", 0.7);
+    expect(requestMock).toHaveBeenLastCalledWith({
+      url: "/practice-sessions/s-2/answers/q-2/grade",
+      method: "POST",
+      data: {score: 0.7},
+    });
+
+    await abandonPracticeSession("s-2");
+    expect(requestMock).toHaveBeenLastCalledWith({
+      url: "/practice-sessions/s-2/abandon",
+      method: "POST",
     });
   });
 });

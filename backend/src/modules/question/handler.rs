@@ -10,7 +10,11 @@ use crate::modules::question::dto::{
     QuestionQuery, QuestionVersionListData, ReviewQuestionRequest, UpdateQuestionRequest,
     UpdateWrongQuestionRequest, WrongQuestionDto, WrongQuestionListData, WrongQuestionQuery,
 };
-use crate::modules::question::{service, wrong_question};
+use crate::modules::question::set_dto::{
+    CreateQuestionSetRequest, QuestionSetDetailDto, QuestionSetListData, QuestionSetQuery,
+    ReplaceQuestionSetItemsRequest, UpdateQuestionSetRequest,
+};
+use crate::modules::question::{service, set, wrong_question};
 use crate::shared::types::UserId;
 use crate::shared::{ApiReply, RequestId};
 
@@ -137,6 +141,72 @@ pub async fn update_wrong_question(
     let mut conn = state.db.acquire().await.expect("db");
     ApiReply(
         wrong_question::update(&mut conn, user_id.0, id, &req).await,
+        req_id,
+    )
+}
+/// GET /question-sets
+pub async fn list_question_sets(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Query(query): Query<QuestionSetQuery>,
+) -> ApiReply<QuestionSetListData> {
+    let mut conn = state.db.acquire().await.expect("db");
+    ApiReply(set::list(&mut conn, user_id.0, &query).await, req_id)
+}
+
+/// POST /question-sets
+pub async fn create_question_set(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Json(req): Json<CreateQuestionSetRequest>,
+) -> ApiReply<QuestionSetDetailDto> {
+    ApiReply(set::create(&state.db, user_id.0, &req).await, req_id)
+}
+
+/// GET /question-sets/{id}
+pub async fn detail_question_set(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path(id): Path<Uuid>,
+) -> ApiReply<QuestionSetDetailDto> {
+    let mut conn = state.db.acquire().await.expect("db");
+    ApiReply(set::detail(&mut conn, user_id.0, id).await, req_id)
+}
+
+/// PATCH /question-sets/{id}
+pub async fn update_question_set(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path(id): Path<Uuid>,
+    Json(req): Json<UpdateQuestionSetRequest>,
+) -> ApiReply<QuestionSetDetailDto> {
+    ApiReply(set::update(&state.db, user_id.0, id, &req).await, req_id)
+}
+
+/// DELETE /question-sets/{id}
+pub async fn delete_question_set(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path(id): Path<Uuid>,
+) -> ApiReply<()> {
+    ApiReply(set::delete(&state.db, user_id.0, id).await, req_id)
+}
+
+/// PUT /question-sets/{id}/items
+pub async fn replace_question_set_items(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path(id): Path<Uuid>,
+    Json(req): Json<ReplaceQuestionSetItemsRequest>,
+) -> ApiReply<QuestionSetDetailDto> {
+    ApiReply(
+        set::replace_items(&state.db, user_id.0, id, &req).await,
         req_id,
     )
 }

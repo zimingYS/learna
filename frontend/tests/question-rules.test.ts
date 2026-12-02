@@ -43,6 +43,18 @@ describe("题库表单规则", () => {
     });
   });
 
+  it("主观题构造参考结构与评分要点", () => {
+    expect(
+      buildAnswerPayload("short_answer", [], true, "参考答案", "要点一\n要点二"),
+    ).toEqual({
+      reference_answer: "参考答案",
+      scoring_points: ["要点一", "要点二"],
+    });
+    expect(buildAnswerPayload("programming", [], true, "fn main() {}")).toEqual({
+      reference_solution: "fn main() {}",
+    });
+  });
+
   it("单选题必须恰好一个正确项", () => {
     expect(
       validateDraft("single_choice", "题干", [option("A", true), option("B", true)], ""),
@@ -58,6 +70,7 @@ describe("题库表单规则", () => {
   it("题干与填空答案不能为空", () => {
     expect(validateDraft("true_false", "  ", [], "")).toBe("题干不能为空");
     expect(validateDraft("fill_blank", "题干", [], " ")).toBe("填空题至少填写 1 个答案");
+    expect(validateDraft("short_answer", "题干", [], " ")).toBe("主观题参考答案不能为空");
   });
 
   it("正确率格式与选项键递增", () => {

@@ -2,13 +2,14 @@
 import {computed, reactive, ref, watch} from "vue";
 import {describeError} from "../../api/http";
 import {
+  gradePracticeAnswer,
   submitPracticeAnswer,
   submitPracticeSession,
   type PracticeStartData,
   type PracticeSession,
   type SubmitAnswerResult,
 } from "../../api/practice";
-import {buildAnswer} from "../../views/practice/practice-rules";
+import {buildAnswer, isSubjectiveQuestion} from "../../views/practice/practice-rules";
 
 const props = defineProps<{data: PracticeStartData}>();
 
@@ -19,6 +20,7 @@ const single = ref("");
 const multiple = ref<string[]>([]);
 const bool = ref(true);
 const blanks = ref("");
+const gradeScore = ref(0.7);
 const loading = ref(false);
 const error = ref("");
 const session = ref<PracticeSession>(props.data.session);
@@ -34,6 +36,7 @@ watch(index, () => {
   multiple.value = [];
   bool.value = true;
   blanks.value = "";
+  gradeScore.value = 0.7;
   feedback.value = null;
   error.value = "";
 });
@@ -59,7 +62,9 @@ async function submitCurrent(): Promise<void> {
     value = bool.value;
   } else {
     if (blanks.value.trim() === "") {
-      error.value = "请填写答案";
+      error.value = isSubjectiveQuestion(question.question_type)
+        ? "请填写作答内容"
+        : "请填写答案";
       return;
     }
     value = blanks.value;
@@ -74,11 +79,48 @@ async function submitCurrent(): Promise<void> {
     });
     submitted[question.question_id] = result;
     feedback.value = result;
+    if (result.requires_self_grading) {
+      gradeScore.value = 0.7;
+    }
     session.value = {
       ...session.value,
       answered_count: result.answered_count,
       correct_count: result.correct_count,
     };
+  } catch (err: unknown) {
+    error.value = describeError(err);
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function submitGrade(): Promise<void> {
+  const question = current.value;
+  if (question === undefined || feedback.value === null) {
+    return;
+  }
+  if (!(gradeScore.value >= 0 && gradeScore.value <= 1)) {
+    error.value = "自评分数必须在 0–1 之间";
+    return;
+  }
+
+  error.value = "";
+  loading.value = true;
+  try {
+    const result = await gradePracticeAnswer(
+      session.value.id,
+      question.question_id,
+      gradeScore.value,
+    );
+    const updated: SubmitAnswerResult = {
+      ...feedback.value,
+      score: result.score,
+      max_score: result.max_score,
+      graded_by: result.graded_by,
+      requires_self_grading: false,
+    };
+    feedback.value = updated;
+    submitted[question.question_id] = updated;
   } catch (err: unknown) {
     error.value = describeError(err);
   } finally {
@@ -122,6 +164,12 @@ function correctAnswerText(result: SubmitAnswerResult): string {
   }
   if (Array.isArray(payload.blanks)) {
     return payload.blanks.join(" / ");
+  }
+  if (typeof payload.reference_answer === "string") {
+    return payload.reference_answer;
+  }
+  if (typeof payload.reference_solution === "string") {
+    return payload.reference_solution;
   }
   return JSON.stringify(payload);
 }
@@ -180,17 +228,38 @@ function correctAnswerText(result: SubmitAnswerResult): string {
       </div>
 
       <label v-else class="pf-group">
-        <span class="pf-label">填空答案</span>
-        <textarea v-model="blanks" class="pf-input" rows="3" placeholder="每行一个空；忽略首尾空格与大小写"/>
+        <span class="pf-label">
+          {{ isSubjectiveQuestion(current.question_type) ? "主观题作答" : "填空答案" }}
+        </span>
+        <textarea
+          v-model="blanks"
+          class="pf-input"
+          rows="5"
+          :placeholder="isSubjectiveQuestion(current.question_type) ? '请输入答案；提交后请给 0–1 的自评分' : '每行一个空；忽略首尾空格与大小写'"
+        />
       </label>
     </article>
 
-    <div v-if="feedback !== null" class="feedback-card" :class="{'feedback-card--wrong': !feedback.is_correct}">
-      <p class="feedback-title">
-        {{ feedback.is_correct ? "回答正确" : "回答错误" }}
-        <span class="feedback-score">{{ feedback.score }} / {{ feedback.max_score }}</span>
-      </p>
-      <p class="feedback-line">正确答案：{{ correctAnswerText(feedback) }}</p>
+    <div v-if="feedback !== null" class="feedback-card" :class="{'feedback-card--wrong': feedback.is_correct === false}">
+      <template v-if="feedback.requires_self_grading">
+        <p class="feedback-title">已提交，请为这道主观题自评</p>
+        <div class="self-grade">
+          <label>
+            <span>得分（0–1）</span>
+            <input v-model.number="gradeScore" max="1" min="0" step="0.1" type="number">
+          </label>
+          <button class="pf-btn pf-btn--primary" :disabled="loading" type="button" @click="submitGrade">
+            {{ loading ? "提交中…" : "提交自评" }}
+          </button>
+        </div>
+      </template>
+      <template v-else>
+        <p class="feedback-title">
+          {{ feedback.is_correct === true ? "回答正确" : feedback.is_correct === false ? "回答错误" : "已评分" }}
+          <span v-if="feedback.score !== null" class="feedback-score">{{ feedback.score }} / {{ feedback.max_score }}</span>
+        </p>
+        <p class="feedback-line">参考答案：{{ correctAnswerText(feedback) }}</p>
+      </template>
       <p v-if="feedback.analysis" class="feedback-analysis">{{ feedback.analysis }}</p>
     </div>
 
