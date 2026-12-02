@@ -16,6 +16,7 @@ SYSTEM_TEMPLATE = "_system.md"
 MASTERY_TEMPLATE = "mastery_suggest.md"
 PROPOSAL_TEMPLATE = "plan_propose.md"
 ROADMAP_TEMPLATE = "roadmap_generate.md"
+QUESTION_TEMPLATE = "questions_generate.md"
 CONTEXT_PLACEHOLDER = "{{context}}"
 PERIOD_PLACEHOLDER = "{{period_days}}"
 FOCUS_PLACEHOLDER = "{{focus}}"
@@ -78,6 +79,16 @@ def render_roadmap_prompt(*, context_json: str) -> str:
     return roadmap_template().replace(CONTEXT_PLACEHOLDER, context_json)
 
 
+@lru_cache(maxsize=1)
+def question_template() -> str:
+    """生成练习题模板: 一个 context 占位符 (M08 Phase 3)。"""
+    return _read(QUESTION_TEMPLATE)
+
+
+def render_question_prompt(*, context_json: str) -> str:
+    return question_template().replace(CONTEXT_PLACEHOLDER, context_json)
+
+
 def assert_templates_present() -> None:
     """启动闸门: 缺模板直接让服务起不来, 而不是等用户点分析时才 500"""
     names = [
@@ -85,6 +96,7 @@ def assert_templates_present() -> None:
         MASTERY_TEMPLATE,
         PROPOSAL_TEMPLATE,
         ROADMAP_TEMPLATE,
+        QUESTION_TEMPLATE,
         *(f"{item.value}.md" for item in AnalysisType),
     ]
     absent = [name for name in names if not (TEMPLATE_DIR / name).is_file()]

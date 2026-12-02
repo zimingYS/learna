@@ -12,6 +12,10 @@ export const PHASE1_QUESTION_TYPES: {value: QuestionType; label: string}[] = [
   {value: "translation", label: "英语作文/翻译"},
 ];
 
+/** AI 生成首版开放的题型：四类客观题 + 简答题。 */
+export const AI_QUESTION_TYPES: {value: QuestionType; label: string}[] =
+  PHASE1_QUESTION_TYPES.slice(0, 5);
+
 export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
   single_choice: "单选题",
   multiple_choice: "多选题",

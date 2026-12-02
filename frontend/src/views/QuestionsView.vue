@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {onMounted, ref} from "vue";
 import {describeError} from "../api/http";
+import type {QuestionGenerationData} from "../api/ai";
 import {
   fetchQuestion,
   fetchQuestions,
@@ -9,6 +10,7 @@ import {
   type QuestionSummary,
   type QuestionType,
 } from "../api/question";
+import QuestionAiGenerateDialog from "../components/question/QuestionAiGenerateDialog.vue";
 import QuestionDetailPanel from "../components/question/QuestionDetailPanel.vue";
 import QuestionFormDialog from "../components/question/QuestionFormDialog.vue";
 import QuestionListPanel from "../components/question/QuestionListPanel.vue";
@@ -30,6 +32,9 @@ const includeArchived = ref(false);
 
 const formOpen = ref(false);
 const editing = ref<QuestionDetail | null>(null);
+
+const aiOpen = ref(false);
+const notice = ref("");
 
 onMounted(loadList);
 
@@ -96,6 +101,16 @@ async function onChanged(): Promise<void> {
   }
 }
 
+async function onAiGenerated(data: QuestionGenerationData): Promise<void> {
+  aiOpen.value = false;
+  notice.value = `已生成 ${data.items.length} 道候选题目，处于待审核状态；逐题确认后才会进入正式统计。`;
+  await loadList();
+  const first = data.items[0];
+  if (first) {
+    await select(first.id);
+  }
+}
+
 async function applyFilters(): Promise<void> {
   await loadList();
 }
@@ -120,9 +135,13 @@ function clearFilters(): void {
             未审核题仍可用于自定义临时练习，但不计入掌握度统计。
           </p>
         </div>
+        <button class="pf-btn pf-btn--ghost" type="button" @click="aiOpen = true">
+          AI 生成题
+        </button>
       </header>
 
       <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
+      <p v-if="notice" class="notice" role="status">{{ notice }}</p>
 
       <section class="filter-bar">
         <input
@@ -176,6 +195,12 @@ function clearFilters(): void {
       @close="formOpen = false"
       @saved="onSaved"
     />
+
+    <QuestionAiGenerateDialog
+      :open="aiOpen"
+      @close="aiOpen = false"
+      @saved="onAiGenerated"
+    />
   </main>
 </template>
 
@@ -192,6 +217,10 @@ function clearFilters(): void {
 }
 
 .page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
   margin-bottom: 18px;
 }
 
@@ -218,6 +247,16 @@ function clearFilters(): void {
   border-radius: var(--radius-md);
   background: var(--rose-soft);
   color: #bf3a40;
+  font-size: 12.5px;
+}
+
+.notice {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid #d7ecdf;
+  border-radius: var(--radius-md);
+  background: #f2fbf6;
+  color: #157a52;
   font-size: 12.5px;
 }
 

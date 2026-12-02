@@ -92,6 +92,7 @@ ai-service/                         ✅ 学习分析可用
 │   ├── learning.py                 # POST /internal/learning/analyze   ✅ 真实实现
 │   ├── status.py                   # GET  /internal/status            ✅ 只回 llm_configured + model
 │   ├── roadmaps.py                 # POST /internal/roadmaps/generate        ✅ 真实实现
+│   ├── questions.py                # POST /internal/questions/generate       ✅ 真实实现
 │   ├── plans.py                    # POST /internal/plans/propose-adjustment ✅ 真实实现
 │   ├── reports.py                  # POST /internal/reports/generate         → 501
 │   └── documents.py                # POST /internal/documents/parse          → 501
@@ -123,6 +124,7 @@ ai-service/                         ✅ 学习分析可用
 | POST | `/api/v1/proposals/{id}/accept` | ✅ 已实现（单事务应用） |
 | POST | `/api/v1/proposals/{id}/reject` | ✅ 已实现 |
 | POST | `/api/v1/ai/roadmaps/generate` | ✅ 已实现（生成 draft 路线 + stages，不自动 confirm） |
+| POST | `/api/v1/ai/questions/generate` | ✅ 已实现（候选题目 `pending_review`，不自动 approve，ADR-028） |
 
 **`POST /api/v1/ai/analysis` 要点**：
 
@@ -143,6 +145,7 @@ ai-service/                         ✅ 学习分析可用
 | `POST /internal/learning/analyze` | ✅ 已实现 |
 | `GET /internal/status` | ✅ 已实现（只回 `llm_configured` + `model`，不回 key 连掩码都不回） |
 | `POST /internal/roadmaps/generate` | ✅ 已实现 |
+| `POST /internal/questions/generate` | ✅ 已实现（M08 Phase 3，严格 schema + 答案一致性校验） |
 | `POST /internal/plans/propose-adjustment` | ✅ 已实现 |
 | `/internal/reports/*` | 空 router |
 | `/internal/documents/*` | 空路由 |

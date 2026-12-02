@@ -5,8 +5,9 @@ use axum::extract::State;
 
 use crate::app_state::AppState;
 use crate::modules::ai_task::dto::{AiStatusData, AnalysisData, AnalyzeRequest};
+use crate::modules::ai_task::question_dto::{GenerateQuestionsRequest, QuestionGenerationData};
 use crate::modules::ai_task::roadmap_dto::{GenerateRoadmapRequest, RoadmapDraftData};
-use crate::modules::ai_task::{roadmap, service};
+use crate::modules::ai_task::{question, roadmap, service};
 use crate::shared::types::UserId;
 use crate::shared::{ApiReply, RequestId};
 
@@ -32,4 +33,12 @@ pub async fn generate_roadmap(
     axum::Json(payload): axum::Json<GenerateRoadmapRequest>,
 ) -> ApiReply<RoadmapDraftData> {
     ApiReply(roadmap::generate(&state, user_id.0, payload).await, req_id)
+}
+pub async fn generate_questions(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    axum::Json(payload): axum::Json<GenerateQuestionsRequest>,
+) -> ApiReply<QuestionGenerationData> {
+    ApiReply(question::generate(&state, user_id.0, payload).await, req_id)
 }

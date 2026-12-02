@@ -2,6 +2,7 @@
 //!
 //! 分层：`rules` / `grading` 是纯函数（无 SQL），便于表驱动单测。
 
+pub mod ai;
 pub mod dto;
 pub mod grading;
 pub mod handler;

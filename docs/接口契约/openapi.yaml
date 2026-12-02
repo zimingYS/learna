@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.7.0"
+  version: "2.8.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -50,6 +50,9 @@ info:
     - 用户账号与数据权利（`/users/me` 系列）**后端已实现**（2026-12-01），依据见
       docs/架构决策/ADR-027 与设计记录/用户账号与数据权利契约设计.md。注销是单事务物理删除，
       依赖业务表 `owner_id ON DELETE CASCADE`；导出为只读 JSON 快照，不写任何表。
+    - AI 生成题（`/ai/questions/generate`）**后端已实现**（2026-12-02），依据见 ADR-028。
+      候选题只以 `source=ai_generated`、`review_status=pending_review` 落库，必须经用户
+      `POST /questions/{id}/review` approve 后才进入正式题库与掌握统计（PRD §9.4）。
     - 其余未确认业务接口（reviews / AI 提案 / 路线生成等）不收录于此。
   license:
     name: PolyForm Noncommercial 1.0.0
@@ -3065,6 +3068,46 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/ai/questions/generate:
+    x-learna-module: ai-service
+    x-learna-status: designed
+    post:
+      tags: [ai]
+      summary: AI 生成候选题目
+      description: |
+        同步调用 ai-service 生成题目候选；只写 `questions(source=ai_generated,
+        review_status=pending_review)` + 版本 + 选项 + 审核留痕，**不 approve、不进入正式统计**。
+        输出经 Python 严格 schema 与 Rust 题库规则二次校验，结构或答案不一致一律 502 且不落库。
+        首版支持 single_choice / multiple_choice / true_false / fill_blank / short_answer 五类；
+        候选题必须经用户 `POST /questions/{id}/review` approve 后才能进入正式题库与掌握统计。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiQuestionsGenerateRequest"
+      responses:
+        "200":
+          description: 已落库的待审核候选题目
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiQuestionBatchEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "content_id / project_id 不存在或不属于当前用户"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
         "422":
           $ref: "#/components/responses/ValidationError"
         "502":
@@ -8520,6 +8563,61 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/AiRoadmapDraft"
+
+    AiQuestionsGenerateRequest:
+      type: object
+      required: [question_type]
+      description: |
+        `topic` / `reference_text` / `content_id` / `project_id` 至少提供一项作为生成上下文。
+        `content_id` 同时会作为知识点关联到每道生成的题目；`project_id` 只提供上下文，不写练习记录。
+      properties:
+        question_type:
+          type: string
+          enum: [single_choice, multiple_choice, true_false, fill_blank, short_answer]
+        count:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 3
+        difficulty:
+          type: ["integer", "null"]
+          minimum: 1
+          maximum: 5
+        content_id:
+          type: ["string", "null"]
+          format: uuid
+        project_id:
+          type: ["string", "null"]
+          format: uuid
+        topic:
+          type: ["string", "null"]
+          maxLength: 500
+        reference_text:
+          type: ["string", "null"]
+          maxLength: 8000
+
+    AiQuestionBatch:
+      type: object
+      required: [items, model, generated_at]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuestionDetail"
+        model:
+          type: string
+        generated_at:
+          type: string
+          format: date-time
+
+    AiQuestionBatchEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AiQuestionBatch"
 
     # ==================== M07 复习管理 ====================
 
