@@ -25,3 +25,9 @@ pub fn activities_router() -> Router<AppState> {
                 .delete(handler::delete_activity),
         )
 }
+/// 动态优先级与超载建议（M04 Phase 2）。
+pub fn scheduling_router() -> Router<AppState> {
+    Router::new()
+        .route("/priorities", get(handler::list_priorities))
+        .route("/suggestions", get(handler::suggestions))
+}

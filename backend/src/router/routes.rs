@@ -35,6 +35,7 @@ pub fn build_router(state: AppState) -> Router {
         .nest("/analytics", report::router())
         .nest("/daily-goals", schedule::goals_router())
         .nest("/scheduled-activities", schedule::activities_router())
+        .nest("/scheduling", schedule::scheduling_router())
         .nest("/projects", projects)
         .layer(middleware::from_fn_with_state(
             state.clone(),

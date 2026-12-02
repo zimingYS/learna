@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.5.0"
+  version: "2.6.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -4579,6 +4579,53 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+
+  /api/v1/scheduling/priorities:
+    x-learna-module: schedule
+    x-learna-status: implemented
+    get:
+      tags: [schedule]
+      summary: 动态优先级评分
+      description: |
+        可解释规则评分：基础重要程度、截止紧迫度、阶段/任务缺口、近 7 天投入、
+        M02 临时标记与投入保障风险。分数只用于推荐，不覆盖用户设置的 importance_level。
+      responses:
+        "200":
+          description: 优先级列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SchedulingPriorityListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/scheduling/suggestions:
+    x-learna-module: schedule
+    x-learna-status: implemented
+    get:
+      tags: [schedule]
+      summary: 按日超载建议
+      description: |
+        比较当日每日目标与已安排计划活动，按优先级比例分配剩余分钟；不写任何计划活动。
+      parameters:
+        - name: date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+          description: 缺省为上海时区今天
+      responses:
+        "200":
+          description: 建议
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduleSuggestionEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
 
   /api/v1/analytics/plans:
     x-learna-module: report
@@ -10978,3 +11025,110 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/ScheduledActivityListData"
+    SchedulingPriorityItem:
+      type: object
+      required: [project_id, project_name, status, importance_level, priority_score,
+                 priority_reasons, deadline_risk, commitment_risk, confidence]
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        project_name:
+          type: string
+        status:
+          type: string
+        importance_level:
+          type: integer
+          minimum: 1
+          maximum: 5
+        priority_score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        priority_reasons:
+          type: array
+          items:
+            type: string
+        deadline_risk:
+          type: string
+          enum: [none, low, medium, high]
+        commitment_risk:
+          type: string
+          enum: [none, low, medium, high]
+        confidence:
+          type: string
+          enum: [low, medium, high]
+
+    SchedulingPriorityListData:
+      type: object
+      required: [items, generated_at]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SchedulingPriorityItem"
+        generated_at:
+          type: string
+          format: date-time
+
+    ScheduleSuggestionItem:
+      type: object
+      required: [project_id, project_name, priority_score, suggested_minutes, reason]
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        project_name:
+          type: string
+        priority_score:
+          type: integer
+        suggested_minutes:
+          type: integer
+        reason:
+          type: string
+
+    ScheduleSuggestionData:
+      type: object
+      required: [date, target_minutes, scheduled_minutes, remaining_minutes, over_budget,
+                 items, advice, generated_at]
+      properties:
+        date:
+          type: string
+          format: date
+        target_minutes:
+          type: integer
+        scheduled_minutes:
+          type: integer
+        remaining_minutes:
+          type: integer
+        over_budget:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScheduleSuggestionItem"
+        advice:
+          type: array
+          items:
+            type: string
+        generated_at:
+          type: string
+          format: date-time
+
+    SchedulingPriorityListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/SchedulingPriorityListData"
+
+    ScheduleSuggestionEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ScheduleSuggestionData"

@@ -140,3 +140,50 @@ export function deleteScheduledActivity(id: string): Promise<null> {
     method: "DELETE",
   });
 }
+export interface PriorityItem {
+  project_id: string;
+  project_name: string;
+  status: string;
+  importance_level: number;
+  priority_score: number;
+  priority_reasons: string[];
+  deadline_risk: string;
+  commitment_risk: string;
+  confidence: string;
+}
+
+export interface PriorityListData {
+  items: PriorityItem[];
+  generated_at: string;
+}
+
+export interface SuggestionItem {
+  project_id: string;
+  project_name: string;
+  priority_score: number;
+  suggested_minutes: number;
+  reason: string;
+}
+
+export interface ScheduleSuggestionData {
+  date: string;
+  target_minutes: number;
+  scheduled_minutes: number;
+  remaining_minutes: number;
+  over_budget: boolean;
+  items: SuggestionItem[];
+  advice: string[];
+  generated_at: string;
+}
+
+export function fetchSchedulingPriorities(): Promise<PriorityListData> {
+  return request<PriorityListData>({url: "/scheduling/priorities", method: "GET"});
+}
+
+export function fetchScheduleSuggestions(date: string): Promise<ScheduleSuggestionData> {
+  return request<ScheduleSuggestionData>({
+    url: "/scheduling/suggestions",
+    method: "GET",
+    params: {date},
+  });
+}

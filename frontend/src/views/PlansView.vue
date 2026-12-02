@@ -6,9 +6,11 @@ import {
   deleteScheduledActivity,
   fetchDailyGoals,
   fetchScheduledActivities,
+  fetchScheduleSuggestions,
   updateScheduledActivity,
   type DailyGoal,
   type ScheduleActivityStatus,
+  type ScheduleSuggestionData,
   type ScheduledActivity,
 } from "../api/schedule";
 import ActivityFormDialog from "../components/schedule/ActivityFormDialog.vue";
@@ -19,6 +21,7 @@ import {formatDateLabel, todayShanghai} from "./schedule/schedule-rules";
 const date = ref(todayShanghai());
 const goal = ref<DailyGoal | null>(null);
 const activities = ref<ScheduledActivity[]>([]);
+const suggestions = ref<ScheduleSuggestionData | null>(null);
 const projects = ref<ProjectItem[]>([]);
 const loading = ref(false);
 const error = ref("");
@@ -41,12 +44,14 @@ async function loadDay(): Promise<void> {
   loading.value = true;
   error.value = "";
   try {
-    const [goals, acts] = await Promise.all([
+    const [goals, acts, suggestionData] = await Promise.all([
       fetchDailyGoals({from: date.value, to: date.value}),
       fetchScheduledActivities({from: date.value, to: date.value}),
+      fetchScheduleSuggestions(date.value),
     ]);
     goal.value = goals.items.find((item) => item.goal_date === date.value) ?? null;
     activities.value = acts.items;
+    suggestions.value = suggestionData;
   } catch (err: unknown) {
     error.value = describeError(err);
   } finally {
@@ -103,6 +108,30 @@ async function onSaved(): Promise<void> {
         </label>
         <span class="date-label">{{ formatDateLabel(date) }}</span>
         <button class="pf-btn pf-btn--ghost" type="button" @click="loadDay">刷新</button>
+      </section>
+
+      <section v-if="suggestions" class="suggestion-panel">
+        <header>
+          <h2>优先级建议</h2>
+          <p>按重要程度、截止日期、阶段/任务缺口、近 7 天投入与调度配置生成；仅为推荐，不覆盖你的重要程度设置。</p>
+        </header>
+        <p v-if="suggestions.over_budget" class="suggestion-warning" role="status">
+          当前计划 {{ suggestions.scheduled_minutes }} 分钟，已超出每日目标
+          {{ suggestions.scheduled_minutes - suggestions.target_minutes }} 分钟。
+        </p>
+        <ul v-if="suggestions.advice.length > 0" class="advice-list">
+          <li v-for="advice in suggestions.advice" :key="advice">{{ advice }}</li>
+        </ul>
+        <ol v-if="suggestions.items.length > 0" class="priority-list">
+          <li v-for="item in suggestions.items" :key="item.project_id">
+            <span class="priority-name">{{ item.project_name }}</span>
+            <span class="priority-score">分数 {{ item.priority_score }}</span>
+            <span v-if="item.suggested_minutes > 0" class="priority-minutes">
+              建议 {{ item.suggested_minutes }} 分钟
+            </span>
+            <small>{{ item.reason }}</small>
+          </li>
+        </ol>
       </section>
 
       <DailyGoalPanel :goal="goal" :date="date" :loading="loading" @saved="loadDay"/>

@@ -10,7 +10,10 @@ use crate::modules::schedule::dto::{
     ScheduledActivityDto, ScheduledActivityListData, UpdateScheduledActivityRequest,
     UpsertDailyGoalRequest,
 };
-use crate::modules::schedule::{activity_service, goal_service};
+use crate::modules::schedule::priority_dto::{
+    PriorityListData, ScheduleSuggestionData, SuggestionQuery,
+};
+use crate::modules::schedule::{activity_service, goal_service, priority};
 use crate::shared::types::UserId;
 use crate::shared::{ApiReply, RequestId};
 
@@ -108,6 +111,27 @@ pub async fn delete_activity(
     let mut conn = state.db.acquire().await.expect("db");
     ApiReply(
         activity_service::delete(&mut conn, user_id.0, id).await,
+        req_id,
+    )
+}
+/// GET /scheduling/priorities
+pub async fn list_priorities(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+) -> ApiReply<PriorityListData> {
+    ApiReply(priority::list(&state.db, user_id.0).await, req_id)
+}
+
+/// GET /scheduling/suggestions?date=YYYY-MM-DD
+pub async fn suggestions(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Query(query): Query<SuggestionQuery>,
+) -> ApiReply<ScheduleSuggestionData> {
+    ApiReply(
+        priority::suggestions(&state.db, user_id.0, query.date.as_deref()).await,
         req_id,
     )
 }

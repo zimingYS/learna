@@ -196,7 +196,7 @@ fn parse_date_or(value: Option<&str>, default: NaiveDate) -> AppResult<NaiveDate
     }
 }
 
-fn china_today() -> NaiveDate {
+pub(crate) fn china_today() -> NaiveDate {
     let offset = FixedOffset::east_opt(8 * 3600).expect("UTC+8 是合法偏移");
     Utc::now().with_timezone(&offset).date_naive()
 }
