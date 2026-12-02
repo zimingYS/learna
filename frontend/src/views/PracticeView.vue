@@ -118,7 +118,7 @@ function formatDate(value: string | null): string {
         :result="result"
         @restart="restart"
       />
-      <PracticeSetup v-else :project-id="projectId" @started="onStarted"/>
+      <PracticeSetup v-else :preset-project-id="projectId" @started="onStarted"/>
 
       <section v-if="phase === 'setup'" class="history-panel">
         <header class="history-head">

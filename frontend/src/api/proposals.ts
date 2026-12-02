@@ -52,6 +52,7 @@ export interface ProposalListData {
 
 export interface ProposalQuery {
   status?: ProposalStatus;
+  project_id?: string;
   page?: number;
   page_size?: number;
 }

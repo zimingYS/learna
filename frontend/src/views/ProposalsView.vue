@@ -6,9 +6,11 @@ import {
   proposePlanAdjustment,
   rejectProposal,
   type ProposalItem,
+  type ProposalQuery,
   type ProposalStatus,
 } from "../api/proposals";
 import {describeError} from "../api/http";
+import {fetchProjects, type ProjectItem} from "../api/projects";
 import {useRefreshStore} from "../stores/refresh";
 import {
   PROPOSAL_STATUS_OPTIONS,
@@ -22,26 +24,38 @@ import {
 
 const items = ref<ProposalItem[]>([]);
 const total = ref(0);
+const projects = ref<ProjectItem[]>([]);
 const refresh = useRefreshStore();
 const loading = ref(false);
 const error = ref("");
 const notice = ref("");
 const statusFilter = ref<ProposalStatus | "">("pending");
+const projectFilter = ref("");
 const periodDays = ref(7);
 const generating = ref(false);
 const busyId = ref<string | null>(null);
 
-onMounted(load);
+onMounted(async () => {
+  await Promise.all([loadProjects(), load()]);
+});
+
+async function loadProjects(): Promise<void> {
+  try {
+    const data = await fetchProjects({page: 1, page_size: 100});
+    projects.value = data.items;
+  } catch (err: unknown) {
+    error.value = describeError(err);
+  }
+}
 
 async function load(): Promise<void> {
   loading.value = true;
   error.value = "";
   try {
-    const data = await fetchProposals(
-      statusFilter.value === ""
-        ? {page: 1, page_size: 50}
-        : {status: statusFilter.value, page: 1, page_size: 50},
-    );
+    const query: ProposalQuery = {page: 1, page_size: 50};
+    if (statusFilter.value !== "") query.status = statusFilter.value;
+    if (projectFilter.value !== "") query.project_id = projectFilter.value;
+    const data = await fetchProposals(query);
     items.value = data.items;
     total.value = data.total;
   } catch (err: unknown) {
@@ -135,6 +149,15 @@ async function decide(id: string, action: () => Promise<void>): Promise<void> {
             <option value="">全部</option>
             <option v-for="option in PROPOSAL_STATUS_OPTIONS" :key="option.value" :value="option.value">
               {{ option.label }}
+            </option>
+          </select>
+        </label>
+        <label class="filter-field">
+          <span>项目</span>
+          <select v-model="projectFilter" class="pf-input" @change="load">
+            <option value="">全部项目</option>
+            <option v-for="project in projects" :key="project.id" :value="project.id">
+              {{ project.name }}
             </option>
           </select>
         </label>

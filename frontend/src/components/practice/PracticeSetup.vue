@@ -17,7 +17,7 @@ import {
 } from "../../api/question";
 import {PHASE1_PRACTICE_MODES} from "../../views/practice/practice-rules";
 
-const props = defineProps<{projectId?: string}>();
+const props = defineProps<{presetProjectId?: string}>();
 const emit = defineEmits<{started: [data: PracticeStartData]}>();
 
 const mode = ref<PracticeMode>("random");
@@ -36,8 +36,8 @@ const loading = ref(false);
 const error = ref("");
 
 onMounted(async () => {
-  if (props.projectId !== undefined && props.projectId !== "") {
-    projectId.value = props.projectId;
+  if (props.presetProjectId !== undefined && props.presetProjectId !== "") {
+    projectId.value = props.presetProjectId;
   }
   await Promise.all([loadContents(), loadProjects(), loadQuestions(), loadQuestionSets()]);
 });

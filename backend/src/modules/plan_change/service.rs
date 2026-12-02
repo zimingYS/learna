@@ -24,6 +24,32 @@ const PROPOSAL_COLUMNS: &str = r#"
     created_at, reviewed_at, applied_at
 "#;
 
+// 项目筛选只使用可验证的目标关联：schedule_change → 计划活动，
+// roadmap_change → 路线或 payload 中的项目；其它类型在指定项目时不命中。
+// 项目归属由 owner_id 条件共同保证。
+const PROJECT_SCOPE_CONDITION: &str = r#"
+    ($3::uuid IS NULL OR (
+        proposal_type = 'schedule_change' AND EXISTS (
+            SELECT 1 FROM scheduled_activities sa
+            WHERE sa.id = change_proposals.target_id
+              AND sa.owner_id = change_proposals.owner_id
+              AND sa.project_id = $3
+        )
+    ) OR (
+        proposal_type = 'roadmap_change' AND (
+            EXISTS (
+                SELECT 1 FROM roadmaps r
+                WHERE r.id = change_proposals.target_id AND r.project_id = $3
+            ) OR EXISTS (
+                SELECT 1 FROM learning_projects p
+                WHERE p.id = $3
+                  AND p.owner_id = change_proposals.owner_id
+                  AND p.id::text = change_proposals.payload->>'project_id'
+            )
+        )
+    ))
+"#;
+
 pub async fn generate(
     state: &AppState,
     owner_id: Uuid,
@@ -203,22 +229,26 @@ pub async fn list(
         .map(|value| value.as_str().to_string());
     let (limit, offset) = rules::resolve_window(query.page, query.page_size);
 
-    let total = sqlx::query_scalar::<_, i64>(
+    let total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "SELECT COUNT(*)::BIGINT FROM change_proposals \
-         WHERE owner_id = $1 AND ($2::text IS NULL OR status = $2)",
-    )
+         WHERE owner_id = $1 AND ($2::text IS NULL OR status = $2) \
+           AND {PROJECT_SCOPE_CONDITION}"
+    )))
     .bind(owner_id)
     .bind(status.as_deref())
+    .bind(query.project_id)
     .fetch_one(&mut *conn)
     .await?;
 
     let rows = sqlx::query_as::<_, ProposalRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {PROPOSAL_COLUMNS} FROM change_proposals \
          WHERE owner_id = $1 AND ($2::text IS NULL OR status = $2) \
-         ORDER BY created_at DESC, id DESC LIMIT $3 OFFSET $4"
+           AND {PROJECT_SCOPE_CONDITION} \
+         ORDER BY created_at DESC, id DESC LIMIT $4 OFFSET $5"
     )))
     .bind(owner_id)
     .bind(status.as_deref())
+    .bind(query.project_id)
     .bind(limit)
     .bind(offset)
     .fetch_all(&mut *conn)

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.12.0"
+  version: "2.13.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -5342,6 +5342,15 @@ paths:
           in: query
           schema:
             $ref: "#/components/schemas/ProposalStatus"
+        - name: project_id
+          in: query
+          description: |
+            按项目过滤提案：`schedule_change` 匹配其目标计划活动的 project_id；
+            `roadmap_change` 匹配其目标路线或 payload 中的 project_id；
+            其它类型在指定 project_id 时不返回。项目必须属于当前用户，越权视为无匹配。
+          schema:
+            type: string
+            format: uuid
         - name: page
           in: query
           schema:

@@ -21,6 +21,7 @@ pub struct ProposeRequest {
 #[derive(Debug, Deserialize)]
 pub struct ProposalQuery {
     pub status: Option<String>,
+    pub project_id: Option<Uuid>,
     pub page: Option<i64>,
     pub page_size: Option<i64>,
 }
