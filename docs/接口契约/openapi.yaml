@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.11.0"
+  version: "2.12.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -82,6 +82,8 @@ tags:
     description: 里程碑（后端已实现 2026-11-27）
   - name: tasks
     description: 学习任务与前置依赖（后端已实现 2026-11-27）
+  - name: planning
+    description: 任务覆盖项目内容、计划活动与学习记录关联（后端已实现 2026-12-02）
   - name: contents
     description: 学习内容本体、内容关系与正文（后端已实现 2026-11-28）
   - name: content-tags
@@ -1778,6 +1780,83 @@ paths:
       responses:
         "200":
           description: 解除成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/projects/{project_id}/tasks/{task_id}/contents:
+    x-learna-module: learning-planning
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - $ref: "#/components/parameters/TaskId"
+    get:
+      tags: [planning]
+      summary: 任务覆盖的项目内容列表
+      description: 返回任务关联的项目内容摘要，按 sequence_no 升序（ADR-033 D-183）。
+      responses:
+        "200":
+          description: 关联列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskContentListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [planning]
+      summary: 关联项目内容到任务
+      description: |
+        校验 task.project_id = project_content.project_id，禁止跨项目关联；
+        relation_type 省略默认 required，sequence_no 省略默认 1（ADR-033 D-181/D-182）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTaskContentRequest"
+      responses:
+        "200":
+          description: 关联已建立
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskContentEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/projects/{project_id}/tasks/{task_id}/contents/{project_content_id}:
+    x-learna-module: learning-planning
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - $ref: "#/components/parameters/TaskId"
+      - name: project_content_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      tags: [planning]
+      summary: 解除任务与项目内容的关联
+      description: 删除关联行，任务与项目内容本身按各自规则处理（ADR-033 D-181）。
+      responses:
+        "200":
+          description: 解除成功（data 为 null）
           content:
             application/json:
               schema:
@@ -4657,6 +4736,12 @@ paths:
           in: query
           schema:
             $ref: "#/components/schemas/ScheduleActivityStatus"
+        - name: project_id
+          in: query
+          description: 按项目过滤（ADR-034 D-185）
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: 计划活动列表
@@ -4762,6 +4847,90 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+
+  /api/v1/scheduled-activities/{scheduled_activity_id}/sessions:
+    x-learna-module: schedule
+    x-learna-status: implemented
+    parameters:
+      - name: scheduled_activity_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [schedule]
+      summary: 计划活动已关联的学习记录
+      description: 返回该计划活动关联的学习记录摘要（Session 起止 / 时长 / 主要项目，ADR-035 D-191）。
+      responses:
+        "200":
+          description: 关联学习记录列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledActivitySessionListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [schedule]
+      summary: 关联学习记录到计划活动
+      description: |
+        校验计划活动与学习记录同属当前用户；关联不代表计划完成，不改变学习时长归属（ADR-035 D-192/D-193）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LinkActivitySessionRequest"
+      responses:
+        "200":
+          description: 关联已建立
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledActivitySessionEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/scheduled-activities/{scheduled_activity_id}/sessions/{session_id}:
+    x-learna-module: schedule
+    x-learna-status: implemented
+    parameters:
+      - name: scheduled_activity_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      tags: [schedule]
+      summary: 解除计划活动与学习记录的关联
+      description: 只删除链接，保留计划活动与学习记录（ADR-035 D-194）。
+      responses:
+        "200":
+          description: 解除成功（data 为 null）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /api/v1/scheduling/priorities:
     x-learna-module: schedule
@@ -7102,6 +7271,93 @@ components:
           format: uuid
         dependency_type:
           $ref: "#/components/schemas/DependencyType"
+
+    TaskContentRelationType:
+      type: string
+      description: |
+        任务与项目内容的关联类型，只表达计划意图，不等同掌握等级或任务完成条件（ADR-033 D-182）。
+      enum: [required, supporting, practice]
+
+    TaskContentItem:
+      type: object
+      description: 任务覆盖的项目内容摘要（ADR-033 D-183）
+      required:
+        - project_content_id
+        - content_id
+        - title
+        - current_status
+        - relation_type
+        - sequence_no
+        - created_at
+      properties:
+        project_content_id:
+          type: string
+          format: uuid
+        content_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        target_mastery_level:
+          type: ["integer", "null"]
+        current_status:
+          $ref: "#/components/schemas/ProjectContentStatus"
+        relation_type:
+          $ref: "#/components/schemas/TaskContentRelationType"
+        sequence_no:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+
+    TaskContentListData:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaskContentItem"
+        total:
+          type: integer
+          format: int64
+
+    TaskContentEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/TaskContentItem"
+
+    TaskContentListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/TaskContentListData"
+
+    CreateTaskContentRequest:
+      type: object
+      description: |
+        关联一个项目内容到任务；项目、任务、内容归属全部校验，禁止跨项目关联（ADR-033 D-181）。
+        relation_type 省略默认 required，sequence_no 省略默认 1。
+      required: [project_content_id]
+      properties:
+        project_content_id:
+          type: string
+          format: uuid
+        relation_type:
+          $ref: "#/components/schemas/TaskContentRelationType"
+          default: required
+        sequence_no:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 1
 
     # ==================== 学习内容域：枚举 ====================
 
@@ -11404,6 +11660,9 @@ components:
         content_id:
           type: ["string", "null"]
           format: uuid
+        project_id:
+          type: ["string", "null"]
+          format: uuid
         title:
           type: ["string", "null"]
         status:
@@ -11449,6 +11708,9 @@ components:
         content_id:
           type: ["string", "null"]
           format: uuid
+        project_id:
+          type: ["string", "null"]
+          format: uuid
         allow_conflict:
           type: boolean
           default: false
@@ -11476,6 +11738,9 @@ components:
         allow_conflict:
           type: boolean
           default: false
+        project_id:
+          type: ["string", "null"]
+          format: uuid
 
     ScheduledActivityEnvelope:
       allOf:
@@ -11494,6 +11759,72 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/ScheduledActivityListData"
+
+    ScheduledActivitySessionItem:
+      type: object
+      description: 计划活动已关联的学习记录摘要（ADR-035 D-191）
+      required:
+        - learning_session_id
+        - linked_at
+        - started_at
+        - ended_at
+        - duration_minutes
+      properties:
+        learning_session_id:
+          type: string
+          format: uuid
+        linked_at:
+          type: string
+          format: date-time
+        title:
+          type: ["string", "null"]
+        started_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: string
+          format: date-time
+        duration_minutes:
+          type: integer
+        primary_project_id:
+          type: ["string", "null"]
+          format: uuid
+
+    ScheduledActivitySessionListData:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScheduledActivitySessionItem"
+
+    ScheduledActivitySessionEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ScheduledActivitySessionItem"
+
+    ScheduledActivitySessionListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ScheduledActivitySessionListData"
+
+    LinkActivitySessionRequest:
+      type: object
+      required: [learning_session_id]
+      properties:
+        learning_session_id:
+          type: string
+          format: uuid
+
     SchedulingPriorityItem:
       type: object
       required: [project_id, project_name, status, importance_level, priority_score,

@@ -15,6 +15,10 @@ import {
   taskStatusTargets,
 } from "../../views/planning/planning-rules";
 
+const props = defineProps<{ showContents?: boolean }>();
+
+const emit = defineEmits<{ openContents: [task: TaskItem] }>();
+
 const store = usePlanningStore();
 
 const formOpen = ref(false);
@@ -179,6 +183,14 @@ function ownerLabel(task: TaskItem): string {
             </option>
           </select>
 
+          <button
+            v-if="props.showContents"
+            class="link-btn"
+            type="button"
+            @click="emit('openContents', task)"
+          >
+            关联内容
+          </button>
           <button class="link-btn" type="button" @click="openDependencies(task)">依赖</button>
           <button class="link-btn" type="button" @click="openEdit(task)">编辑</button>
           <button class="link-btn link-btn--danger" type="button" @click="pendingDelete = task">

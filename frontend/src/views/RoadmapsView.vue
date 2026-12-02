@@ -2,12 +2,14 @@
 import {computed, onMounted, ref} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import {fetchProjects, type ProjectItem} from "../api/projects";
+import type {TaskItem} from "../api/planning";
 import {describeError} from "../api/http";
 import {generateAiRoadmap} from "../api/ai";
 import {usePlanningStore} from "../stores/planning";
 import GoalPanel from "../components/planning/GoalPanel.vue";
 import RoadmapPanel from "../components/planning/RoadmapPanel.vue";
 import StageBoard from "../components/planning/StageBoard.vue";
+import TaskContentsDialog from "../components/planning/TaskContentsDialog.vue";
 import TaskPanel from "../components/planning/TaskPanel.vue";
 
 type Tab = "goals" | "roadmaps" | "tasks";
@@ -29,6 +31,8 @@ const tab = ref<Tab>("roadmaps");
 const aiGenerating = ref(false);
 const aiMessage = ref("");
 const aiError = ref("");
+const contentsTask = ref<TaskItem | null>(null);
+const contentsOpen = ref(false);
 
 const currentProject = computed(
   () => projects.value.find((item) => item.id === store.projectId) ?? null,
@@ -120,6 +124,11 @@ async function selectTab(next: Tab): Promise<void> {
   } else if (next === "tasks") {
     await store.loadTasks();
   }
+}
+
+function openTaskContents(task: TaskItem): void {
+  contentsTask.value = task;
+  contentsOpen.value = true;
 }
 
 onMounted(async () => {
@@ -222,9 +231,20 @@ function onProjectChange(event: Event): void {
         </div>
 
         <article v-else class="card-block">
-          <TaskPanel/>
+          <TaskPanel
+            :show-contents="isProjectWorkspace"
+            @open-contents="openTaskContents"
+          />
         </article>
       </section>
+
+      <TaskContentsDialog
+        v-if="isProjectWorkspace"
+        :open="contentsOpen"
+        :project-id="store.projectId ?? ''"
+        :task="contentsTask"
+        @close="contentsOpen = false"
+      />
 
       <p v-if="currentProject" class="footnote">
         {{ currentProject.name }} · 重要程度 I{{ currentProject.importance_level }} ·
