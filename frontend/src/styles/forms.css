@@ -43,11 +43,11 @@
   height: 42px;
   padding: 0 13px;
 
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   outline: none;
 
-  background: var(--surface-muted);
+  background: var(--surface);
   color: var(--ink-1);
 
   font-family: inherit;
@@ -140,8 +140,8 @@ textarea.pf-input {
 }
 
 .pf-btn--primary {
-  background: var(--brand);
-  box-shadow: 0 8px 18px -10px rgb(79 70 229 / 70%);
+  background: var(--brand-grad);
+  box-shadow: 0 10px 22px -12px rgb(59 130 246 / 72%);
   color: #fff;
 }
 
@@ -157,8 +157,9 @@ textarea.pf-input {
 }
 
 .pf-btn--ghost:hover:not(:disabled) {
-  border-color: #d3dbf0;
-  background: var(--surface-muted);
+  border-color: #cfdcf3;
+  background: var(--brand-soft);
+  color: var(--brand-strong);
 }
 
 .pf-btn--danger {

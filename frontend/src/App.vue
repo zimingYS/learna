@@ -252,11 +252,11 @@ async function handleLogout(): Promise<void> {
   flex-shrink: 0;
   flex-direction: column;
 
-  width: 236px;
+  width: 224px;
   height: 100vh;
-  padding: 22px 14px 16px;
+  padding: 24px 14px 18px;
 
-  border-right: 1px solid var(--line);
+  border-right: 1px solid rgb(233 238 247 / 80%);
   background: var(--surface);
   overflow-y: auto;
 }
@@ -280,19 +280,18 @@ async function handleLogout(): Promise<void> {
   align-items: center;
   justify-content: center;
 
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
 
-  border-radius: 10px;
+  border-radius: 11px;
 
-  background: linear-gradient(140deg, #6d6df6, var(--brand));
-  box-shadow: 0 6px 14px -6px rgb(79 70 229 / 55%);
-  color: #fff;
+  background: transparent;
+  color: var(--brand);
 }
 
 .brand-mark svg {
-  width: 19px;
-  height: 19px;
+  width: 24px;
+  height: 24px;
 }
 
 .brand-name {
@@ -305,16 +304,16 @@ async function handleLogout(): Promise<void> {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .sidebar-nav a {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
 
-  min-height: 42px;
-  padding: 0 12px;
+  min-height: 44px;
+  padding: 0 13px;
 
   border-radius: var(--radius-sm);
 
@@ -337,12 +336,12 @@ async function handleLogout(): Promise<void> {
 
 .sidebar-nav a:hover {
   background: var(--surface-muted);
-  color: var(--brand);
+  color: var(--ink-1);
 }
 
 .sidebar-nav a.router-link-active {
   background: var(--brand-soft);
-  color: var(--brand);
+  color: var(--brand-strong);
   font-weight: 600;
 }
 
@@ -363,9 +362,9 @@ async function handleLogout(): Promise<void> {
 }
 
 .quote-card {
-  padding: 14px;
+  padding: 16px;
   border-radius: var(--radius-md);
-  background: linear-gradient(150deg, #fafaff, #f2f0ff);
+  background: linear-gradient(160deg, #f7faff, #edf4ff);
   color: var(--ink-3);
 }
 
@@ -461,11 +460,11 @@ async function handleLogout(): Promise<void> {
   justify-content: space-between;
   gap: 20px;
 
-  min-height: 62px;
-  padding: 14px 36px 12px;
+  min-height: 66px;
+  padding: 16px 40px 12px;
 
-  background: rgb(249 250 255 / 72%);
-  backdrop-filter: blur(12px);
+  background: rgb(244 247 252 / 82%);
+  backdrop-filter: blur(14px);
 }
 
 .crumb {
@@ -530,7 +529,7 @@ async function handleLogout(): Promise<void> {
 
   border-radius: 50%;
 
-  background: linear-gradient(140deg, #7d7cf8, var(--brand));
+  background: var(--brand-grad);
   color: #fff;
 
   font-size: 12px;
@@ -615,7 +614,7 @@ async function handleLogout(): Promise<void> {
 
   min-width: 0;
   min-height: 0;
-  padding: 26px 36px 52px;
+  padding: 24px 40px 56px;
 }
 
 .content--blank {
@@ -637,11 +636,11 @@ async function handleLogout(): Promise<void> {
   }
 
   .topbar {
-    padding: 12px 20px 0;
+    padding: 14px 24px 8px;
   }
 
   .content {
-    padding: 22px 20px 40px;
+    padding: 20px 24px 44px;
   }
 }
 

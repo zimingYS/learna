@@ -402,7 +402,7 @@ onMounted(async () => {
   border: none;
   border-radius: var(--radius-sm);
 
-  background: linear-gradient(140deg, #6d6df6, var(--brand));
+  background: var(--brand-grad);
   color: #fff;
 
   font-family: inherit;

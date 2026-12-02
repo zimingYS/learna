@@ -171,8 +171,8 @@ onMounted(() => {
 
   border-radius: 9px;
 
-  background: linear-gradient(140deg, #6d6df6, var(--brand));
-  box-shadow: 0 6px 14px -6px rgb(79 70 229 / 55%);
+  background: var(--brand-grad);
+  box-shadow: 0 8px 18px -8px rgb(59 130 246 / 60%);
   color: #fff;
 }
 
@@ -262,8 +262,8 @@ onMounted(() => {
   border: none;
   border-radius: var(--radius-pill);
 
-  background: linear-gradient(135deg, #6d6df6, var(--brand));
-  box-shadow: 0 10px 22px -12px rgb(79 70 229 / 85%);
+  background: var(--brand-grad);
+  box-shadow: 0 12px 24px -12px rgb(59 130 246 / 80%);
   color: #fff;
 
   font-size: 14px;
@@ -274,7 +274,7 @@ onMounted(() => {
 }
 
 .submit-btn:hover {
-  box-shadow: 0 14px 26px -12px rgb(79 70 229 / 90%);
+  box-shadow: 0 16px 28px -12px rgb(59 130 246 / 85%);
   transform: translateY(-1px);
 }
 

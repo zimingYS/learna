@@ -99,7 +99,7 @@ const emit = defineEmits<{
   border-radius: 9px;
 
   background: var(--brand);
-  box-shadow: 0 3px 10px rgb(79 70 229 / 22%);
+  box-shadow: 0 3px 10px rgb(59 130 246 / 22%);
   color: #fff;
 
   font-size: 14px;

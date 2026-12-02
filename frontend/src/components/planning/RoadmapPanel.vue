@@ -297,7 +297,7 @@ async function remove(): Promise<void> {
 
 .roadmap-item--active {
   border-color: #c9cffa;
-  box-shadow: 0 0 0 3px rgb(79 70 229 / 8%);
+  box-shadow: 0 0 0 3px rgb(59 130 246 / 8%);
 }
 
 .roadmap-item--muted {

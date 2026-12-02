@@ -170,7 +170,7 @@ onMounted(() => {
   border-radius: var(--radius-pill);
 
   background: var(--brand);
-  box-shadow: 0 10px 22px -12px rgb(79 70 229 / 80%);
+  box-shadow: 0 10px 22px -12px rgb(59 130 246 / 75%);
   color: #fff;
 
   font-size: 14px;
