@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onBeforeUnmount, onMounted, ref, watch} from "vue";
+import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {useRoute} from "vue-router";
 import {
   fetchContentAnalysis,
@@ -34,6 +34,11 @@ const routeProjectId =
   typeof route.params.projectId === "string" ? route.params.projectId : "";
 const projects = ref<ProjectItem[]>([]);
 const selectedProjectId = ref(routeProjectId);
+
+const isProjectView = computed(() => routeProjectId !== "");
+const inProgressProjectCount = computed(
+  () => projects.value.filter((project) => project.status === "active").length,
+);
 
 const dashboard = ref<DashboardData | null>(null);
 const dashboardLoading = ref(false);
@@ -192,8 +197,12 @@ function selectProject(id: string): void {
     <div class="reports-container">
       <header class="page-header">
         <div>
-          <h1>报告</h1>
-          <p>
+          <h1>{{ isProjectView ? "项目分析" : "报告" }}</h1>
+          <p v-if="isProjectView">
+            只读统计：当前项目的时间投入、任务与阶段进度、内容掌握分布与薄弱项。
+            时区固定为 Asia/Shanghai；默认最近 7 天，最长 365 天。
+          </p>
+          <p v-else>
             只读统计：学习时长、按日 / 按周 / 按月趋势、项目投入与任务/阶段进度、内容掌握分布。
             时区固定为 Asia/Shanghai；默认最近 7 天，最长 365 天。
           </p>
@@ -223,7 +232,12 @@ function selectProject(id: string): void {
         <span class="filter-hint">留空则默认最近 7 天</span>
       </section>
 
-      <DashboardPanel :data="dashboard" :loading="dashboardLoading"/>
+      <DashboardPanel
+        v-if="!isProjectView"
+        :data="dashboard"
+        :loading="dashboardLoading"
+        :in-progress-count="inProgressProjectCount"
+      />
 
       <div class="analysis-grid">
         <ProjectPanel
@@ -231,6 +245,7 @@ function selectProject(id: string): void {
           :loading="projectLoading"
           :projects="projects"
           :selected-id="selectedProjectId"
+          :locked="isProjectView"
           @select="selectProject"
         />
         <ContentPanel
@@ -238,13 +253,14 @@ function selectProject(id: string): void {
           :loading="contentLoading"
           :projects="projects"
           :selected-id="selectedProjectId"
+          :locked="isProjectView"
           @select="selectProject"
         />
       </div>
 
-      <ReviewLoadPanel :data="reviewLoad" :loading="reviewLoading"/>
-      <PlanAnalysisPanel :data="planData" :loading="planLoading"/>
-      <LifePanel :data="lifeData" :loading="lifeLoading"/>
+      <ReviewLoadPanel v-if="!isProjectView" :data="reviewLoad" :loading="reviewLoading"/>
+      <PlanAnalysisPanel v-if="!isProjectView" :data="planData" :loading="planLoading"/>
+      <LifePanel v-if="!isProjectView" :data="lifeData" :loading="lifeLoading"/>
     </div>
   </main>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {computed} from "vue";
 import type {DashboardData} from "../../api/analytics";
 import {
   barPercent,
@@ -10,7 +11,12 @@ import {
 const props = defineProps<{
   data: DashboardData | null;
   loading: boolean;
+  inProgressProjectCount?: number;
 }>();
+
+const hasTrend = computed(
+  () => props.data !== null && maxSeriesMinutes(props.data.daily_series) > 0,
+);
 
 function barHeight(minutes: number): number {
   if (props.data === null) return 0;
@@ -46,11 +52,21 @@ function barHeight(minutes: number): number {
           <span class="summary-label">活跃项目</span>
           <span class="summary-value">{{ data.summary.active_project_count }} 个</span>
         </div>
+        <div class="summary-card">
+          <span class="summary-label">进行中项目</span>
+          <span class="summary-value">{{ inProgressProjectCount ?? 0 }} 个</span>
+        </div>
       </div>
 
+      <p class="def-note">
+        学习活动＝区间内创建的学习记录条数（含 0 分钟记录）；活跃天数＝有学习记录的日期数；
+        活跃项目＝区间内有学习记录的项目（未归属项目的记录不计入）；进行中项目＝当前状态为「进行中」的项目。
+      </p>
+
       <div class="trend-block">
-        <h3>每日学习趋势</h3>
-        <div class="bars">
+        <h3>学习趋势</h3>
+        <p v-if="!hasTrend" class="muted">区间内暂无学习记录，暂不绘制趋势图。</p>
+        <div v-else class="bars">
           <div v-for="point in data.daily_series" :key="point.date" class="bar-column">
             <div class="bar-track">
               <div
@@ -109,9 +125,16 @@ function barHeight(minutes: number): number {
 
 .summary-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
   margin-top: 16px;
+}
+
+.def-note {
+  margin: 10px 0 0;
+  color: var(--ink-4);
+  font-size: 11.5px;
+  line-height: 1.6;
 }
 
 .summary-card {

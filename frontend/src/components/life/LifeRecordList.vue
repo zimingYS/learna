@@ -33,7 +33,8 @@ const emit = defineEmits<{
 
     <p v-if="loading" class="panel-state">加载中…</p>
     <p v-else-if="items.length === 0" class="panel-state">
-      暂无{{ LIFE_TYPE_LABELS[recordType] }}记录。生活记录是可选的，不影响学习功能。
+      暂无{{ LIFE_TYPE_LABELS[recordType] }}记录。可点击右上角「新建记录」逐条添加，或在工具栏使用「批量导入」。
+      生活记录是可选的，不影响学习功能。
     </p>
 
     <ul v-else class="item-list">
