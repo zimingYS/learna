@@ -100,7 +100,7 @@ pub async fn start(
         ensure_content_owned(&mut tx, owner_id, content_id).await?;
     }
     if let Some(question_set_id) = req.question_set_id {
-        ensure_question_set_owned(&mut tx, owner_id, question_set_id).await?;
+        ensure_question_set_owned(&mut tx, owner_id, question_set_id, req.project_id).await?;
     }
     if let Some(learning_session_id) = req.learning_session_id {
         ensure_learning_session_owned(&mut tx, owner_id, learning_session_id).await?;
@@ -622,16 +622,22 @@ async fn ensure_question_set_owned(
     tx: &mut Transaction<'_, Postgres>,
     owner_id: Uuid,
     set_id: Uuid,
+    project_id: Option<Uuid>,
 ) -> AppResult<()> {
-    let found: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM question_sets WHERE id = $1 AND owner_id = $2)",
+    let set_project_id = sqlx::query_scalar::<_, Option<Uuid>>(
+        "SELECT project_id FROM question_sets WHERE id = $1 AND owner_id = $2",
     )
     .bind(set_id)
     .bind(owner_id)
-    .fetch_one(&mut **tx)
-    .await?;
-    if !found {
-        return Err(AppError::NotFound("题组不存在".to_string()));
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or_else(|| AppError::NotFound("题组不存在".to_string()))?;
+
+    // 题组是显式题目来源，但项目内练习不能引用其他项目的题组（通用题组仍可用）
+    if let (Some(set_project_id), Some(project_id)) = (set_project_id, project_id)
+        && set_project_id != project_id
+    {
+        return Err(AppError::Validation("题组不属于当前项目".to_string()));
     }
     Ok(())
 }

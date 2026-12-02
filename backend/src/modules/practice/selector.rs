@@ -1,7 +1,7 @@
 //! 练习抽题策略：按模式选择题目并锁定当前版本。
 //!
 //! 抽题只读 `questions` / `question_versions` / `question_options` /
-//! `question_knowledge_points` / `wrong_question_states`，不写任何表。
+//! `question_knowledge_points` / `project_contents` / `wrong_question_states`，不写任何表。
 
 use std::collections::HashMap;
 
@@ -28,6 +28,10 @@ pub struct SelectedQuestion {
 /// `knowledge_point` / `random` 只抽 `approved` 且未归档题；
 /// `custom` 允许未审核题（临时练习），但已归档题返回 422；
 /// `wrong_question` 从 active 错题状态抽题，不限制审核状态。
+///
+/// `project_id` 存在时按项目题池过滤：`random` 只抽知识点内容已关联到该项目的题，
+/// `knowledge_point` 要求 `content_id` 已关联到该项目；`custom` / `question_set`
+/// 保持显式题目语义，不做内容过滤。
 #[allow(clippy::too_many_arguments)]
 pub async fn pick(
     conn: &mut PgConnection,
@@ -56,10 +60,15 @@ pub async fn pick(
                        SELECT 1 FROM question_knowledge_points qkp \
                        WHERE qkp.question_id = q.id AND qkp.content_id = $2 \
                    ) \
-                 ORDER BY random() LIMIT $3",
+                   AND ($3::uuid IS NULL OR EXISTS ( \
+                       SELECT 1 FROM project_contents pc \
+                       WHERE pc.project_id = $3 AND pc.content_id = $2 \
+                   )) \
+                 ORDER BY random() LIMIT $4",
             )
             .bind(owner_id)
             .bind(content_id)
+            .bind(project_id)
             .bind(question_count)
             .fetch_all(&mut *conn)
             .await?
@@ -73,9 +82,15 @@ pub async fn pick(
                      WHERE question_id = q.id ORDER BY version_no DESC LIMIT 1 \
                  ) v ON true \
                  WHERE q.owner_id = $1 AND q.review_status = 'approved' AND q.archived_at IS NULL \
-                 ORDER BY random() LIMIT $2",
+                   AND ($2::uuid IS NULL OR EXISTS ( \
+                       SELECT 1 FROM question_knowledge_points qkp \
+                       JOIN project_contents pc ON pc.content_id = qkp.content_id \
+                       WHERE qkp.question_id = q.id AND pc.project_id = $2 \
+                   )) \
+                 ORDER BY random() LIMIT $3",
             )
             .bind(owner_id)
+            .bind(project_id)
             .bind(question_count)
             .fetch_all(&mut *conn)
             .await?
