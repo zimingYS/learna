@@ -12,44 +12,71 @@ const router = useRouter();
 
 // 侧栏导航：图标路径与 docs/产品需求/设计稿/UI概念图-首页仪表盘.png 保持同一线性风格
 const navItems: { to: string; label: string; paths: string[] }[] = [
-  { to: "/dashboard", label: "首页", paths: ["m3 10.5 9-7 9 7", "M5 9.5V20h14V9.5"] },
+  {to: "/dashboard", label: "首页", paths: ["m3 10.5 9-7 9 7", "M5 9.5V20h14V9.5"]},
   {
     to: "/projects",
-    label: "学习项目",
+    label: "我的项目",
     paths: [
       "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
     ],
   },
   {
-    to: "/contents",
-    label: "学习内容",
-    paths: ["M12 3 3 8l9 5 9-5-9-5Z", "M3 14l9 5 9-5"],
-  },
-  {
-    to: "/roadmaps",
-    label: "规划工作台",
-    paths: ["m9 4 6 2 6-2v12l-6 2-6-2-6 2V6Z", "M9 4v12M15 6v12"],
-  },
-  {
-    to: "/sessions",
-    label: "学习活动",
-    paths: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z", "M12 7.5V12l3 2"],
-  },
-  {
-    to: "/mastery",
-    label: "掌握度评价",
-    paths: ["M4 19h16", "m6 15 4-4 3 3 5-6"],
-  },
-  {
-    to: "/overall-mastery",
-    label: "总体掌握",
-    paths: ["M4 19h16", "M7 16l3-5 3 3 4-7", "M4 4v15"],
+    to: "/today",
+    label: "今日计划",
+    paths: [
+      "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z",
+      "M8 3v4M16 3v4M4 10h16",
+    ],
   },
   {
     to: "/reviews",
-    label: "复习管理",
+    label: "复习中心",
     paths: ["M3 12a9 9 0 1 0 9-9", "M3 4v5h5", "M12 8v4l3 2"],
   },
+  {
+    to: "/knowledge",
+    label: "知识库",
+    paths: ["M12 3 3 8l9 5 9-5-9-5Z", "M3 14l9 5 9-5"],
+  },
+  {
+    to: "/sessions",
+    label: "学习记录",
+    paths: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z", "M12 7.5V12l3 2"],
+  },
+  {
+    to: "/reports",
+    label: "数据分析",
+    paths: ["M6 20v-6M12 20V6M18 20v-9", "M3 20h18"],
+  },
+  {
+    to: "/life",
+    label: "生活记录",
+    paths: ["M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11Z"],
+  },
+  {
+    to: "/ai",
+    label: "AI 助手",
+    paths: [
+      "M12 3.5 13.9 8.6 19 10.5l-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9Z",
+      "M18.5 15.5l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7Z",
+    ],
+  },
+  {
+    to: "/proposals",
+    label: "提案中心",
+    paths: ["M9 11l3 3L22 4", "M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"],
+  },
+  {
+    to: "/settings",
+    label: "设置",
+    paths: [
+      "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
+      "M10.3 3h3.4l.4 2.2 2 1.2 2.1-.8 1.7 2.9-1.6 1.6v2.4l1.6 1.6-1.7 2.9-2.1-.8-2 1.2-.4 2.2h-3.4l-.4-2.2-2-1.2-2.1.8-1.7-2.9 1.6-1.6v-2.4L3.1 8.5l1.7-2.9 2.1.8 2-1.2Z",
+    ],
+  },
+];
+
+const secondaryNavItems: { to: string; label: string; paths: string[] }[] = [
   {
     to: "/questions",
     label: "题库",
@@ -61,49 +88,14 @@ const navItems: { to: string; label: string; paths: string[] }[] = [
     paths: ["M5 4h14v16H5Z", "M8 8h8M8 12h8M8 16h5"],
   },
   {
-    to: "/practice",
-    label: "练习",
-    paths: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z", "M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z", "M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"],
-  },
-  {
     to: "/artifacts",
-    label: "成果档案",
+    label: "全部成果",
     paths: ["M3 7l9-4 9 4-9 4-9-4Z", "M3 7v10l9 4 9-4V7", "M12 11v10"],
   },
   {
-    to: "/plans",
-    label: "学习计划",
-    paths: [
-      "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z",
-      "M8 3v4M16 3v4M4 10h16",
-    ],
-  },
-  {
-    to: "/life",
-    label: "生活记录",
-    paths: ["M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11Z"],
-  },
-  {
-    to: "/ai",
-    label: "AI 分析",
-    paths: [
-      "M12 3.5 13.9 8.6 19 10.5l-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9Z",
-      "M18.5 15.5l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7Z",
-    ],
-  },
-  {
-    to: "/proposals",
-    label: "AI 提案",
-    paths: ["M9 11l3 3L22 4", "M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"],
-  },
-  { to: "/reports", label: "报告", paths: ["M6 20v-6M12 20V6M18 20v-9", "M3 20h18"] },
-  {
-    to: "/settings",
-    label: "设置",
-    paths: [
-      "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
-      "M10.3 3h3.4l.4 2.2 2 1.2 2.1-.8 1.7 2.9-1.6 1.6v2.4l1.6 1.6-1.7 2.9-2.1-.8-2 1.2-.4 2.2h-3.4l-.4-2.2-2-1.2-2.1.8-1.7-2.9 1.6-1.6v-2.4L3.1 8.5l1.7-2.9 2.1.8 2-1.2Z",
-    ],
+    to: "/overall-mastery",
+    label: "个人总体掌握",
+    paths: ["M4 19h16", "M7 16l3-5 3 3 4-7", "M4 4v15"],
   },
 ];
 
@@ -147,6 +139,28 @@ async function handleLogout(): Promise<void> {
 
         <nav class="sidebar-nav">
           <RouterLink v-for="item in navItems" :key="item.to" :to="item.to">
+            <svg
+              aria-hidden="true"
+              class="nav-icon"
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.7"
+              viewBox="0 0 24 24"
+            >
+              <path v-for="path in item.paths" :key="path" :d="path"/>
+            </svg>
+            <span>{{ item.label }}</span>
+          </RouterLink>
+
+          <p class="nav-section-label">知识资产</p>
+          <RouterLink
+            v-for="item in secondaryNavItems"
+            :key="item.to"
+            class="sidebar-nav-secondary"
+            :to="item.to"
+          >
             <svg
               aria-hidden="true"
               class="nav-icon"
@@ -329,6 +343,20 @@ async function handleLogout(): Promise<void> {
   height: 18px;
 
   opacity: 0.78;
+}
+
+.nav-section-label {
+  margin: 14px 13px 4px;
+  color: var(--ink-4);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.6px;
+}
+
+.sidebar-nav-secondary {
+  min-height: 36px !important;
+  padding-left: 13px !important;
+  font-size: 12.5px !important;
 }
 
 .sidebar-nav a:hover {
