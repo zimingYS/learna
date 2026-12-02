@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onMounted, ref} from "vue";
+import {computed, onMounted, ref} from "vue";
 import ProjectCard from "../components/projects/ProjectCard.vue";
 import ProjectFormDialog from "../components/projects/ProjectFormDialog.vue";
 import ProjectGridSkeleton from "../components/projects/ProjectGridSkeleton.vue";
@@ -9,6 +9,17 @@ import {useProjectsStore} from "../stores/projects";
 import {PROJECT_STATUS_OPTIONS} from "./projects/project-rules";
 
 const store = useProjectsStore();
+const keyword = ref("");
+
+const visibleItems = computed(() => {
+  const query = keyword.value.trim().toLowerCase();
+  if (query === "") {
+    return store.items;
+  }
+  return store.items.filter((item) => {
+    return item.name.toLowerCase().includes(query) || (item.description ?? "").toLowerCase().includes(query);
+  });
+});
 
 const showCreate = ref(false);
 
@@ -26,6 +37,7 @@ async function handleSaved(project: ProjectItem): Promise<void> {
   showCreate.value = false;
 
   // 新项目默认是 draft；当前筛选若只显示其他状态，创建后必须回到全部，避免"创建成功但看不见"
+  keyword.value = "";
   if (store.status !== "all" && store.status !== project.status) {
     await store.setStatus("all");
   } else {
@@ -67,6 +79,14 @@ onMounted(() => {
           </button>
         </div>
 
+        <input
+          v-model="keyword"
+          class="project-search"
+          type="search"
+          placeholder="搜索项目名称或描述"
+          aria-label="搜索项目"
+        >
+
         <label v-if="store.status === 'all'" class="archive-toggle">
           <input
             :checked="store.includeArchived"
@@ -88,9 +108,14 @@ onMounted(() => {
 
       <ProjectGridSkeleton v-if="store.loading && store.items.length === 0"/>
 
-      <section v-else-if="store.items.length > 0" class="project-grid">
-        <ProjectCard v-for="project in store.items" :key="project.id" :project="project"/>
+      <section v-else-if="store.items.length > 0 && visibleItems.length > 0" class="project-grid">
+        <ProjectCard v-for="project in visibleItems" :key="project.id" :project="project"/>
       </section>
+
+      <div v-else-if="keyword.trim() !== '' && store.items.length > 0" class="search-empty">
+        <p>没有匹配的项目</p>
+        <button class="clear-search" type="button" @click="keyword = ''">清除搜索</button>
+      </div>
 
       <ProjectsEmptyState
         v-else
@@ -235,6 +260,40 @@ onMounted(() => {
   box-shadow: var(--shadow-xs);
 }
 
+.project-search {
+  width: 260px;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink-1);
+  font: inherit;
+}
+
+.project-search:focus {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--brand-ring);
+  outline: none;
+}
+
+.search-empty {
+  padding: 60px 20px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  color: var(--ink-3);
+  text-align: center;
+}
+
+.clear-search {
+  padding: 7px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--brand-strong);
+  cursor: pointer;
+}
+
 .status-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -267,6 +326,8 @@ onMounted(() => {
   color: var(--brand);
   font-weight: 600;
 }
+
+.search-empty p { margin: 0 0 12px; }
 
 .archive-toggle {
   display: inline-flex;

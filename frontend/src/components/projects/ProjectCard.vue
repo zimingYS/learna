@@ -44,10 +44,10 @@ const isOverdue = computed(() => {
 </script>
 
 <template>
-  <RouterLink :class="{'project-card--archived': isArchived}" :to="`/projects/${project.id}`"
-              class="project-card">
+  <article :class="{'project-card--archived': isArchived}" class="project-card">
     <div class="card-head">
-      <div class="type-icon">
+      <RouterLink class="project-main" :to="`/projects/${project.id}`">
+        <div class="type-icon">
         <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
              stroke-linejoin="round" stroke-width="1.7" viewBox="0 0 24 24">
           <path v-for="path in iconPaths" :key="path" :d="path"/>
@@ -58,6 +58,7 @@ const isOverdue = computed(() => {
         <h3 class="project-name">{{ project.name }}</h3>
         <p class="project-type">{{ typeLabel }}</p>
       </div>
+      </RouterLink>
 
       <ProjectStatusBadge :status="project.status"/>
     </div>
@@ -86,9 +87,14 @@ const isOverdue = computed(() => {
 
     <div class="card-foot">
       <span class="updated-at">更新于 {{ formatDateTime(project.updated_at) }}</span>
-      <span class="enter-link">查看详情<span aria-hidden="true">→</span></span>
+      <span class="card-actions">
+        <RouterLink :to="`/projects/${project.id}/settings`" class="more-link">更多</RouterLink>
+        <RouterLink class="enter-link" :to="`/projects/${project.id}`">
+          进入工作空间<span aria-hidden="true">→</span>
+        </RouterLink>
+      </span>
     </div>
-  </RouterLink>
+  </article>
 </template>
 
 <style scoped>
@@ -124,6 +130,22 @@ const isOverdue = computed(() => {
 
 .project-card--archived {
   background: var(--surface-muted);
+}
+
+.project-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.project-main:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
 }
 
 .card-head {
@@ -252,6 +274,21 @@ const isOverdue = computed(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.card-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.more-link {
+  color: var(--ink-4);
+  text-decoration: none;
+}
+
+.more-link:hover {
+  color: var(--brand);
 }
 
 .updated-at {

@@ -13,6 +13,12 @@ import {
   type ScheduleActivityType,
 } from "../api/schedule";
 import {fetchSessions, type SessionItem} from "../api/sessions";
+import {fetchReviewItems, type ReviewItem} from "../api/review";
+import {
+  hasDailyGoal as goalConfigured,
+  hasLearningTrend,
+  todayActivitySummary,
+} from "./dashboard/dashboard-rules";
 import {useAuthStore} from "../stores/auth";
 import {daysUntil, PROJECT_STATUS_LABELS, PROJECT_TYPE_LABELS} from "./projects/project-rules";
 import {ACTIVITY_TYPE_LABELS, formatMinutes, formatTimeRange} from "./sessions/session-rules";
@@ -25,6 +31,8 @@ const dashboard = ref<DashboardData | null>(null);
 const goals = ref<DailyGoal[]>([]);
 const activities = ref<ScheduledActivity[]>([]);
 const overall = ref<OverallMasteryItem[]>([]);
+const dueReviews = ref<ReviewItem[]>([]);
+const overdueReviews = ref<ReviewItem[]>([]);
 const loading = ref(true);
 const error = ref("");
 
@@ -175,6 +183,11 @@ function projectRatio(project: ProjectItem): number {
 const todayActivities = computed(() =>
   activities.value.filter((item) => item.status !== "cancelled").slice(0, 3),
 );
+const todayPlan = computed(() => todayActivitySummary(activities.value));
+const dueReviewCount = computed(() => dueReviews.value.length + overdueReviews.value.length);
+const hasLearningTrendNow = computed(() => hasLearningTrend(dashboard.value?.daily_series ?? []));
+const hasProjects = computed(() => liveProjects.value.length > 0);
+const hasAnySessions = computed(() => sessions.value.length > 0);
 
 const subline = computed(() => {
   if (loading.value) {
@@ -309,7 +322,7 @@ function activityAction(activity: ScheduledActivity): {label: string; to: string
     return {label: "去复习", to: "/reviews"};
   }
   if (activity.activity_type === "task") {
-    return {label: "查看计划", to: "/plans"};
+    return {label: "查看计划", to: "/today"};
   }
   return {label: "记录学习", to: "/sessions"};
 }
@@ -364,15 +377,25 @@ async function load(): Promise<void> {
   loading.value = true;
   error.value = "";
 
-  const [projectResult, sessionResult, dashboardResult, goalResult, activityResult, overallResult] =
-    await Promise.allSettled([
-      fetchProjects({page: 1, page_size: 100, include_archived: true}),
-      fetchSessions({page: 1, page_size: 4}),
-      fetchDashboard({from: toDateString(rangeStart), to: today, granularity: "day"}),
-      fetchDailyGoals({from: today, to: today}),
-      fetchScheduledActivities({from: today, to: today}),
-      fetchOverallMastery({page_size: 100}),
-    ]);
+  const [
+    projectResult,
+    sessionResult,
+    dashboardResult,
+    goalResult,
+    activityResult,
+    overallResult,
+    dueReviewResult,
+    overdueReviewResult,
+  ] = await Promise.allSettled([
+    fetchProjects({page: 1, page_size: 100, include_archived: true}),
+    fetchSessions({page: 1, page_size: 4}),
+    fetchDashboard({from: toDateString(rangeStart), to: today, granularity: "day"}),
+    fetchDailyGoals({from: today, to: today}),
+    fetchScheduledActivities({from: today, to: today}),
+    fetchOverallMastery({page_size: 100}),
+    fetchReviewItems({page: 1, page_size: 100, due: "today", status: "active"}),
+    fetchReviewItems({page: 1, page_size: 100, due: "overdue", status: "active"}),
+  ]);
 
   const failures: string[] = [];
 
@@ -406,6 +429,12 @@ async function load(): Promise<void> {
 
   if (overallResult.status === "fulfilled") {
     overall.value = overallResult.value.items;
+  }
+  if (dueReviewResult?.status === "fulfilled") {
+    dueReviews.value = dueReviewResult.value.items;
+  }
+  if (overdueReviewResult?.status === "fulfilled") {
+    overdueReviews.value = overdueReviewResult.value.items;
   }
 
   if (failures.length > 0) {
@@ -455,14 +484,15 @@ onMounted(() => {
           </span>
           <span class="stat-label">今日学习</span>
         </div>
-        <p class="stat-value">
-          {{ todayMinutes }}<span class="stat-unit">/ {{ todayGoal || 0 }} 分钟</span>
+        <p v-if="goalConfigured(todayGoal)" class="stat-value">
+          {{ todayMinutes }}<span class="stat-unit">/ {{ todayGoal }} 分钟</span>
         </p>
-        <div class="stat-bar">
+        <p v-else class="stat-value stat-value--unset">尚未设置今日目标</p>
+        <div v-if="goalConfigured(todayGoal)" class="stat-bar">
           <span :style="{width: `${todayRatio}%`}"/>
         </div>
         <p class="stat-caption">
-          {{ todayGoal > 0 ? `已完成 ${todayRatio}% 的今日目标` : "今天还没有设置学习目标" }}
+          {{ todayGoal > 0 ? `已完成 ${todayRatio}% 的今日目标` : "可在今日计划中设置目标" }}
         </p>
       </article>
 
@@ -498,9 +528,10 @@ onMounted(() => {
           </span>
           <span class="stat-label">总体掌握度</span>
         </div>
-        <p class="stat-value">
-          {{ masteryPercent ?? "—" }}<span v-if="masteryPercent !== null" class="stat-unit">%</span>
+        <p v-if="masteryPercent !== null" class="stat-value">
+          {{ masteryPercent }}<span class="stat-unit">%</span>
         </p>
+        <p v-else class="stat-value stat-value--unset">尚未形成掌握度数据</p>
         <div class="mastery-strip">
           <span
             v-for="item in donutLegend"
@@ -520,7 +551,7 @@ onMounted(() => {
               <path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/>
             </svg>
           </span>
-          <span class="stat-label">项目达成率</span>
+          <span class="stat-label">已完成项目占比</span>
         </div>
         <p class="stat-value">{{ projectRate }}<span class="stat-unit">%</span></p>
         <div class="stat-bar stat-bar--violet">
@@ -544,8 +575,9 @@ onMounted(() => {
                 </svg>
               </span>
               <h2>今日学习任务</h2>
+              <span class="panel-caption">已安排 {{ todayPlan.planned }} · 待执行 {{ todayPlan.pending }} · 已完成 {{ todayPlan.completed }}</span>
             </div>
-            <RouterLink class="panel-link" to="/plans">查看全部 →</RouterLink>
+            <RouterLink class="panel-link" to="/today">查看全部 →</RouterLink>
           </header>
 
           <div v-if="loading" class="skeleton-list">
@@ -591,8 +623,10 @@ onMounted(() => {
           </ul>
 
           <div v-else-if="!loading" class="panel-empty">
-            <p>今天还没有安排学习任务。</p>
-            <RouterLink class="empty-btn" to="/plans">去安排今天</RouterLink>
+            <p v-if="!hasProjects">先创建项目，再安排今天的学习。</p>
+            <p v-else-if="!hasAnySessions && todayPlan.planned === 0">有项目但尚未安排任务，先从项目规划或全局今日计划添加。</p>
+            <p v-else>今天还没有计划活动。</p>
+            <RouterLink class="empty-btn" to="/today">去安排今天</RouterLink>
           </div>
         </section>
 
@@ -607,11 +641,14 @@ onMounted(() => {
               </span>
               <h2>学习进度概览</h2>
             </div>
-            <span class="panel-note">近 14 天</span>
+            <span class="panel-note">近 14 天 · 到期复习 {{ dueReviewCount }} 项</span>
           </header>
 
           <div class="trend-grid">
-            <div class="chart-wrap">
+            <div v-if="!hasLearningTrendNow" class="trend-empty">
+              还没有有效学习记录。完成一次带时长的学习后，才会生成趋势。
+            </div>
+            <div v-else class="chart-wrap">
               <svg class="chart" role="img" aria-label="近 14 天学习时长趋势" viewBox="0 0 640 190">
                 <defs>
                   <linearGradient id="areaFill" x1="0" x2="0" y1="0" y2="1">
@@ -684,7 +721,7 @@ onMounted(() => {
                   <span>L{{ item.level }}</span>
                   <strong>{{ item.count }}</strong>
                 </li>
-                <li v-if="donutLegend.length === 0" class="donut-empty">暂无总体掌握数据</li>
+                <li v-if="donutLegend.length === 0" class="donut-empty">尚未形成掌握度数据</li>
               </ul>
             </div>
           </div>
@@ -2002,6 +2039,29 @@ onMounted(() => {
   .quick-panel {
     grid-column: 1 / -1;
   }
+}
+
+.panel-caption {
+  color: var(--ink-4);
+  font-size: 10.5px;
+  font-weight: 400;
+}
+
+.stat-value--unset {
+  font-size: 19px;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+
+.trend-empty {
+  padding: 48px 20px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.7;
+  text-align: center;
 }
 
 @media (max-width: 980px) {
