@@ -79,6 +79,9 @@ const weekPoints = computed(() => dashboard.value?.daily_series.slice(-7) ?? [])
 const weekMinutes = computed(() =>
   weekPoints.value.reduce((sum, point) => sum + point.minutes, 0),
 );
+const weekActiveDays = computed(
+  () => weekPoints.value.filter((point) => point.minutes > 0).length,
+);
 const weekMax = computed(() => Math.max(...weekPoints.value.map((point) => point.minutes), 1));
 
 const masteryCounts = computed(() =>
@@ -482,7 +485,7 @@ onMounted(() => {
             :style="{height: `${Math.max(12, Math.round((point.minutes / weekMax) * 100))}%`}"
           />
         </div>
-        <p class="stat-caption">近 7 天 · 活跃 {{ dashboard?.summary.active_days ?? 0 }} 天</p>
+        <p class="stat-caption">近 7 天 · 活跃 {{ weekActiveDays }} 天</p>
       </article>
 
       <article class="stat-card">

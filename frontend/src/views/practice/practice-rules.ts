@@ -37,6 +37,14 @@ export const SESSION_STATUS_LABELS: Record<PracticeSessionStatus, string> = {
   abandoned: "已放弃",
 };
 
+/** 倒计时统一显示 mm:ss；负数与不足 1 秒按 00:00 处理。 */
+export function formatCountdown(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const minutes = Math.floor(safe / 60);
+  const remain = safe % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(remain).padStart(2, "0")}`;
+}
+
 export function buildAnswer(
   type: QuestionType,
   value: string | string[] | boolean,

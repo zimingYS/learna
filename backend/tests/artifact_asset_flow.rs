@@ -194,3 +194,17 @@ async fn attachment_is_owner_scoped(pool: PgPool) {
     let (status, _) = upload(&app, &bob, &artifact_id, "a.png", "image/png", b"x").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test]
+async fn attachment_accepts_files_over_axum_default_body_limit(pool: PgPool) {
+    let app = support::build_app(pool);
+    let token = register_user(&app, "asset-large@example.com").await;
+    let project_id = create_project(&app, &token, "大附件项目").await;
+    let artifact_id = create_artifact(&app, &token, &project_id).await;
+
+    let data = vec![b'x'; 3 * 1024 * 1024];
+    let (status, envelope) =
+        upload(&app, &token, &artifact_id, "large.png", "image/png", &data).await;
+    assert_eq!(status, StatusCode::OK, "3MB 附件应通过: {envelope:?}");
+    assert_eq!(envelope["data"]["size_bytes"], data.len() as i64);
+}

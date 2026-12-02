@@ -57,6 +57,7 @@ describe("AI 提案端点契约", () => {
       url: "/ai/plans/propose",
       method: "POST",
       data: {period_days: 14},
+      timeout: 100_000,
     });
   });
 });

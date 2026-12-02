@@ -2,6 +2,7 @@ import {describe, expect, it} from "vitest";
 import {
   answerDisplay,
   buildAnswer,
+  formatCountdown,
   PHASE1_PRACTICE_MODES,
 } from "../src/views/practice/practice-rules.ts";
 
@@ -32,6 +33,14 @@ describe("练习作答规则", () => {
     expect(answerDisplay("true_false", {value: false})).toBe("错误");
     expect(answerDisplay("fill_blank", {blanks: ["Rust", "owner"]})).toBe("Rust / owner");
     expect(answerDisplay("single_choice", null)).toBe("未作答");
+  });
+
+  it("倒计时格式化为 mm:ss 且不出现负数", () => {
+    expect(formatCountdown(0)).toBe("00:00");
+    expect(formatCountdown(59)).toBe("00:59");
+    expect(formatCountdown(60)).toBe("01:00");
+    expect(formatCountdown(3599)).toBe("59:59");
+    expect(formatCountdown(-5)).toBe("00:00");
   });
 
   it("暴露全部六种练习模式", () => {
