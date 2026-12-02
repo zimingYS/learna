@@ -87,9 +87,9 @@ pub async fn send_json<T: DeserializeOwned>(
     token: Option<&str>,
     body: Option<Value>,
 ) -> (StatusCode, Envelope<T>) {
-    let (status, value) = send_raw(app, method, uri, token, body).await;
-    let envelope =
-        serde_json::from_value(value).unwrap_or_else(|e| panic!("响应体不是合法信封: {e}"));
+    let (status, value) = send_raw(app, method.clone(), uri, token, body).await;
+    let envelope = serde_json::from_value(value)
+        .unwrap_or_else(|e| panic!("响应体不是合法信封: {e}; {method} {uri}"));
 
     (status, envelope)
 }
