@@ -1,7 +1,7 @@
 //! M01 用户资料与账号数据权利 HTTP handler。
 
+use axum::Extension;
 use axum::extract::State;
-use axum::{Extension, Json};
 
 use crate::app_state::AppState;
 use crate::modules::user::dto::{
@@ -10,7 +10,7 @@ use crate::modules::user::dto::{
 };
 use crate::modules::user::service;
 use crate::shared::types::UserId;
-use crate::shared::{ApiReply, RequestId};
+use crate::shared::{ApiJson, ApiReply, RequestId};
 
 /// GET /users/me
 pub async fn get_me(
@@ -26,7 +26,7 @@ pub async fn update_me(
     State(state): State<AppState>,
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
-    Json(req): Json<UpdateProfileRequest>,
+    ApiJson(req): ApiJson<UpdateProfileRequest>,
 ) -> ApiReply<UserProfileDto> {
     ApiReply(
         service::update_profile(&state.db, user_id.0, req).await,
@@ -39,7 +39,7 @@ pub async fn change_password(
     State(state): State<AppState>,
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
-    Json(req): Json<ChangePasswordRequest>,
+    ApiJson(req): ApiJson<ChangePasswordRequest>,
 ) -> ApiReply<()> {
     ApiReply(
         service::change_password(&state.db, user_id.0, req).await,
@@ -52,7 +52,7 @@ pub async fn delete_me(
     State(state): State<AppState>,
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
-    Json(req): Json<DeleteAccountRequest>,
+    ApiJson(req): ApiJson<DeleteAccountRequest>,
 ) -> ApiReply<()> {
     ApiReply(
         service::delete_account(&state.db, user_id.0, req).await,

@@ -1,7 +1,7 @@
 //! 题库域 HTTP handler。
 
+use axum::Extension;
 use axum::extract::{Path, Query, State};
-use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::app_state::AppState;
@@ -16,7 +16,7 @@ use crate::modules::question::set_dto::{
 };
 use crate::modules::question::{service, set, wrong_question};
 use crate::shared::types::UserId;
-use crate::shared::{ApiReply, RequestId};
+use crate::shared::{ApiJson, ApiReply, RequestId};
 
 /// GET /questions
 pub async fn list(
@@ -34,7 +34,7 @@ pub async fn create(
     State(state): State<AppState>,
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
-    Json(req): Json<CreateQuestionRequest>,
+    ApiJson(req): ApiJson<CreateQuestionRequest>,
 ) -> ApiReply<QuestionDetailDto> {
     ApiReply(service::create(&state.db, user_id.0, &req).await, req_id)
 }
@@ -56,7 +56,7 @@ pub async fn update(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(id): Path<Uuid>,
-    Json(req): Json<UpdateQuestionRequest>,
+    ApiJson(req): ApiJson<UpdateQuestionRequest>,
 ) -> ApiReply<QuestionDetailDto> {
     ApiReply(
         service::update(&state.db, user_id.0, id, &req).await,
@@ -95,7 +95,7 @@ pub async fn review(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(id): Path<Uuid>,
-    Json(req): Json<ReviewQuestionRequest>,
+    ApiJson(req): ApiJson<ReviewQuestionRequest>,
 ) -> ApiReply<QuestionDetailDto> {
     ApiReply(
         service::review(&state.db, user_id.0, id, &req).await,
@@ -121,7 +121,7 @@ pub async fn create_wrong_question(
     State(state): State<AppState>,
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
-    Json(req): Json<CreateWrongQuestionRequest>,
+    ApiJson(req): ApiJson<CreateWrongQuestionRequest>,
 ) -> ApiReply<WrongQuestionDto> {
     let mut conn = state.db.acquire().await.expect("db");
     ApiReply(
@@ -136,7 +136,7 @@ pub async fn update_wrong_question(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(id): Path<Uuid>,
-    Json(req): Json<UpdateWrongQuestionRequest>,
+    ApiJson(req): ApiJson<UpdateWrongQuestionRequest>,
 ) -> ApiReply<WrongQuestionDto> {
     let mut conn = state.db.acquire().await.expect("db");
     ApiReply(
@@ -160,7 +160,7 @@ pub async fn create_question_set(
     State(state): State<AppState>,
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
-    Json(req): Json<CreateQuestionSetRequest>,
+    ApiJson(req): ApiJson<CreateQuestionSetRequest>,
 ) -> ApiReply<QuestionSetDetailDto> {
     ApiReply(set::create(&state.db, user_id.0, &req).await, req_id)
 }
@@ -182,7 +182,7 @@ pub async fn update_question_set(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(id): Path<Uuid>,
-    Json(req): Json<UpdateQuestionSetRequest>,
+    ApiJson(req): ApiJson<UpdateQuestionSetRequest>,
 ) -> ApiReply<QuestionSetDetailDto> {
     ApiReply(set::update(&state.db, user_id.0, id, &req).await, req_id)
 }
@@ -203,7 +203,7 @@ pub async fn replace_question_set_items(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(id): Path<Uuid>,
-    Json(req): Json<ReplaceQuestionSetItemsRequest>,
+    ApiJson(req): ApiJson<ReplaceQuestionSetItemsRequest>,
 ) -> ApiReply<QuestionSetDetailDto> {
     ApiReply(
         set::replace_items(&state.db, user_id.0, id, &req).await,

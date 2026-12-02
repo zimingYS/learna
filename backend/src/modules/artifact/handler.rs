@@ -1,9 +1,9 @@
 //! 实践成果域 HTTP handler。
 
+use axum::Extension;
 use axum::extract::{Multipart, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::app_state::AppState;
@@ -16,7 +16,7 @@ use crate::modules::artifact::dto::{
 };
 use crate::modules::artifact::service;
 use crate::shared::types::UserId;
-use crate::shared::{ApiReply, AppError, AppResult, RequestId};
+use crate::shared::{ApiJson, ApiReply, AppError, AppResult, RequestId};
 
 /// GET /artifacts
 pub async fn list(
@@ -34,7 +34,7 @@ pub async fn create(
     State(state): State<AppState>,
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
-    Json(req): Json<CreateArtifactRequest>,
+    ApiJson(req): ApiJson<CreateArtifactRequest>,
 ) -> ApiReply<ArtifactDetailDto> {
     ApiReply(service::create(&state.db, user_id.0, &req).await, req_id)
 }
@@ -56,7 +56,7 @@ pub async fn update(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(id): Path<Uuid>,
-    Json(req): Json<UpdateArtifactRequest>,
+    ApiJson(req): ApiJson<UpdateArtifactRequest>,
 ) -> ApiReply<ArtifactDetailDto> {
     ApiReply(
         service::update(&state.db, user_id.0, id, &req).await,
@@ -95,7 +95,7 @@ pub async fn replace_contents(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(id): Path<Uuid>,
-    Json(req): Json<ReplaceArtifactContentsRequest>,
+    ApiJson(req): ApiJson<ReplaceArtifactContentsRequest>,
 ) -> ApiReply<ArtifactContentListData> {
     ApiReply(
         service::replace_contents(&state.db, user_id.0, id, &req).await,

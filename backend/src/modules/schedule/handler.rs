@@ -1,7 +1,7 @@
 //! 调度域 HTTP handler。
 
+use axum::Extension;
 use axum::extract::{Path, Query, State};
-use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::app_state::AppState;
@@ -15,7 +15,7 @@ use crate::modules::schedule::priority_dto::{
 };
 use crate::modules::schedule::{activity_service, goal_service, priority};
 use crate::shared::types::UserId;
-use crate::shared::{ApiReply, RequestId};
+use crate::shared::{ApiJson, ApiReply, RequestId};
 
 /// GET /daily-goals
 pub async fn list_goals(
@@ -37,7 +37,7 @@ pub async fn upsert_goal(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(date): Path<String>,
-    Json(req): Json<UpsertDailyGoalRequest>,
+    ApiJson(req): ApiJson<UpsertDailyGoalRequest>,
 ) -> ApiReply<DailyGoalDto> {
     let mut conn = state.db.acquire().await.expect("db");
     ApiReply(
@@ -65,7 +65,7 @@ pub async fn create_activity(
     State(state): State<AppState>,
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
-    Json(req): Json<CreateScheduledActivityRequest>,
+    ApiJson(req): ApiJson<CreateScheduledActivityRequest>,
 ) -> ApiReply<ScheduledActivityDto> {
     ApiReply(
         activity_service::create(&state.db, user_id.0, &req).await,
@@ -93,7 +93,7 @@ pub async fn update_activity(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(id): Path<Uuid>,
-    Json(req): Json<UpdateScheduledActivityRequest>,
+    ApiJson(req): ApiJson<UpdateScheduledActivityRequest>,
 ) -> ApiReply<ScheduledActivityDto> {
     ApiReply(
         activity_service::update(&state.db, user_id.0, id, &req).await,

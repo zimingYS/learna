@@ -102,17 +102,33 @@ pub async fn send_raw(
     token: Option<&str>,
     body: Option<Value>,
 ) -> (StatusCode, Value) {
+    let text = body.map(|value| value.to_string()).unwrap_or_default();
+    send_text(app, method, uri, token, Some("application/json"), &text).await
+}
+
+/// 发送任意文本请求；`content_type` 为 `None` 时不带 Content-Type，用于覆盖 JSON 提取器拒绝路径。
+pub async fn send_text(
+    app: &Router,
+    method: Method,
+    uri: &str,
+    token: Option<&str>,
+    content_type: Option<&str>,
+    body: &str,
+) -> (StatusCode, Value) {
     let mut builder = Request::builder().method(method).uri(uri);
 
     if let Some(token) = token {
         builder = builder.header("authorization", format!("Bearer {token}"));
     }
+    if let Some(content_type) = content_type {
+        builder = builder.header("content-type", content_type);
+    }
 
     let request = builder
-        .header("content-type", "application/json")
-        .body(match body {
-            Some(body) => Body::from(body.to_string()),
-            None => Body::empty(),
+        .body(if body.is_empty() {
+            Body::empty()
+        } else {
+            Body::from(body.to_string())
         })
         .expect("构建请求失败");
 

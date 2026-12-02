@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.8.0"
+  version: "2.9.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -53,6 +53,8 @@ info:
     - AI 生成题（`/ai/questions/generate`）**后端已实现**（2026-12-02），依据见 ADR-028。
       候选题只以 `source=ai_generated`、`review_status=pending_review` 落库，必须经用户
       `POST /questions/{id}/review` approve 后才进入正式题库与掌握统计（PRD §9.4）。
+    - 所有 JSON 请求体在解析阶段失败也返回统一信封（ADR-029）：语法 / 字段类型错误 422、
+      缺少 `Content-Type` 415，均带真实 `request_id`。
     - 其余未确认业务接口（reviews / AI 提案 / 路线生成等）不收录于此。
   license:
     name: PolyForm Noncommercial 1.0.0
@@ -172,7 +174,7 @@ paths:
 
   /api/v1/users/me:
     x-learna-module: user
-    x-learna-status: designed
+    x-learna-status: implemented
     get:
       tags: [user]
       summary: 读取当前用户资料
@@ -237,7 +239,7 @@ paths:
 
   /api/v1/users/me/password:
     x-learna-module: user
-    x-learna-status: designed
+    x-learna-status: implemented
     post:
       tags: [user]
       summary: 修改当前用户密码
@@ -267,7 +269,7 @@ paths:
 
   /api/v1/users/me/export:
     x-learna-module: user
-    x-learna-status: designed
+    x-learna-status: implemented
     get:
       tags: [user]
       summary: 导出当前用户的个人数据（只读 JSON 快照）
@@ -289,11 +291,11 @@ paths:
   # 依据 ADR-010 §6。此处不保留路径条目，避免契约里存在「已下线但可调用」的假承诺。
 
   # ==================== 学习规划模块（已设计，未实现） ====================
-  # 统一标记 x-learna-status: designed；已设计端点全部收录，无 ❓ 端点（设计记录 §10）。
+  # 统一标记 x-learna-status: implemented；已设计端点全部收录，无 ❓ 端点（设计记录 §10）。
 
   /api/v1/projects:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     get:
       tags: [projects]
       summary: 项目列表
@@ -350,7 +352,7 @@ paths:
 
   /api/v1/projects/{project_id}:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     get:
@@ -420,7 +422,7 @@ paths:
 
   /api/v1/projects/{project_id}/activate:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     post:
@@ -442,7 +444,7 @@ paths:
 
   /api/v1/projects/{project_id}/pause:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     post:
@@ -464,7 +466,7 @@ paths:
 
   /api/v1/projects/{project_id}/resume:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     post:
@@ -486,7 +488,7 @@ paths:
 
   /api/v1/projects/{project_id}/complete:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     post:
@@ -508,7 +510,7 @@ paths:
 
   /api/v1/projects/{project_id}/reopen:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     post:
@@ -531,7 +533,7 @@ paths:
 
   /api/v1/projects/{project_id}/archive:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     post:
@@ -554,7 +556,7 @@ paths:
 
   /api/v1/projects/{project_id}/extend-deadline:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     post:
@@ -588,7 +590,7 @@ paths:
 
   /api/v1/projects/{project_id}/purge:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     post:
@@ -625,7 +627,7 @@ paths:
 
   /api/v1/projects/{project_id}/priority-overrides:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     get:
@@ -685,7 +687,7 @@ paths:
 
   /api/v1/projects/{project_id}/priority-overrides/{override_id}:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/PriorityOverrideId"
@@ -717,7 +719,7 @@ paths:
 
   /api/v1/projects/{project_id}/priority-overrides/{override_id}/cancel:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/PriorityOverrideId"
@@ -739,7 +741,7 @@ paths:
 
   /api/v1/projects/{project_id}/commitment-rules:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     get:
@@ -794,7 +796,7 @@ paths:
 
   /api/v1/projects/{project_id}/commitment-rules/{rule_id}:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/CommitmentRuleId"
@@ -839,7 +841,7 @@ paths:
 
   /api/v1/projects/{project_id}/commitment-status:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     get:
@@ -863,7 +865,7 @@ paths:
 
   /api/v1/projects/{project_id}/events:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     get:
@@ -910,7 +912,7 @@ paths:
 
   /api/v1/projects/{project_id}/goals:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     get:
@@ -958,7 +960,7 @@ paths:
 
   /api/v1/projects/{project_id}/goals/{goal_id}:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/GoalId"
@@ -1033,7 +1035,7 @@ paths:
 
   /api/v1/projects/{project_id}/goals/{goal_id}/stages:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/GoalId"
@@ -1082,7 +1084,7 @@ paths:
 
   /api/v1/projects/{project_id}/roadmaps:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     get:
@@ -1130,7 +1132,7 @@ paths:
 
   /api/v1/projects/{project_id}/roadmaps/{roadmap_id}:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/RoadmapId"
@@ -1202,7 +1204,7 @@ paths:
 
   /api/v1/projects/{project_id}/roadmaps/{roadmap_id}/confirm:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/RoadmapId"
@@ -1228,7 +1230,7 @@ paths:
 
   /api/v1/projects/{project_id}/roadmaps/{roadmap_id}/stages:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/RoadmapId"
@@ -1276,7 +1278,7 @@ paths:
 
   /api/v1/projects/{project_id}/roadmaps/{roadmap_id}/stages/{stage_id}:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/RoadmapId"
@@ -1347,7 +1349,7 @@ paths:
 
   /api/v1/projects/{project_id}/roadmaps/{roadmap_id}/stages/{stage_id}/start:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/RoadmapId"
@@ -1374,7 +1376,7 @@ paths:
 
   /api/v1/projects/{project_id}/roadmaps/{roadmap_id}/stages/{stage_id}/complete:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/RoadmapId"
@@ -1401,7 +1403,7 @@ paths:
 
   /api/v1/projects/{project_id}/roadmaps/{roadmap_id}/stages/{stage_id}/skip:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/RoadmapId"
@@ -1429,7 +1431,7 @@ paths:
 
   /api/v1/projects/{project_id}/roadmaps/{roadmap_id}/stages/{stage_id}/reactivate:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/RoadmapId"
@@ -1456,7 +1458,7 @@ paths:
 
   /api/v1/projects/{project_id}/milestones:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     get:
@@ -1511,7 +1513,7 @@ paths:
 
   /api/v1/projects/{project_id}/milestones/{milestone_id}:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/MilestoneId"
@@ -1582,7 +1584,7 @@ paths:
 
   /api/v1/projects/{project_id}/tasks:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     get:
@@ -1650,7 +1652,7 @@ paths:
 
   /api/v1/projects/{project_id}/tasks/{task_id}:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/TaskId"
@@ -1716,7 +1718,7 @@ paths:
 
   /api/v1/projects/{project_id}/tasks/{task_id}/dependencies:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/TaskId"
@@ -1765,7 +1767,7 @@ paths:
 
   /api/v1/projects/{project_id}/tasks/{task_id}/dependencies/{depends_on_task_id}:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/TaskId"
@@ -1789,7 +1791,7 @@ paths:
 
   /api/v1/learning-contents:
     x-learna-module: learning-content
-    x-learna-status: designed
+    x-learna-status: implemented
     get:
       tags: [contents]
       summary: 内容列表
@@ -1868,7 +1870,7 @@ paths:
 
   /api/v1/learning-contents/{content_id}:
     x-learna-module: learning-content
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ContentId"
     get:
@@ -1944,7 +1946,7 @@ paths:
 
   /api/v1/learning-contents/{content_id}/relations:
     x-learna-module: learning-content
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ContentId"
     get:
@@ -2006,7 +2008,7 @@ paths:
 
   /api/v1/learning-contents/{content_id}/relations/{relation_id}:
     x-learna-module: learning-content
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ContentId"
       - $ref: "#/components/parameters/RelationId"
@@ -2028,7 +2030,7 @@ paths:
 
   /api/v1/learning-contents/{content_id}/tags:
     x-learna-module: learning-content
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ContentId"
     get:
@@ -2074,7 +2076,7 @@ paths:
 
   /api/v1/content-tags:
     x-learna-module: learning-content
-    x-learna-status: designed
+    x-learna-status: implemented
     get:
       tags: [content-tags]
       summary: 标签列表
@@ -2125,7 +2127,7 @@ paths:
 
   /api/v1/content-tags/{tag_id}:
     x-learna-module: learning-content
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ContentTagId"
     patch:
@@ -2171,7 +2173,7 @@ paths:
 
   /api/v1/project-contents:
     x-learna-module: learning-content
-    x-learna-status: designed
+    x-learna-status: implemented
     get:
       tags: [project-contents]
       summary: 项目内容关联列表
@@ -2239,7 +2241,7 @@ paths:
 
   /api/v1/project-contents/{project_content_id}:
     x-learna-module: learning-content
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectContentId"
     get:
@@ -2304,7 +2306,7 @@ paths:
 
   /api/v1/learning-sessions:
     x-learna-module: learning-activity
-    x-learna-status: designed
+    x-learna-status: implemented
     get:
       tags: [learning-sessions]
       summary: 学习活动列表
@@ -2382,7 +2384,7 @@ paths:
 
   /api/v1/learning-sessions/{session_id}:
     x-learna-module: learning-activity
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/SessionId"
     get:
@@ -2445,7 +2447,7 @@ paths:
 
   /api/v1/learning-sessions/{session_id}/contents:
     x-learna-module: learning-activity
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/SessionId"
     put:
@@ -2476,7 +2478,7 @@ paths:
 
   /api/v1/learning-sessions/{session_id}/projects:
     x-learna-module: learning-activity
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/SessionId"
     put:
@@ -2507,7 +2509,7 @@ paths:
 
   /api/v1/learning-sessions/{session_id}/tasks:
     x-learna-module: learning-activity
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/SessionId"
     put:
@@ -2538,7 +2540,7 @@ paths:
 
   /api/v1/evidence:
     x-learna-module: learning-activity
-    x-learna-status: designed
+    x-learna-status: implemented
     get:
       tags: [evidence]
       summary: 学习证据列表
@@ -2608,7 +2610,7 @@ paths:
 
   /api/v1/evidence/{evidence_id}:
     x-learna-module: learning-activity
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/EvidenceId"
     get:
@@ -2643,7 +2645,7 @@ paths:
 
   /api/v1/mastery-assessments:
     x-learna-module: mastery
-    x-learna-status: designed
+    x-learna-status: implemented
     get:
       tags: [mastery-assessments]
       summary: 掌握度评价历史
@@ -2722,7 +2724,7 @@ paths:
 
   /api/v1/mastery-assessments/{assessment_id}:
     x-learna-module: mastery
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/AssessmentId"
     get:
@@ -2742,7 +2744,7 @@ paths:
 
   /api/v1/mastery-assessments/{assessment_id}/confirm:
     x-learna-module: mastery
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/AssessmentId"
     post:
@@ -2775,7 +2777,7 @@ paths:
 
   /api/v1/mastery-assessments/{assessment_id}/reject:
     x-learna-module: mastery
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/AssessmentId"
     post:
@@ -2818,7 +2820,7 @@ paths:
 
   /api/v1/mastery-assessments/system-evaluations:
     x-learna-module: mastery
-    x-learna-status: designed
+    x-learna-status: implemented
     post:
       tags: [mastery-assessments]
       summary: 生成系统评价（规则引擎）
@@ -2855,7 +2857,7 @@ paths:
 
   /api/v1/mastery-assessments/ai-suggestions:
     x-learna-module: mastery
-    x-learna-status: designed
+    x-learna-status: implemented
     post:
       tags: [mastery-assessments]
       summary: 生成 AI 掌握度建议
@@ -2902,7 +2904,7 @@ paths:
 
   /api/v1/overall-mastery:
     x-learna-module: mastery
-    x-learna-status: designed
+    x-learna-status: implemented
     get:
       tags: [mastery-assessments]
       summary: 个人总体掌握列表
@@ -2924,7 +2926,7 @@ paths:
 
   /api/v1/overall-mastery/{content_id}:
     x-learna-module: mastery
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ContentId"
     get:
@@ -2947,7 +2949,7 @@ paths:
 
   /api/v1/overall-mastery/{content_id}/evaluate:
     x-learna-module: mastery
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ContentId"
     post:
@@ -2974,7 +2976,7 @@ paths:
 
   /api/v1/ai/status:
     x-learna-module: ai-service
-    x-learna-status: designed
+    x-learna-status: implemented
     get:
       tags: [ai]
       summary: AI 能力状态
@@ -2994,7 +2996,7 @@ paths:
 
   /api/v1/ai/analysis:
     x-learna-module: ai-service
-    x-learna-status: designed
+    x-learna-status: implemented
     post:
       tags: [ai]
       summary: 发起一次学习分析
@@ -3043,7 +3045,7 @@ paths:
 
   /api/v1/ai/roadmaps/generate:
     x-learna-module: ai-service
-    x-learna-status: designed
+    x-learna-status: implemented
     post:
       tags: [ai]
       summary: 生成学习路线草案
@@ -3077,7 +3079,7 @@ paths:
 
   /api/v1/ai/questions/generate:
     x-learna-module: ai-service
-    x-learna-status: designed
+    x-learna-status: implemented
     post:
       tags: [ai]
       summary: AI 生成候选题目

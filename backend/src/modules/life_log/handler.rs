@@ -1,9 +1,9 @@
 //! 生活记录 HTTP handler。
 
+use axum::Extension;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
-use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::app_state::AppState;
@@ -13,7 +13,7 @@ use crate::modules::life_log::dto::{
 };
 use crate::modules::life_log::{consent_service, import, record_service, rules};
 use crate::shared::types::UserId;
-use crate::shared::{ApiReply, RequestId};
+use crate::shared::{ApiJson, ApiReply, RequestId};
 
 /// GET /life-records
 pub async fn list_records(
@@ -35,7 +35,7 @@ pub async fn create_record(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Query(query): Query<RecordTypeQuery>,
-    Json(input): Json<LifeRecordInput>,
+    ApiJson(input): ApiJson<LifeRecordInput>,
 ) -> ApiReply<LifeRecordDto> {
     let result = async {
         let record_type = parse_query_type(query.r#type.as_deref())?;
@@ -69,7 +69,7 @@ pub async fn update_record(
     Extension(req_id): Extension<RequestId>,
     Path(id): Path<Uuid>,
     Query(query): Query<RecordTypeQuery>,
-    Json(input): Json<LifeRecordInput>,
+    ApiJson(input): ApiJson<LifeRecordInput>,
 ) -> ApiReply<LifeRecordDto> {
     let result = async {
         let record_type = parse_query_type(query.r#type.as_deref())?;
@@ -133,7 +133,7 @@ pub async fn upsert_consent(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(category): Path<String>,
-    Json(req): Json<UpsertConsentRequest>,
+    ApiJson(req): ApiJson<UpsertConsentRequest>,
 ) -> ApiReply<ConsentItemDto> {
     let mut conn = state.db.acquire().await.expect("db");
     ApiReply(

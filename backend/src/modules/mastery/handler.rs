@@ -1,7 +1,7 @@
 //! M06 掌握度评价 HTTP 层。
 
+use axum::Extension;
 use axum::extract::{Path, Query, State};
-use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::app_state::AppState;
@@ -14,7 +14,7 @@ use crate::modules::mastery::overall_dto::{
 };
 use crate::modules::mastery::{overall, service};
 use crate::shared::types::UserId;
-use crate::shared::{ApiReply, RequestId};
+use crate::shared::{ApiJson, ApiReply, RequestId};
 
 pub async fn list_assessments(
     State(state): State<AppState>,
@@ -29,7 +29,7 @@ pub async fn create_assessment(
     State(state): State<AppState>,
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
-    Json(payload): Json<CreateAssessmentRequest>,
+    ApiJson(payload): ApiJson<CreateAssessmentRequest>,
 ) -> ApiReply<AssessmentItem> {
     ApiReply(service::create(&state.db, user_id.0, payload).await, req_id)
 }
@@ -62,7 +62,7 @@ pub async fn create_system_evaluation(
     State(state): State<AppState>,
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
-    Json(payload): Json<SuggestRequest>,
+    ApiJson(payload): ApiJson<SuggestRequest>,
 ) -> ApiReply<SuggestionData> {
     ApiReply(
         service::evaluate_system(&state.db, user_id.0, payload).await,
@@ -74,7 +74,7 @@ pub async fn create_ai_suggestion(
     State(state): State<AppState>,
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
-    Json(payload): Json<SuggestRequest>,
+    ApiJson(payload): ApiJson<SuggestRequest>,
 ) -> ApiReply<SuggestionData> {
     ApiReply(
         service::evaluate_ai(&state, user_id.0, payload).await,
@@ -122,16 +122,16 @@ pub async fn evaluate_overall_mastery(
     )
 }
 
-/// 拒绝：理由可选——请求体可以整个省略（`Option<Json<_>>`），空体等价于「无理由拒绝」
+/// 拒绝：理由可选——请求体可以整个省略（`Option<ApiJson<_>>`），空体等价于「无理由拒绝」
 pub async fn reject_assessment(
     State(state): State<AppState>,
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(assessment_id): Path<Uuid>,
-    payload: Option<Json<RejectRequest>>,
+    payload: Option<ApiJson<RejectRequest>>,
 ) -> ApiReply<AssessmentItem> {
     let payload = payload
-        .map(|Json(p)| p)
+        .map(|ApiJson(p)| p)
         .unwrap_or(RejectRequest { reason: None });
     ApiReply(
         service::reject(&state.db, user_id.0, assessment_id, payload).await,

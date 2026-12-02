@@ -1,7 +1,7 @@
 //! M04 任务 HTTP 层。
 
+use axum::Extension;
 use axum::extract::{Path, Query, State};
-use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::app_state::AppState;
@@ -11,7 +11,7 @@ use crate::modules::task::dto::{
 };
 use crate::modules::task::service;
 use crate::shared::types::UserId;
-use crate::shared::{ApiReply, RequestId};
+use crate::shared::{ApiJson, ApiReply, RequestId};
 
 pub async fn list(
     State(state): State<AppState>,
@@ -32,7 +32,7 @@ pub async fn create(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(project_id): Path<Uuid>,
-    Json(payload): Json<CreateTaskRequest>,
+    ApiJson(payload): ApiJson<CreateTaskRequest>,
 ) -> ApiReply<TaskItem> {
     ApiReply(
         service::create(&state.db, user_id.0, project_id, payload).await,
@@ -57,7 +57,7 @@ pub async fn update(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path((project_id, task_id)): Path<(Uuid, Uuid)>,
-    Json(payload): Json<UpdateTaskRequest>,
+    ApiJson(payload): ApiJson<UpdateTaskRequest>,
 ) -> ApiReply<TaskItem> {
     ApiReply(
         service::update(&state.db, user_id.0, project_id, task_id, payload).await,
@@ -94,7 +94,7 @@ pub async fn create_dependency(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path((project_id, task_id)): Path<(Uuid, Uuid)>,
-    Json(payload): Json<CreateTaskDependencyRequest>,
+    ApiJson(payload): ApiJson<CreateTaskDependencyRequest>,
 ) -> ApiReply<TaskDependencyItem> {
     ApiReply(
         service::create_dependency(&state.db, user_id.0, project_id, task_id, payload).await,

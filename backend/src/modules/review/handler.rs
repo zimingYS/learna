@@ -1,7 +1,7 @@
 //! 复习域 HTTP handler。
 
+use axum::Extension;
 use axum::extract::{Path, Query, State};
-use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::app_state::AppState;
@@ -11,7 +11,7 @@ use crate::modules::review::dto::{
 };
 use crate::modules::review::service;
 use crate::shared::types::UserId;
-use crate::shared::{ApiReply, RequestId};
+use crate::shared::{ApiJson, ApiReply, RequestId};
 
 /// GET /reviews
 pub async fn list(
@@ -40,7 +40,7 @@ pub async fn create(
     State(state): State<AppState>,
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
-    Json(req): Json<CreateReviewItemRequest>,
+    ApiJson(req): ApiJson<CreateReviewItemRequest>,
 ) -> ApiReply<super::dto::ReviewItemDto> {
     let mut conn = state.db.acquire().await.expect("db");
     ApiReply(service::create(&mut conn, user_id.0, &req).await, req_id)
@@ -52,7 +52,7 @@ pub async fn submit(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(id): Path<Uuid>,
-    Json(req): Json<SubmitReviewRequest>,
+    ApiJson(req): ApiJson<SubmitReviewRequest>,
 ) -> ApiReply<super::dto::ReviewRecordDto> {
     ApiReply(
         service::submit(&state.db, user_id.0, id, &req).await,
@@ -132,7 +132,7 @@ pub async fn upsert_policy(
     State(state): State<AppState>,
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
-    Json(req): Json<UpsertPolicyRequest>,
+    ApiJson(req): ApiJson<UpsertPolicyRequest>,
 ) -> ApiReply<super::dto::ReviewPolicyDto> {
     let mut conn = state.db.acquire().await.expect("db");
     ApiReply(
@@ -147,7 +147,7 @@ pub async fn reschedule(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(id): Path<Uuid>,
-    Json(req): Json<RescheduleRequest>,
+    ApiJson(req): ApiJson<RescheduleRequest>,
 ) -> ApiReply<super::dto::ReviewItemDto> {
     ApiReply(
         service::reschedule(&state.db, user_id.0, id, &req).await,
@@ -161,7 +161,7 @@ pub async fn accept_proposal(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(id): Path<Uuid>,
-    Json(req): Json<AcceptProposalRequest>,
+    ApiJson(req): ApiJson<AcceptProposalRequest>,
 ) -> ApiReply<super::dto::ReviewItemDto> {
     ApiReply(
         service::accept_proposal(&state.db, user_id.0, id, &req).await,
@@ -190,7 +190,7 @@ pub async fn share(
     State(state): State<AppState>,
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
-    Json(req): Json<ShareReviewRequest>,
+    ApiJson(req): ApiJson<ShareReviewRequest>,
 ) -> ApiReply<super::dto::ReviewShareDto> {
     let mut conn = state.db.acquire().await.expect("db");
     ApiReply(service::share(&mut conn, user_id.0, &req).await, req_id)

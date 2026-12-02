@@ -1,7 +1,7 @@
 //! M05 学习活动 HTTP 层。
 
+use axum::Extension;
 use axum::extract::{Path, Query, State};
-use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::app_state::AppState;
@@ -12,7 +12,7 @@ use crate::modules::learning_session::dto::{
 };
 use crate::modules::learning_session::{associations, service};
 use crate::shared::types::UserId;
-use crate::shared::{ApiReply, RequestId};
+use crate::shared::{ApiJson, ApiReply, RequestId};
 
 pub async fn list_sessions(
     State(state): State<AppState>,
@@ -27,7 +27,7 @@ pub async fn create_session(
     State(state): State<AppState>,
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
-    Json(payload): Json<CreateSessionRequest>,
+    ApiJson(payload): ApiJson<CreateSessionRequest>,
 ) -> ApiReply<SessionDetailItem> {
     ApiReply(service::create(&state.db, user_id.0, payload).await, req_id)
 }
@@ -49,7 +49,7 @@ pub async fn update_session(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(session_id): Path<Uuid>,
-    Json(payload): Json<UpdateSessionRequest>,
+    ApiJson(payload): ApiJson<UpdateSessionRequest>,
 ) -> ApiReply<SessionDetailItem> {
     ApiReply(
         service::update(&state.db, user_id.0, session_id, payload).await,
@@ -74,7 +74,7 @@ pub async fn set_session_contents(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(session_id): Path<Uuid>,
-    Json(payload): Json<SetSessionContentsRequest>,
+    ApiJson(payload): ApiJson<SetSessionContentsRequest>,
 ) -> ApiReply<SessionContentListData> {
     ApiReply(
         associations::set_contents(&state.db, user_id.0, session_id, payload).await,
@@ -87,7 +87,7 @@ pub async fn set_session_projects(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(session_id): Path<Uuid>,
-    Json(payload): Json<SetSessionProjectsRequest>,
+    ApiJson(payload): ApiJson<SetSessionProjectsRequest>,
 ) -> ApiReply<SessionProjectsData> {
     ApiReply(
         associations::set_projects(&state.db, user_id.0, session_id, payload).await,
@@ -100,7 +100,7 @@ pub async fn set_session_tasks(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(session_id): Path<Uuid>,
-    Json(payload): Json<SetSessionTasksRequest>,
+    ApiJson(payload): ApiJson<SetSessionTasksRequest>,
 ) -> ApiReply<SessionTaskListData> {
     ApiReply(
         associations::set_tasks(&state.db, user_id.0, session_id, payload).await,

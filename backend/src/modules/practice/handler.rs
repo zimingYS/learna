@@ -1,7 +1,7 @@
 //! 练习域 HTTP handler。
 
+use axum::Extension;
 use axum::extract::{Path, Query, State};
-use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::app_state::AppState;
@@ -12,7 +12,7 @@ use crate::modules::practice::dto::{
 };
 use crate::modules::practice::service;
 use crate::shared::types::UserId;
-use crate::shared::{ApiReply, RequestId};
+use crate::shared::{ApiJson, ApiReply, RequestId};
 
 /// GET /practice-sessions
 pub async fn list(
@@ -30,7 +30,7 @@ pub async fn start(
     State(state): State<AppState>,
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
-    Json(req): Json<StartPracticeRequest>,
+    ApiJson(req): ApiJson<StartPracticeRequest>,
 ) -> ApiReply<PracticeStartData> {
     ApiReply(service::start(&state.db, user_id.0, &req).await, req_id)
 }
@@ -55,7 +55,7 @@ pub async fn submit_answer(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(id): Path<Uuid>,
-    Json(req): Json<SubmitAnswerRequest>,
+    ApiJson(req): ApiJson<SubmitAnswerRequest>,
 ) -> ApiReply<SubmitAnswerResultDto> {
     ApiReply(
         service::submit_answer(&state.db, user_id.0, id, &req).await,
@@ -88,7 +88,7 @@ pub async fn grade_answer(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path((id, question_id)): Path<(Uuid, Uuid)>,
-    Json(req): Json<GradeAnswerRequest>,
+    ApiJson(req): ApiJson<GradeAnswerRequest>,
 ) -> ApiReply<GradeAnswerResultDto> {
     ApiReply(
         service::grade_answer(&state.db, user_id.0, id, question_id, &req).await,

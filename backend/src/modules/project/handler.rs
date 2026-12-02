@@ -1,7 +1,7 @@
 //! M02 学习项目的 HTTP 层：只做提取器与响应封装，不含业务分支。
 
+use axum::Extension;
 use axum::extract::{Path, Query, State};
-use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::app_state::AppState;
@@ -18,7 +18,7 @@ use crate::modules::project::scheduling_dto::{
 };
 use crate::modules::project::{commitment, delete as delete_service, event, priority, service};
 use crate::shared::types::UserId;
-use crate::shared::{ApiReply, RequestId};
+use crate::shared::{ApiJson, ApiReply, RequestId};
 
 /// 项目列表
 pub async fn list(
@@ -42,7 +42,7 @@ pub async fn create(
     State(state): State<AppState>,
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
-    Json(payload): Json<CreateProjectRequest>,
+    ApiJson(payload): ApiJson<CreateProjectRequest>,
 ) -> ApiReply<ProjectItem> {
     ApiReply(service::create(&state.db, user_id.0, payload).await, req_id)
 }
@@ -66,7 +66,7 @@ pub async fn update(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(project_id): Path<Uuid>,
-    Json(payload): Json<UpdateProjectRequest>,
+    ApiJson(payload): ApiJson<UpdateProjectRequest>,
 ) -> ApiReply<ProjectItem> {
     ApiReply(
         service::update(&state.db, user_id.0, project_id, payload).await,
@@ -93,7 +93,7 @@ pub async fn purge(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(project_id): Path<Uuid>,
-    Json(payload): Json<PurgeProjectRequest>,
+    ApiJson(payload): ApiJson<PurgeProjectRequest>,
 ) -> ApiReply<()> {
     ApiReply(
         delete_service::purge(&state.db, user_id.0, project_id, payload).await,
@@ -107,7 +107,7 @@ pub async fn extend_deadline(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(project_id): Path<Uuid>,
-    Json(payload): Json<ExtendDeadlineRequest>,
+    ApiJson(payload): ApiJson<ExtendDeadlineRequest>,
 ) -> ApiReply<ProjectItem> {
     ApiReply(
         service::extend_deadline(&state.db, user_id.0, project_id, payload).await,
@@ -165,7 +165,7 @@ pub async fn create_priority_override(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(project_id): Path<Uuid>,
-    Json(payload): Json<CreatePriorityOverrideRequest>,
+    ApiJson(payload): ApiJson<CreatePriorityOverrideRequest>,
 ) -> ApiReply<PriorityOverrideResult> {
     ApiReply(
         priority::create(&state.db, user_id.0, project_id, payload).await,
@@ -179,7 +179,7 @@ pub async fn update_priority_override(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path((project_id, override_id)): Path<(Uuid, Uuid)>,
-    Json(payload): Json<UpdatePriorityOverrideRequest>,
+    ApiJson(payload): ApiJson<UpdatePriorityOverrideRequest>,
 ) -> ApiReply<PriorityOverrideResult> {
     ApiReply(
         priority::update(&state.db, user_id.0, project_id, override_id, payload).await,
@@ -221,7 +221,7 @@ pub async fn create_commitment_rule(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(project_id): Path<Uuid>,
-    Json(payload): Json<CreateCommitmentRuleRequest>,
+    ApiJson(payload): ApiJson<CreateCommitmentRuleRequest>,
 ) -> ApiReply<CommitmentRuleItem> {
     ApiReply(
         commitment::create(&state.db, user_id.0, project_id, payload).await,
@@ -235,7 +235,7 @@ pub async fn update_commitment_rule(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path((project_id, rule_id)): Path<(Uuid, Uuid)>,
-    Json(payload): Json<UpdateCommitmentRuleRequest>,
+    ApiJson(payload): ApiJson<UpdateCommitmentRuleRequest>,
 ) -> ApiReply<CommitmentRuleItem> {
     ApiReply(
         commitment::update(&state.db, user_id.0, project_id, rule_id, payload).await,

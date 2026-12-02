@@ -3,8 +3,8 @@
 //! 扁平资源用顶层路径（内容跨项目复用，不能挂在 `/projects/{id}` 下）；
 //! 关系与打标以内容为锚点，目标内容只出现在请求体。
 
+use axum::Extension;
 use axum::extract::{Path, Query, State};
-use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::app_state::AppState;
@@ -16,7 +16,7 @@ use crate::modules::content::dto::{
 };
 use crate::modules::content::{relation, service, tag};
 use crate::shared::types::UserId;
-use crate::shared::{ApiReply, RequestId};
+use crate::shared::{ApiJson, ApiReply, RequestId};
 
 // ---------------------------------------------------------------------------
 // 内容本体
@@ -35,7 +35,7 @@ pub async fn create_content(
     State(state): State<AppState>,
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
-    Json(payload): Json<CreateContentRequest>,
+    ApiJson(payload): ApiJson<CreateContentRequest>,
 ) -> ApiReply<ContentCreateData> {
     ApiReply(service::create(&state.db, user_id.0, payload).await, req_id)
 }
@@ -57,7 +57,7 @@ pub async fn update_content(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(content_id): Path<Uuid>,
-    Json(payload): Json<UpdateContentRequest>,
+    ApiJson(payload): ApiJson<UpdateContentRequest>,
 ) -> ApiReply<ContentDetailItem> {
     ApiReply(
         service::update(&state.db, user_id.0, content_id, payload).await,
@@ -100,7 +100,7 @@ pub async fn create_relation(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(content_id): Path<Uuid>,
-    Json(payload): Json<CreateRelationRequest>,
+    ApiJson(payload): ApiJson<CreateRelationRequest>,
 ) -> ApiReply<RelationItem> {
     ApiReply(
         relation::create(&state.db, user_id.0, content_id, payload).await,
@@ -141,7 +141,7 @@ pub async fn set_content_tags(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(content_id): Path<Uuid>,
-    Json(payload): Json<SetContentTagsRequest>,
+    ApiJson(payload): ApiJson<SetContentTagsRequest>,
 ) -> ApiReply<ContentTagListData> {
     ApiReply(
         tag::set_content_tags(&state.db, user_id.0, content_id, payload).await,
@@ -162,7 +162,7 @@ pub async fn create_tag(
     State(state): State<AppState>,
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
-    Json(payload): Json<CreateContentTagRequest>,
+    ApiJson(payload): ApiJson<CreateContentTagRequest>,
 ) -> ApiReply<ContentTagItem> {
     ApiReply(tag::create_tag(&state.db, user_id.0, payload).await, req_id)
 }
@@ -172,7 +172,7 @@ pub async fn update_tag(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(tag_id): Path<Uuid>,
-    Json(payload): Json<UpdateContentTagRequest>,
+    ApiJson(payload): ApiJson<UpdateContentTagRequest>,
 ) -> ApiReply<ContentTagItem> {
     ApiReply(
         tag::update_tag(&state.db, user_id.0, tag_id, payload).await,
