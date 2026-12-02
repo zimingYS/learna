@@ -33,6 +33,12 @@ const aiError = ref("");
 const currentProject = computed(
   () => projects.value.find((item) => item.id === store.projectId) ?? null,
 );
+const routeProjectId = computed(() =>
+  typeof route.params.projectId === "string" && route.params.projectId !== ""
+    ? route.params.projectId
+    : null,
+);
+const isProjectWorkspace = computed(() => routeProjectId.value !== null);
 
 function normalizeTab(value: unknown): Tab {
   return value === "goals" || value === "tasks" ? value : "roadmaps";
@@ -118,6 +124,12 @@ async function selectTab(next: Tab): Promise<void> {
 
 onMounted(async () => {
   tab.value = normalizeTab(route.query.tab);
+
+  if (isProjectWorkspace.value && routeProjectId.value !== null) {
+    await store.setProject(routeProjectId.value);
+    return;
+  }
+
   await loadProjects();
 
   const queryProject = typeof route.query.project === "string" ? route.query.project : null;
@@ -143,7 +155,7 @@ function onProjectChange(event: Event): void {
           <p>把项目拆成目标、路线版本、阶段与任务，并让任务之间保持正确的先后顺序。</p>
         </div>
 
-        <label class="project-picker">
+        <label v-if="!isProjectWorkspace" class="project-picker">
           <span class="picker-label">当前项目</span>
           <select
             :disabled="projectsLoading || projects.length === 0"

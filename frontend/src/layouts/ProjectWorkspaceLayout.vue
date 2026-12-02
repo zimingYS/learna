@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed} from "vue";
-import {RouterView, useRoute} from "vue-router";
+import {RouterLink, RouterView, useRoute} from "vue-router";
 import ProjectNavigation from "../components/navigation/ProjectNavigation.vue";
 import ProjectWorkspaceHeader from "../components/projects/ProjectWorkspaceHeader.vue";
 import {provideProjectContext} from "../composables/useProjectContext";
@@ -29,6 +29,7 @@ provideProjectContext(context);
 
     <template v-else-if="context.project.value">
       <ProjectWorkspaceHeader
+        v-if="route.name !== 'project-overview' && route.name !== 'project-settings'"
         :project="context.project.value"
         :loading="context.loading.value"
       />

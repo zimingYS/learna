@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import {computed, onMounted, ref} from "vue";
+import {computed, ref} from "vue";
 import {RouterLink, useRoute, useRouter} from "vue-router";
-import {fetchProject, type ProjectAction, type ProjectItem} from "../api/projects";
-import {describeError} from "../api/http";
+import type {ProjectAction, ProjectItem} from "../api/projects";
+import {useProjectContext} from "../composables/useProjectContext";
 import ExtendDeadlineDialog from "../components/projects/ExtendDeadlineDialog.vue";
 import ProjectFormDialog from "../components/projects/ProjectFormDialog.vue";
 import ProjectDangerCard from "../components/projects/ProjectDangerCard.vue";
@@ -25,9 +25,7 @@ const route = useRoute();
 const router = useRouter();
 const store = useProjectsStore();
 
-const project = ref<ProjectItem | null>(null);
-const loadError = ref("");
-const loading = ref(true);
+const {project, loading, error: loadError, reload} = useProjectContext();
 const notice = ref("");
 const actionPending = ref<ProjectAction | null>(null);
 
@@ -37,30 +35,30 @@ const showPurge = ref(false);
 
 const projectId = computed(() => String(route.params.projectId ?? ""));
 
-const workflowEntries = [
+const workflowEntries = computed(() => [
   {
-    to: "/roadmaps",
+    to: `/projects/${projectId.value}/planning`,
     label: "规划工作台",
     hint: "目标、路线、阶段与任务",
     tone: "brand",
     paths: ["m9 4 6 2 6-2v12l-6 2-6-2-6 2V6Z", "M9 4v12M15 6v12"],
   },
   {
-    to: "/contents",
+    to: `/projects/${projectId.value}/contents`,
     label: "学习内容",
     hint: "知识点、正文与标签",
     tone: "violet",
     paths: ["M12 3 3 8l9 5 9-5-9-5Z", "M3 14l9 5 9-5"],
   },
   {
-    to: "/sessions",
+    to: `/projects/${projectId.value}/execution`,
     label: "学习活动",
     hint: "记录时长、关联与证据",
     tone: "green",
     paths: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z", "M12 7.5V12l3 2"],
   },
   {
-    to: "/plans",
+    to: `/projects/${projectId.value}/execution`,
     label: "学习计划",
     hint: "安排今天的执行顺序",
     tone: "amber",
@@ -69,7 +67,7 @@ const workflowEntries = [
       "M8 3v4M16 3v4M4 10h16",
     ],
   },
-];
+]);
 
 const iconPaths = computed(() =>
   project.value ? PROJECT_TYPE_ICONS[project.value.project_type] : [],
@@ -77,19 +75,6 @@ const iconPaths = computed(() =>
 
 function showNotice(message: string): void {
   notice.value = message;
-}
-
-async function load(): Promise<void> {
-  loading.value = true;
-  loadError.value = "";
-
-  try {
-    project.value = await fetchProject(projectId.value);
-  } catch (error: unknown) {
-    loadError.value = describeError(error);
-  } finally {
-    loading.value = false;
-  }
 }
 
 function handleSaved(updated: ProjectItem): void {
@@ -146,9 +131,6 @@ async function handlePurged(): Promise<void> {
   await router.push("/projects");
 }
 
-onMounted(() => {
-  void load();
-});
 </script>
 
 <template>
@@ -163,7 +145,7 @@ onMounted(() => {
 
       <section v-else-if="loadError" class="state-block state-block--error" role="alert">
         <p>{{ loadError }}</p>
-        <button class="ghost-btn" type="button" @click="load">重试</button>
+        <button class="ghost-btn" type="button" @click="reload">重试</button>
       </section>
 
       <template v-else-if="project">
