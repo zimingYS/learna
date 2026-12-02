@@ -7,6 +7,7 @@ pub mod activity_service;
 pub mod dto;
 pub mod goal_service;
 pub mod handler;
+pub mod link_service;
 pub mod priority;
 pub mod priority_dto;
 pub mod rules;

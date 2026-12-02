@@ -1,7 +1,7 @@
 //! 调度域路由：每日目标与计划活动分别挂载在顶层资源下。
 
 use axum::Router;
-use axum::routing::{get, put};
+use axum::routing::{delete, get, put};
 
 use crate::app_state::AppState;
 use crate::modules::schedule::handler;
@@ -23,6 +23,14 @@ pub fn activities_router() -> Router<AppState> {
             get(handler::fetch_activity)
                 .patch(handler::update_activity)
                 .delete(handler::delete_activity),
+        )
+        .route(
+            "/{id}/sessions",
+            get(handler::list_activity_sessions).post(handler::link_activity_session),
+        )
+        .route(
+            "/{id}/sessions/{session_id}",
+            delete(handler::unlink_activity_session),
         )
 }
 /// 动态优先级与超载建议（M04 Phase 2）。

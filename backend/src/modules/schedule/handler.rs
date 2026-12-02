@@ -6,14 +6,15 @@ use uuid::Uuid;
 
 use crate::app_state::AppState;
 use crate::modules::schedule::dto::{
-    ActivityQuery, CreateScheduledActivityRequest, DailyGoalDto, DailyGoalListData, RangeQuery,
-    ScheduledActivityDto, ScheduledActivityListData, UpdateScheduledActivityRequest,
+    ActivityQuery, CreateScheduledActivityRequest, DailyGoalDto, DailyGoalListData,
+    LinkSessionRequest, RangeQuery, ScheduledActivityDto, ScheduledActivityListData,
+    ScheduledActivitySessionItem, ScheduledActivitySessionListData, UpdateScheduledActivityRequest,
     UpsertDailyGoalRequest,
 };
 use crate::modules::schedule::priority_dto::{
     PriorityListData, ScheduleSuggestionData, SuggestionQuery,
 };
-use crate::modules::schedule::{activity_service, goal_service, priority};
+use crate::modules::schedule::{activity_service, goal_service, link_service, priority};
 use crate::shared::types::UserId;
 use crate::shared::{ApiJson, ApiReply, RequestId};
 
@@ -111,6 +112,43 @@ pub async fn delete_activity(
     let mut conn = state.db.acquire().await.expect("db");
     ApiReply(
         activity_service::delete(&mut conn, user_id.0, id).await,
+        req_id,
+    )
+}
+
+/// GET /scheduled-activities/{id}/sessions
+pub async fn list_activity_sessions(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path(id): Path<Uuid>,
+) -> ApiReply<ScheduledActivitySessionListData> {
+    ApiReply(link_service::list(&state.db, user_id.0, id).await, req_id)
+}
+
+/// POST /scheduled-activities/{id}/sessions
+pub async fn link_activity_session(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path(id): Path<Uuid>,
+    ApiJson(req): ApiJson<LinkSessionRequest>,
+) -> ApiReply<ScheduledActivitySessionItem> {
+    ApiReply(
+        link_service::link(&state.db, user_id.0, id, &req).await,
+        req_id,
+    )
+}
+
+/// DELETE /scheduled-activities/{id}/sessions/{session_id}
+pub async fn unlink_activity_session(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path((id, session_id)): Path<(Uuid, Uuid)>,
+) -> ApiReply<()> {
+    ApiReply(
+        link_service::unlink(&state.db, user_id.0, id, session_id).await,
         req_id,
     )
 }
