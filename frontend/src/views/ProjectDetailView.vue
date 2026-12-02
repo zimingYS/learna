@@ -1,38 +1,26 @@
 <script setup lang="ts">
 import {computed, ref} from "vue";
-import {RouterLink, useRoute, useRouter} from "vue-router";
-import type {ProjectAction, ProjectItem} from "../api/projects";
+import {RouterLink, useRoute} from "vue-router";
+import type {ProjectItem} from "../api/projects";
 import {useProjectContext} from "../composables/useProjectContext";
-import ExtendDeadlineDialog from "../components/projects/ExtendDeadlineDialog.vue";
 import ProjectFormDialog from "../components/projects/ProjectFormDialog.vue";
-import ProjectDangerCard from "../components/projects/ProjectDangerCard.vue";
-import ProjectLifecycleCard from "../components/projects/ProjectLifecycleCard.vue";
 import ProjectOverviewCard from "../components/projects/ProjectOverviewCard.vue";
 import ProjectOverviewMetrics from "../components/projects/ProjectOverviewMetrics.vue";
-import ProjectSchedulingPanel from "../components/projects/ProjectSchedulingPanel.vue";
 import ProjectStatusBadge from "../components/projects/ProjectStatusBadge.vue";
-import PurgeProjectDialog from "../components/projects/PurgeProjectDialog.vue";
 import {useProjectsStore} from "../stores/projects";
 import {
   IMPORTANCE_LABELS,
-  isDeadlineEditable,
-  PROJECT_ACTION_LABELS,
   PROJECT_STATUS_HINTS,
   PROJECT_TYPE_ICONS,
   PROJECT_TYPE_LABELS,
 } from "./projects/project-rules";
 
 const route = useRoute();
-const router = useRouter();
 const store = useProjectsStore();
 
 const {project, loading, error: loadError, reload} = useProjectContext();
 const notice = ref("");
-const actionPending = ref<ProjectAction | null>(null);
-
 const showEdit = ref(false);
-const showExtend = ref(false);
-const showPurge = ref(false);
 
 const projectId = computed(() => String(route.params.projectId ?? ""));
 
@@ -83,55 +71,6 @@ function handleSaved(updated: ProjectItem): void {
   showNotice("项目已保存");
 }
 
-async function handleAction(action: ProjectAction): Promise<void> {
-  if (!project.value || actionPending.value !== null) {
-    return;
-  }
-
-  // 归档不会删除数据，但会退出活跃列表，先确认一次
-  if (action === "archive" && !window.confirm("归档后项目将退出活跃列表，历史数据仍会保留。确定归档？")) {
-    return;
-  }
-
-  actionPending.value = action;
-  notice.value = "";
-
-  try {
-    const updated = await store.runAction(project.value.id, action);
-
-    if (updated) {
-      project.value = updated;
-      showNotice(`已${PROJECT_ACTION_LABELS[action]}`);
-    }
-  } finally {
-    actionPending.value = null;
-  }
-}
-
-async function handleDeleteDraft(): Promise<void> {
-  if (!project.value) {
-    return;
-  }
-
-  const confirmed = window.confirm(
-    `草稿项目「${project.value.name}」及其规划数据将被物理删除，无法恢复。确定删除？`,
-  );
-
-  if (!confirmed) {
-    return;
-  }
-
-  const ok = await store.removeDraft(project.value.id);
-
-  if (ok) {
-    await router.push("/projects");
-  }
-}
-
-async function handlePurged(): Promise<void> {
-  await router.push("/projects");
-}
-
 </script>
 
 <template>
@@ -175,16 +114,8 @@ async function handlePurged(): Promise<void> {
             </div>
 
             <div class="header-actions">
+              <RouterLink class="ghost-btn" :to="`/projects/${project.id}/settings`">项目设置</RouterLink>
               <button class="ghost-btn" type="button" @click="showEdit = true">编辑项目</button>
-
-              <button
-                v-if="!isDeadlineEditable(project)"
-                class="primary-btn"
-                type="button"
-                @click="showExtend = true"
-              >
-                修改截止日期
-              </button>
             </div>
           </div>
         </header>
@@ -195,17 +126,6 @@ async function handlePurged(): Promise<void> {
 
         <div class="detail-grid">
           <ProjectOverviewCard :project="project"/>
-
-          <div class="side-column">
-            <ProjectLifecycleCard
-              :pending-action="actionPending"
-              :project="project"
-              @action="handleAction"
-              @delete-draft="handleDeleteDraft"
-            />
-
-            <ProjectDangerCard @purge="showPurge = true"/>
-          </div>
         </div>
 
         <ProjectOverviewMetrics :project-id="project.id"/>
@@ -240,8 +160,6 @@ async function handlePurged(): Promise<void> {
           </div>
         </section>
 
-        <ProjectSchedulingPanel :project-id="project.id"/>
-
         <ProjectFormDialog
           :open="showEdit"
           :project="project"
@@ -249,19 +167,6 @@ async function handlePurged(): Promise<void> {
           @saved="handleSaved"
         />
 
-        <ExtendDeadlineDialog
-          :open="showExtend"
-          :project="project"
-          @close="showExtend = false"
-          @saved="handleSaved"
-        />
-
-        <PurgeProjectDialog
-          :open="showPurge"
-          :project="project"
-          @close="showPurge = false"
-          @purged="handlePurged"
-        />
       </template>
     </div>
   </main>

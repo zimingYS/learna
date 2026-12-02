@@ -93,7 +93,7 @@ const routes: RouteRecordRaw[] = [
         path: "settings",
         name: "project-settings",
         meta: {title: "项目设置"},
-        component: () => import("../views/ProjectDetailView.vue"),
+        component: () => import("../views/ProjectSettingsView.vue"),
       },
     ],
   },
