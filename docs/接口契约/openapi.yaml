@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.10.0"
+  version: "2.11.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -5982,7 +5982,7 @@ components:
     ProjectItem:
       type: object
       description: 学习项目（ERD §5.1）；owner_id 不外露（隐含为当前用户）
-      required: [id, name, project_type, status, importance_level, deadline_type, created_at, updated_at]
+      required: [id, name, theory_enabled, practice_enabled, project_type, status, importance_level, deadline_type, created_at, updated_at]
       properties:
         id:
           type: string
@@ -5991,6 +5991,12 @@ components:
           type: string
         description:
           type: ["string", "null"]
+        theory_enabled:
+          type: boolean
+          description: 理论模块是否开启；关闭只停新增，不删除历史
+        practice_enabled:
+          type: boolean
+          description: 实践模块是否开启；关闭只停新增，不删除历史
         project_type:
           $ref: "#/components/schemas/ProjectType"
         status:

@@ -14,6 +14,8 @@ export interface ProjectItem {
   id: string;
   name: string;
   description: string | null;
+  theory_enabled: boolean;
+  practice_enabled: boolean;
   project_type: ProjectType;
   status: ProjectStatus;
   importance_level: number;

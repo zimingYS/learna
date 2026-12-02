@@ -26,7 +26,7 @@ use crate::shared::{
 /// 以 `format!` 拼进语句后由 `AssertSqlSafe` 放行：拼接内容只有这个常量，
 /// 不含任何用户输入，绑定参数仍走 `$n` 占位。
 const PROJECT_COLUMNS: &str = r#"
-    id, name, description, project_type, status, importance_level,
+    id, name, description, theory_enabled, practice_enabled, project_type, status, importance_level,
     importance_override_until, deadline_type, deadline_at,
     archived_at, reopened_at, created_at, updated_at
 "#;
