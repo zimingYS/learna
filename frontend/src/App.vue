@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, onBeforeUnmount, onMounted, ref} from "vue";
+import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {RouterLink, RouterView, useRoute, useRouter} from "vue-router";
 import GlobalSearch from "./components/ui/GlobalSearch.vue";
 import NotificationBell from "./components/ui/NotificationBell.vue";
@@ -103,6 +103,7 @@ const displayName = computed(() => authStore.user?.display_name ?? "");
 
 const initial = computed(() => displayName.value.trim().slice(0, 1).toUpperCase() || "L");
 
+const navigationOpen = ref(false);
 const menuOpen = ref(false);
 const accountRef = ref<HTMLElement | null>(null);
 
@@ -112,8 +113,30 @@ function handleDocumentClick(event: MouseEvent): void {
   }
 }
 
-onMounted(() => document.addEventListener("click", handleDocumentClick));
-onBeforeUnmount(() => document.removeEventListener("click", handleDocumentClick));
+function handleDocumentKeydown(event: KeyboardEvent): void {
+  if (event.key === "Escape") {
+    navigationOpen.value = false;
+    menuOpen.value = false;
+  }
+}
+
+watch(
+  () => route.fullPath,
+  () => {
+    navigationOpen.value = false;
+    menuOpen.value = false;
+  },
+);
+
+onMounted(() => {
+  document.addEventListener("click", handleDocumentClick);
+  window.addEventListener("keydown", handleDocumentKeydown);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener("click", handleDocumentClick);
+  window.removeEventListener("keydown", handleDocumentKeydown);
+});
 
 async function handleLogout(): Promise<void> {
   menuOpen.value = false;
@@ -126,7 +149,7 @@ async function handleLogout(): Promise<void> {
   <div class="layout" :class="{ 'layout--blank': route.meta.blank }">
     <template v-if="!route.meta.blank">
       <aside class="sidebar">
-        <RouterLink class="brand" to="/dashboard">
+        <RouterLink class="brand" to="/dashboard" aria-label="Learna 首页">
           <span class="brand-mark">
             <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
                  stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
@@ -137,7 +160,22 @@ async function handleLogout(): Promise<void> {
           <span class="brand-name">Learna</span>
         </RouterLink>
 
-        <nav class="sidebar-nav">
+        <button
+          class="nav-toggle"
+          type="button"
+          aria-controls="global-navigation"
+          :aria-expanded="navigationOpen"
+          @click="navigationOpen = !navigationOpen"
+        >
+          {{ navigationOpen ? "收起导航" : "打开导航" }}
+        </button>
+
+        <nav
+          id="global-navigation"
+          class="sidebar-nav"
+          :class="{'sidebar-nav--open': navigationOpen}"
+          aria-label="全局导航"
+        >
           <RouterLink v-for="item in navItems" :key="item.to" :to="item.to">
             <svg
               aria-hidden="true"
@@ -178,16 +216,6 @@ async function handleLogout(): Promise<void> {
         </nav>
 
         <div class="sidebar-foot">
-          <div class="quote-card">
-            <svg aria-hidden="true" class="quote-icon" fill="none" stroke="currentColor"
-                 stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
-                 viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="4"/>
-              <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
-            </svg>
-            <p>持续学习，<br>遇见更好的自己</p>
-          </div>
-
           <div v-if="authStore.isLoggedIn" class="account-chip">
             <span class="chip-avatar">{{ initial }}</span>
             <span class="chip-name">{{ displayName }}</span>
@@ -208,6 +236,7 @@ async function handleLogout(): Promise<void> {
             <div ref="accountRef" class="account">
               <button
                 :aria-expanded="menuOpen"
+                aria-label="账户菜单"
                 aria-haspopup="menu"
                 class="avatar-btn"
                 type="button"
@@ -237,7 +266,9 @@ async function handleLogout(): Promise<void> {
       </template>
 
       <main class="content" :class="{ 'content--blank': route.meta.blank }">
-        <RouterView/>
+        <div class="page-frame" :class="{ 'page-frame--blank': route.meta.blank }">
+          <RouterView/>
+        </div>
       </main>
     </div>
   </div>
@@ -294,7 +325,7 @@ async function handleLogout(): Promise<void> {
   width: 34px;
   height: 34px;
 
-  border-radius: 11px;
+  border-radius: var(--radius-control);
 
   background: transparent;
   color: var(--brand);
@@ -307,8 +338,12 @@ async function handleLogout(): Promise<void> {
 
 .brand-name {
   font-size: 19px;
-  font-weight: 750;
+  font-weight: var(--weight-bold);
   letter-spacing: -0.4px;
+}
+
+.nav-toggle {
+  display: none;
 }
 
 .sidebar-nav {
@@ -326,11 +361,11 @@ async function handleLogout(): Promise<void> {
   min-height: 44px;
   padding: 0 13px;
 
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
 
   color: var(--ink-2);
-  font-size: 13.5px;
-  font-weight: 500;
+  font-size: var(--text-body-sm);
+  font-weight: var(--weight-medium);
   text-decoration: none;
 
   transition: background-color 0.18s var(--ease), color 0.18s var(--ease);
@@ -347,16 +382,16 @@ async function handleLogout(): Promise<void> {
 
 .nav-section-label {
   margin: 14px 13px 4px;
-  color: var(--ink-4);
-  font-size: 10px;
-  font-weight: 650;
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: var(--weight-semibold);
   letter-spacing: 0.6px;
 }
 
-.sidebar-nav-secondary {
-  min-height: 36px !important;
-  padding-left: 13px !important;
-  font-size: 12.5px !important;
+.sidebar-nav a.sidebar-nav-secondary {
+  min-height: var(--control-height-secondary);
+  margin-left: 12px;
+  font-size: var(--text-caption);
 }
 
 .sidebar-nav a:hover {
@@ -367,7 +402,7 @@ async function handleLogout(): Promise<void> {
 .sidebar-nav a.router-link-active {
   background: var(--brand-soft);
   color: var(--brand-strong);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .sidebar-nav a.router-link-active .nav-icon {
@@ -386,26 +421,6 @@ async function handleLogout(): Promise<void> {
   padding-top: 14px;
 }
 
-.quote-card {
-  padding: 16px;
-  border-radius: var(--radius-md);
-  background: linear-gradient(160deg, #f7faff, #edf4ff);
-  color: var(--ink-3);
-}
-
-.quote-icon {
-  width: 18px;
-  height: 18px;
-  margin-bottom: 8px;
-  color: #f0b429;
-}
-
-.quote-card p {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.7;
-}
-
 .account-chip {
   display: flex;
   align-items: center;
@@ -413,7 +428,7 @@ async function handleLogout(): Promise<void> {
 
   padding: 6px 8px;
 
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
 
   background: var(--surface-muted);
 }
@@ -430,18 +445,18 @@ async function handleLogout(): Promise<void> {
   border-radius: 50%;
 
   background: var(--brand-soft);
-  color: var(--brand);
+  color: var(--brand-strong);
 
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--text-micro);
+  font-weight: var(--weight-bold);
 }
 
 .chip-name {
   overflow: hidden;
 
   color: var(--ink-2);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -449,13 +464,13 @@ async function handleLogout(): Promise<void> {
 .chip-login {
   padding: 8px 10px;
 
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
 
   background: var(--brand-soft);
-  color: var(--brand);
+  color: var(--brand-strong);
 
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--text-list);
+  font-weight: var(--weight-semibold);
   text-decoration: none;
 }
 
@@ -471,12 +486,12 @@ async function handleLogout(): Promise<void> {
   min-width: 0;
   min-height: 100vh;
 
-  background: var(--canvas-grad);
+  background: var(--canvas);
 }
 
 .topbar {
   position: sticky;
-  z-index: 20;
+  z-index: var(--z-sticky);
   top: 0;
 
   display: flex;
@@ -488,32 +503,12 @@ async function handleLogout(): Promise<void> {
   min-height: 66px;
   padding: 16px 40px 12px;
 
-  background: rgb(244 247 252 / 82%);
-  backdrop-filter: blur(14px);
-}
-
-.crumb {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-
-  margin: 0;
-
-  color: var(--ink-3);
-  font-size: 13px;
-}
-
-.crumb-sep {
-  color: var(--ink-4);
-}
-
-.crumb strong {
-  color: var(--ink-1);
-  font-weight: 600;
+  background: var(--canvas);
 }
 
 .top-actions {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 10px;
 }
@@ -527,13 +522,13 @@ async function handleLogout(): Promise<void> {
   align-items: center;
   gap: 6px;
 
-  height: 36px;
+  height: var(--control-height-default);
   padding: 0 10px 0 4px;
 
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
 
-  background: #fff;
+  background: var(--surface);
   cursor: pointer;
 
   transition: border-color 0.18s var(--ease), box-shadow 0.18s var(--ease);
@@ -554,22 +549,22 @@ async function handleLogout(): Promise<void> {
 
   border-radius: 50%;
 
-  background: var(--brand-grad);
+  background: var(--brand-strong);
   color: #fff;
 
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--text-micro);
+  font-weight: var(--weight-bold);
 }
 
 .chevron {
   width: 13px;
   height: 13px;
-  color: var(--ink-4);
+  color: var(--ink-3);
 }
 
 .account-menu {
   position: absolute;
-  z-index: 30;
+  z-index: var(--z-dropdown);
   top: calc(100% + 8px);
   right: 0;
 
@@ -577,17 +572,17 @@ async function handleLogout(): Promise<void> {
   padding: 12px;
 
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-modal);
 
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--shadow-md);
 }
 
 .menu-name {
   margin: 0;
   color: var(--ink-1);
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--text-list);
+  font-weight: var(--weight-semibold);
 }
 
 .menu-mail {
@@ -595,8 +590,8 @@ async function handleLogout(): Promise<void> {
 
   margin: 3px 0 10px;
 
-  color: var(--ink-4);
-  font-size: 12px;
+  color: var(--ink-3);
+  font-size: var(--text-micro);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -606,13 +601,13 @@ async function handleLogout(): Promise<void> {
   padding: 8px 10px;
 
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 
   background: transparent;
-  color: var(--rose);
+  color: var(--rose-ink);
 
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--text-list);
+  font-weight: var(--weight-semibold);
   text-align: left;
   cursor: pointer;
 
@@ -640,6 +635,16 @@ async function handleLogout(): Promise<void> {
   min-width: 0;
   min-height: 0;
   padding: 24px 40px 56px;
+}
+
+.page-frame {
+  width: 100%;
+  max-width: var(--page-width-l);
+  margin: 0 auto;
+}
+
+.page-frame--blank {
+  max-width: none;
 }
 
 .content--blank {
@@ -677,7 +682,7 @@ async function handleLogout(): Promise<void> {
   .sidebar {
     position: static;
 
-    flex-direction: row;
+    flex-flow: row wrap;
     align-items: center;
     gap: 8px;
 
@@ -691,7 +696,7 @@ async function handleLogout(): Promise<void> {
   }
 
   .brand {
-    height: auto;
+    height: 44px;
     padding: 0;
     margin: 0;
   }
@@ -701,35 +706,77 @@ async function handleLogout(): Promise<void> {
     display: none;
   }
 
+  .nav-toggle {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    margin-left: auto;
+    padding: 0 14px;
+
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-control);
+
+    background: var(--surface);
+    color: var(--ink-2);
+    font-size: var(--text-caption);
+    font-weight: var(--weight-semibold);
+    cursor: pointer;
+  }
+
+  .nav-toggle:hover,
+  .nav-toggle[aria-expanded="true"] {
+    background: var(--brand-soft);
+    color: var(--brand-strong);
+  }
+
   .sidebar-nav {
-    flex-direction: row;
-    gap: 2px;
-
-    min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .sidebar-nav::-webkit-scrollbar {
     display: none;
+    flex: 0 0 100%;
+    order: 3;
+    gap: 4px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
   }
 
-  .sidebar-nav a {
-    flex-shrink: 0;
-    min-height: 36px;
-    padding: 0 10px;
+  .sidebar-nav--open {
+    display: flex;
+  }
 
-    font-size: 12.5px;
+  .sidebar-nav a,
+  .sidebar-nav a.sidebar-nav-secondary {
+    min-height: 44px;
+    padding: 0 13px;
+    font-size: var(--text-body-sm);
+  }
+
+  .nav-section-label {
+    margin-top: 10px;
   }
 
   .topbar {
+    gap: 12px;
     min-height: 52px;
     padding: 10px 16px 0;
+  }
+
+  .top-actions {
+    gap: 8px;
+  }
+
+  .avatar-btn {
+    width: 44px;
+    height: 44px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .chevron {
+    display: none;
   }
 
   .content {
     padding: 16px 16px 32px;
   }
-
 }
 </style>

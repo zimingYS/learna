@@ -4,13 +4,13 @@
 .pf-form {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 20px;
 }
 
 .pf-row {
   display: grid;
   gap: 16px;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 
 .pf-group {
@@ -22,8 +22,8 @@
 
 .pf-label {
   color: var(--ink-2);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
 }
 
 .pf-required {
@@ -33,28 +33,27 @@
 
 .pf-optional {
   margin-left: 5px;
-  color: var(--ink-4);
-  font-size: 12px;
-  font-weight: 400;
+  color: var(--ink-3);
+  font-size: var(--text-micro);
+  font-weight: var(--weight-regular);
 }
 
 .pf-input {
   width: 100%;
-  height: 42px;
+  height: var(--control-height-default);
   padding: 0 13px;
 
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  outline: none;
+  border-radius: var(--radius-control);
 
   background: var(--surface);
   color: var(--ink-1);
 
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: var(--text-body-sm);
 
   transition: border-color 0.18s var(--ease), background-color 0.18s var(--ease),
-  box-shadow 0.18s var(--ease);
+    box-shadow 0.18s var(--ease);
 }
 
 .pf-input::placeholder {
@@ -71,7 +70,7 @@ textarea.pf-input {
 }
 
 .pf-input:hover:not(:disabled) {
-  border-color: var(--line-strong);
+  border-color: #cfdcf3;
 }
 
 .pf-input:focus {
@@ -82,13 +81,13 @@ textarea.pf-input {
 
 .pf-input:disabled {
   background: var(--surface-sunken);
-  color: var(--ink-4);
+  color: var(--ink-3);
   cursor: not-allowed;
 }
 
 .pf-hint {
-  color: var(--ink-4);
-  font-size: 12px;
+  color: var(--ink-3);
+  font-size: var(--text-micro);
   line-height: 1.6;
 }
 
@@ -96,17 +95,18 @@ textarea.pf-input {
   padding: 10px 12px;
 
   border: 1px solid #f7dada;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
 
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 
-  font-size: 12.5px;
+  font-size: var(--text-caption);
   line-height: 1.6;
 }
 
 .pf-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
 
@@ -115,7 +115,7 @@ textarea.pf-input {
 
 .pf-btn {
   display: inline-flex;
-  min-height: 40px;
+  min-height: var(--control-height-default);
   align-items: center;
   justify-content: center;
   gap: 7px;
@@ -125,13 +125,13 @@ textarea.pf-input {
   border-radius: var(--radius-pill);
 
   font-family: inherit;
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: var(--text-body-sm);
+  font-weight: var(--weight-semibold);
 
   cursor: pointer;
 
   transition: background-color 0.18s var(--ease), border-color 0.18s var(--ease),
-  color 0.18s var(--ease), transform 0.18s var(--ease);
+    color 0.18s var(--ease);
 }
 
 .pf-btn:disabled {
@@ -140,14 +140,12 @@ textarea.pf-input {
 }
 
 .pf-btn--primary {
-  background: var(--brand-grad);
-  box-shadow: 0 10px 22px -12px rgb(59 130 246 / 72%);
+  background: var(--brand-strong);
   color: #fff;
 }
 
 .pf-btn--primary:hover:not(:disabled) {
-  background: var(--brand-strong);
-  transform: translateY(-1px);
+  background: var(--brand-ink);
 }
 
 .pf-btn--ghost {
@@ -163,13 +161,14 @@ textarea.pf-input {
 }
 
 .pf-btn--danger {
-  background: var(--rose);
-  box-shadow: 0 8px 18px -10px rgb(217 58 64 / 65%);
-  color: #fff;
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--rose-ink);
 }
 
 .pf-btn--danger:hover:not(:disabled) {
-  background: #c22f35;
+  border-color: #f7dada;
+  background: var(--rose-soft);
 }
 
 .pf-spinner {
@@ -183,14 +182,27 @@ textarea.pf-input {
   animation: pf-spin 0.7s linear infinite;
 }
 
+.pf-btn--ghost .pf-spinner,
+.pf-btn--danger .pf-spinner {
+  border-color: var(--brand-ring);
+  border-top-color: var(--brand-strong);
+}
+
 @keyframes pf-spin {
   to {
     transform: rotate(360deg);
   }
 }
 
+@media (max-width: 760px) {
+  .pf-input:not(textarea),
+  .pf-btn {
+    min-height: var(--control-height-touch);
+  }
+}
+
 @media (max-width: 600px) {
   .pf-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }

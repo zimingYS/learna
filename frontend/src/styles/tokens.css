@@ -4,10 +4,7 @@
 :root {
   /* 画布：浅蓝灰，卡片以白色浮起 */
   --canvas: #f4f7fc;
-  --canvas-grad:
-    radial-gradient(1100px 560px at 88% -18%, #e9f1ff 0%, transparent 60%),
-    radial-gradient(820px 480px at -6% -12%, #eef4ff 0%, transparent 56%),
-    linear-gradient(180deg, #f7faff 0%, #f4f7fc 52%, #f7f9fd 100%);
+  --canvas-grad: var(--canvas);
 
   --surface: #fff;
   --surface-muted: #f7f9fd;
@@ -18,42 +15,98 @@
 
   --ink-1: #1b2437;
   --ink-2: #46536b;
-  --ink-3: #7c889c;
-  --ink-4: #a4aec0;
+  --ink-3: #5c6879;
+  --ink-4: #7d8899;
 
   --brand: #3b82f6;
   --brand-strong: #2563eb;
+  --brand-ink: #1d4ed8;
   --brand-soft: #eaf2ff;
   --brand-ring: rgb(59 130 246 / 18%);
-  --brand-grad: linear-gradient(135deg, #5b9bff, #3b82f6);
+  /* 旧渐变变量仅作为纯色兼容别名，新代码不引入渐变。 */
+  --brand-grad: var(--brand-strong);
 
   --violet: #8b5cf6;
   --violet-soft: #f2ecff;
+  --violet-ink: #6d4bd8;
 
   --green: #22a95a;
   --green-soft: #e7f8ee;
+  --green-ink: #0d7a3e;
   --amber: #e39a0b;
   --amber-soft: #fff5e2;
+  --amber-ink: #8a5f08;
   --rose: #e0484f;
+  --rose-strong: #c22f35;
   --rose-soft: #fdeeee;
+  --rose-ink: #bf3a40;
   --slate-soft: #f1f4fa;
 
-  --radius-sm: 12px;
-  --radius-md: 16px;
-  --radius-lg: 20px;
-  --radius-pill: 999px;
+  --text-display: 34px;
+  --text-hero: 30px;
+  --text-page-title: 27px;
+  --text-page-title-sm: 22px;
+  --text-section: 17px;
+  --text-card-title: 16px;
+  --text-body: 14px;
+  --text-body-sm: 13.5px;
+  --text-list: 13px;
+  --text-caption: 12.5px;
+  --text-micro: 12px;
 
-  --shadow-xs: 0 1px 2px rgb(29 45 80 / 5%);
-  --shadow-sm: 0 1px 2px rgb(29 45 80 / 3%), 0 12px 30px -24px rgb(37 99 235 / 26%);
-  --shadow-md: 0 2px 6px rgb(29 45 80 / 4%), 0 24px 48px -30px rgb(37 99 235 / 30%);
-  --shadow-pop: 0 32px 72px -30px rgb(20 40 80 / 32%);
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 56px;
+
+  --control-height-compact: 32px;
+  --control-height-secondary: 36px;
+  --control-height-default: 40px;
+  --control-height-touch: 44px;
+
+  --radius-xs: 6px;
+  --radius-control: 8px;
+  --radius-card: 16px;
+  --radius-modal: 16px;
+  --radius-pill: 999px;
+  /* 旧圆角变量映射到语义档位，供既有页面平滑复用。 */
+  --radius-sm: var(--radius-control);
+  --radius-md: var(--radius-card);
+  --radius-lg: var(--radius-modal);
+
+  --shadow-xs: 0 1px 2px rgb(29 45 80 / 4%);
+  --shadow-sm: 0 6px 16px -12px rgb(29 45 80 / 24%);
+  --shadow-md: 0 12px 32px -16px rgb(20 40 80 / 28%);
+  --shadow-pop: 0 24px 56px -24px rgb(20 40 80 / 32%);
+
+  --page-width-s: 880px;
+  --page-width-m: 1120px;
+  --page-width-l: 1240px;
+  --reading-width: 720px;
+
+  --z-sticky: 20;
+  --z-dropdown: 30;
+  --z-popover: 40;
+  --z-modal: 60;
+  --z-toast: 80;
 
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 /* 可复用的表面样式 */
 .surface {
-  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
   background: var(--surface);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-xs);
 }

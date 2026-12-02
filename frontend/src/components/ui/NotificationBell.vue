@@ -176,8 +176,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
 
-  width: 38px;
-  height: 38px;
+  width: var(--control-height-default);
+  height: var(--control-height-default);
   padding: 0;
 
   border: none;
@@ -190,7 +190,7 @@ onBeforeUnmount(() => {
 }
 
 .bell-btn:hover {
-  color: var(--brand);
+  color: var(--brand-strong);
 }
 
 .bell-btn svg {
@@ -203,8 +203,8 @@ onBeforeUnmount(() => {
   top: -2px;
   right: -2px;
 
-  min-width: 17px;
-  height: 17px;
+  min-width: 18px;
+  height: 18px;
   padding: 0 4px;
 
   border: 2px solid var(--canvas);
@@ -213,15 +213,15 @@ onBeforeUnmount(() => {
   background: var(--rose);
   color: #fff;
 
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 13px;
+  font-size: 10px;
+  font-weight: var(--weight-bold);
+  line-height: 14px;
   text-align: center;
 }
 
 .notification-pop {
   position: absolute;
-  z-index: 40;
+  z-index: var(--z-popover);
   top: calc(100% + 9px);
   right: 0;
 
@@ -229,7 +229,7 @@ onBeforeUnmount(() => {
   padding: 12px;
 
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-modal);
 
   background: var(--surface);
   box-shadow: var(--shadow-md);
@@ -243,29 +243,30 @@ onBeforeUnmount(() => {
   padding: 2px 4px 8px;
   border-bottom: 1px solid var(--line);
   color: var(--ink-1);
-  font-size: 12.5px;
+  font-size: var(--text-caption);
 }
 
 .refresh-btn {
+  min-height: var(--control-height-compact);
   padding: 2px 6px;
 
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
 
   background: transparent;
-  color: var(--brand);
-  font-size: 11px;
+  color: var(--brand-strong);
+  font-size: var(--text-micro);
   cursor: pointer;
 }
 
 .notification-state {
   margin: 12px 4px;
   color: var(--ink-3);
-  font-size: 12px;
+  font-size: var(--text-micro);
 }
 
 .notification-state--error {
-  color: var(--rose);
+  color: var(--rose-ink);
 }
 
 .notification-list {
@@ -283,10 +284,10 @@ onBeforeUnmount(() => {
 
   padding: 8px 6px;
 
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 
   color: var(--ink-2);
-  font-size: 12.5px;
+  font-size: var(--text-caption);
   text-decoration: none;
 }
 
@@ -297,7 +298,7 @@ onBeforeUnmount(() => {
 .notification-item strong {
   margin-left: auto;
   color: var(--ink-1);
-  font-size: 12px;
+  font-size: var(--text-micro);
 }
 
 .notification-dot {
@@ -320,5 +321,17 @@ onBeforeUnmount(() => {
 
 .notification-dot--violet {
   background: var(--violet);
+}
+
+@media (max-width: 760px) {
+  .bell-btn {
+    width: var(--control-height-touch);
+    height: var(--control-height-touch);
+  }
+
+  .notification-pop {
+    right: -52px;
+    width: min(280px, calc(100vw - 32px));
+  }
 }
 </style>

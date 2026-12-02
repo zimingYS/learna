@@ -58,7 +58,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .modal-backdrop {
   position: fixed;
-  z-index: 60;
+  z-index: var(--z-modal);
   display: flex;
   overflow-y: auto;
   align-items: flex-start;
@@ -68,14 +68,13 @@ onBeforeUnmount(() => {
   padding: 64px 20px 40px;
 
   background: rgb(20 28 52 / 38%);
-  backdrop-filter: blur(3px);
 }
 
 .modal-panel {
   width: 100%;
   max-width: 560px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-modal);
   background: var(--surface);
   box-shadow: var(--shadow-pop);
 }
@@ -93,36 +92,35 @@ onBeforeUnmount(() => {
 .modal-heading h2 {
   margin: 0;
   color: var(--ink-1);
-  font-size: 17px;
-  font-weight: 650;
-  letter-spacing: -0.2px;
+  font-size: var(--text-section);
+  font-weight: var(--weight-semibold);
 }
 
 .modal-heading p {
   margin: 6px 0 0;
   color: var(--ink-3);
-  font-size: 12.5px;
+  font-size: var(--text-caption);
   line-height: 1.6;
 }
 
 .modal-close {
   flex-shrink: 0;
 
-  width: 30px;
-  height: 30px;
+  width: var(--control-height-default);
+  height: var(--control-height-default);
   padding: 0;
 
   border: none;
   border-radius: var(--radius-pill);
 
   background: transparent;
-  color: var(--ink-4);
+  color: var(--ink-3);
 
   font-size: 20px;
   line-height: 1;
   cursor: pointer;
 
-  transition: background-color 0.2s ease, color 0.2s ease;
+  transition: background-color 0.18s var(--ease), color 0.18s var(--ease);
 }
 
 .modal-close:hover {
@@ -130,24 +128,13 @@ onBeforeUnmount(() => {
   color: var(--ink-2);
 }
 
-.modal-close:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
-}
-
 .modal-body {
   padding: 22px 26px 26px;
 }
 
-/* 遮罩淡入 + 面板上浮 */
 .modal-enter-active,
 .modal-leave-active {
-  transition: opacity 0.18s ease;
-}
-
-.modal-enter-active .modal-panel,
-.modal-leave-active .modal-panel {
-  transition: transform 0.18s ease;
+  transition: opacity 0.18s var(--ease);
 }
 
 .modal-enter-from,
@@ -155,9 +142,11 @@ onBeforeUnmount(() => {
   opacity: 0;
 }
 
-.modal-enter-from .modal-panel,
-.modal-leave-to .modal-panel {
-  transform: translateY(-8px);
+@media (max-width: 760px) {
+  .modal-close {
+    width: var(--control-height-touch);
+    height: var(--control-height-touch);
+  }
 }
 
 @media (max-width: 600px) {

@@ -26,8 +26,8 @@ body {
     "Hiragino Sans GB",
     "Microsoft YaHei",
     sans-serif;
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--text-body);
+  line-height: 1.6;
 
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -76,4 +76,14 @@ h3 {
 
 ::-webkit-scrollbar-track {
   background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation: none !important;
+    transition: none !important;
+  }
 }

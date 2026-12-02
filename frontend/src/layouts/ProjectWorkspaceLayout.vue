@@ -34,7 +34,7 @@ provideProjectContext(context);
         :loading="context.loading.value"
       />
       <ProjectNavigation :project="context.project.value"/>
-      <RouterView/>
+      <RouterView :key="`${projectId}:${route.path}`"/>
     </template>
   </div>
 </template>

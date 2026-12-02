@@ -2,6 +2,7 @@
 import {computed} from "vue";
 import {RouterLink} from "vue-router";
 import type {ProjectItem} from "../../api/projects";
+import PageHeader from "../ui/PageHeader.vue";
 import {
   daysUntil,
   PROJECT_STATUS_LABELS,
@@ -35,48 +36,43 @@ const moduleText = computed(() => {
 </script>
 
 <template>
-  <header class="project-workspace-header">
-    <div class="breadcrumb">
-      <RouterLink class="breadcrumb-link" to="/projects">我的项目</RouterLink>
-      <span aria-hidden="true">/</span>
-      <span class="breadcrumb-current">{{ project.name }}</span>
-    </div>
-
-    <div class="header-main">
-      <div class="title-block">
-        <h1>{{ project.name }}</h1>
-        <p v-if="project.description" class="description">{{ project.description }}</p>
-        <p class="meta">
-          {{ PROJECT_TYPE_LABELS[project.project_type] }}
-          <span aria-hidden="true">·</span>
-          {{ PROJECT_STATUS_LABELS[project.status] }}
-          <span aria-hidden="true">·</span>
-          {{ deadlineText }}
-          <span aria-hidden="true">·</span>
-          {{ moduleText }}
-        </p>
+  <PageHeader :title="project.name" :description="project.description ?? undefined">
+    <template #breadcrumb>
+      <div class="breadcrumb">
+        <RouterLink class="breadcrumb-link" to="/projects">我的项目</RouterLink>
+        <span aria-hidden="true">/</span>
+        <span class="breadcrumb-current">{{ project.name }}</span>
       </div>
+    </template>
 
-      <RouterLink class="settings-link" :to="`/projects/${project.id}/settings`">
+    <p class="meta">
+      {{ PROJECT_TYPE_LABELS[project.project_type] }}
+      <span aria-hidden="true">·</span>
+      {{ PROJECT_STATUS_LABELS[project.status] }}
+      <span aria-hidden="true">·</span>
+      {{ deadlineText }}
+      <span aria-hidden="true">·</span>
+      {{ moduleText }}
+    </p>
+
+    <template #actions>
+      <RouterLink
+        class="pf-btn pf-btn--ghost settings-link"
+        :to="`/projects/${project.id}/settings`"
+      >
         项目设置
       </RouterLink>
-    </div>
-  </header>
+    </template>
+  </PageHeader>
 </template>
 
 <style scoped>
-.project-workspace-header {
-  display: grid;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
 .breadcrumb {
   display: flex;
   align-items: center;
   gap: 7px;
-  color: var(--ink-4);
-  font-size: 12px;
+  color: var(--ink-3);
+  font-size: var(--text-micro);
 }
 
 .breadcrumb-link {
@@ -85,38 +81,12 @@ const moduleText = computed(() => {
 }
 
 .breadcrumb-link:hover {
-  color: var(--brand);
+  color: var(--brand-strong);
 }
 
 .breadcrumb-current {
   color: var(--ink-2);
-}
-
-.header-main {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.title-block {
-  min-width: 0;
-}
-
-.title-block h1 {
-  margin: 0;
-  color: var(--ink-1);
-  font-size: 27px;
-  font-weight: 740;
-  letter-spacing: -0.6px;
   overflow-wrap: anywhere;
-}
-
-.description {
-  margin: 7px 0 0;
-  color: var(--ink-3);
-  font-size: 13px;
-  line-height: 1.6;
 }
 
 .meta {
@@ -125,34 +95,11 @@ const moduleText = computed(() => {
   align-items: center;
   gap: 5px;
   margin: 8px 0 0;
-  color: var(--ink-4);
-  font-size: 12px;
+  color: var(--ink-3);
+  font-size: var(--text-micro);
 }
 
 .settings-link {
-  flex-shrink: 0;
-  padding: 8px 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--ink-2);
-  font-size: 12.5px;
-  font-weight: 600;
   text-decoration: none;
-}
-
-.settings-link:hover {
-  border-color: var(--brand);
-  color: var(--brand-strong);
-}
-
-@media (max-width: 640px) {
-  .header-main {
-    flex-direction: column;
-  }
-
-  .title-block h1 {
-    font-size: 22px;
-  }
 }
 </style>

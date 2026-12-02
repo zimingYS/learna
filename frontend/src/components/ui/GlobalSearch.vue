@@ -210,6 +210,7 @@ onBeforeUnmount(() => {
 .global-search {
   position: relative;
   width: min(460px, 100%);
+  min-width: 0;
 }
 
 .search-box {
@@ -217,7 +218,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 9px;
 
-  min-height: 40px;
+  min-height: var(--control-height-default);
   padding: 0 13px;
 
   border: 1px solid transparent;
@@ -246,11 +247,10 @@ onBeforeUnmount(() => {
   flex: 1;
 
   border: none;
-  outline: none;
 
   background: transparent;
   color: var(--ink-1);
-  font-size: 13px;
+  font-size: var(--text-body-sm);
 }
 
 .search-box input::placeholder {
@@ -263,16 +263,16 @@ onBeforeUnmount(() => {
   padding: 2px 6px;
 
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
 
-  color: var(--ink-4);
-  font-size: 10px;
+  color: var(--ink-3);
+  font-size: var(--text-micro);
   font-family: inherit;
 }
 
 .search-pop {
   position: absolute;
-  z-index: 40;
+  z-index: var(--z-popover);
   top: calc(100% + 8px);
   left: 0;
 
@@ -280,10 +280,10 @@ onBeforeUnmount(() => {
   max-height: 420px;
   overflow-y: auto;
 
-  padding: 10px;
+  padding: 12px;
 
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-modal);
 
   background: var(--surface);
   box-shadow: var(--shadow-md);
@@ -292,11 +292,11 @@ onBeforeUnmount(() => {
 .search-state {
   margin: 8px;
   color: var(--ink-3);
-  font-size: 12.5px;
+  font-size: var(--text-caption);
 }
 
 .search-state--error {
-  color: var(--rose);
+  color: var(--rose-ink);
 }
 
 .result-group + .result-group {
@@ -307,22 +307,23 @@ onBeforeUnmount(() => {
 
 .result-title {
   margin: 4px 8px;
-  color: var(--ink-4);
-  font-size: 10.5px;
-  font-weight: 600;
+  color: var(--ink-3);
+  font-size: var(--text-micro);
+  font-weight: var(--weight-semibold);
   letter-spacing: 0.4px;
 }
 
 .result-item {
   display: flex;
   width: 100%;
+  min-height: var(--control-height-secondary);
   align-items: center;
   gap: 8px;
 
   padding: 8px 9px;
 
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 
   background: transparent;
   text-align: left;
@@ -339,20 +340,24 @@ onBeforeUnmount(() => {
   flex: 1;
 
   color: var(--ink-1);
-  font-size: 12.5px;
+  font-size: var(--text-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .result-hint {
   flex-shrink: 0;
-  color: var(--ink-4);
-  font-size: 10.5px;
+  color: var(--ink-3);
+  font-size: var(--text-micro);
 }
 
 @media (max-width: 760px) {
   .global-search {
     width: 100%;
+  }
+
+  .search-box {
+    min-height: var(--control-height-touch);
   }
 
   .search-box kbd {
