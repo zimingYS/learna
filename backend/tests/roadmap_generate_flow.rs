@@ -11,6 +11,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use uuid::Uuid;
 
 use support::{register_user, send_json, send_raw};
 
@@ -107,9 +108,18 @@ async fn create_project(app: &Router, token: &str, name: &str) -> String {
 #[sqlx::test]
 async fn generate_roadmap_creates_draft_and_stages(pool: PgPool) {
     let (base_url, captured) = spawn_stub(valid_roadmap_data(), StatusCode::OK).await;
-    let app = support::build_app_with_ai(pool, &base_url, Some(INTERNAL_TOKEN));
+    let app = support::build_app_with_ai(pool.clone(), &base_url, Some(INTERNAL_TOKEN));
     let token = register_user(&app, "ai-roadmap@example.com").await;
     let project_id = create_project(&app, &token, "Rust 学习").await;
+
+    sqlx::query(
+        "INSERT INTO project_goals (project_id, title, goal_type) VALUES ($1, $2, 'outcome')",
+    )
+    .bind(Uuid::parse_str(&project_id).expect("项目 ID 应为 UUID"))
+    .bind("掌握异步编程")
+    .execute(&pool)
+    .await
+    .expect("插入项目目标");
 
     let (status, envelope) = send_json::<Value>(
         &app,
@@ -136,6 +146,11 @@ async fn generate_roadmap_creates_draft_and_stages(pool: PgPool) {
         assert_eq!(captured[0]["project_name"], "Rust 学习");
         assert_eq!(captured[0]["goal_description"], "三个月掌握 Rust 异步编程");
         assert_eq!(captured[0]["existing_stage_count"], 0);
+        assert_eq!(captured[0]["project_context"]["name"], "Rust 学习");
+        assert_eq!(
+            captured[0]["project_context"]["goals"][0]["title"],
+            "掌握异步编程"
+        );
     }
 
     let (status, envelope) = send_json::<Value>(

@@ -16,6 +16,13 @@ pub const MAX_CONTENTS: i64 = 40;
 pub const MAX_EVIDENCE: i64 = 20;
 pub const MAX_TASKS: i64 = 20;
 
+/// 项目级结构上下文的上限；目标/阶段/掌握/复习/成果都按项目过滤后限量
+pub const MAX_PROJECT_GOALS: i64 = 20;
+pub const MAX_PROJECT_STAGES: i64 = 30;
+pub const MAX_PROJECT_MASTERY: i64 = 30;
+pub const MAX_PROJECT_REVIEWS: i64 = 30;
+pub const MAX_PROJECT_ARTIFACTS: i64 = 20;
+
 /// 单段文本送入模型前的字符上限（按字符不按字节，中文按 1 计）
 pub const MAX_TEXT_CHARS: usize = 300;
 pub const MAX_FOCUS_CHARS: usize = 200;

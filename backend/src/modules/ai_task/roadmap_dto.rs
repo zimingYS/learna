@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::types::chrono::{DateTime, Utc};
 use uuid::Uuid;
 
+use crate::modules::ai_task::dto::ProjectDigest;
 use crate::modules::roadmap::dto::{RoadmapItem, StageItem};
 
 /// 浏览器请求：生成某个项目的路线草案。
@@ -19,6 +20,8 @@ pub struct PythonRoadmapRequest {
     pub project_name: String,
     pub goal_description: String,
     pub existing_stage_count: i64,
+    /// 该项目按 owner/project 过滤后的结构上下文；不含其他项目数据
+    pub project_context: ProjectDigest,
 }
 
 /// Python → Rust 响应（`data` 部分）。

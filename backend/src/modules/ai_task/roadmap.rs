@@ -12,7 +12,7 @@ use crate::modules::ai_task::dto::PythonEnvelope;
 use crate::modules::ai_task::roadmap_dto::{
     GenerateRoadmapRequest, PythonRoadmapRequest, PythonRoadmapResponse, RoadmapDraftData,
 };
-use crate::modules::ai_task::roadmap_rules;
+use crate::modules::ai_task::{context, roadmap_rules};
 use crate::modules::roadmap::dto::{RoadmapItem, RoadmapRow, StageItem, StageRow};
 use crate::shared::{AppError, AppResult};
 
@@ -28,14 +28,11 @@ pub async fn generate(
 ) -> AppResult<RoadmapDraftData> {
     let goal_description = roadmap_rules::normalize_goal(&payload.goal_description)?;
 
-    let project_name = sqlx::query_scalar::<_, String>(
-        "SELECT name FROM learning_projects WHERE id = $1 AND owner_id = $2",
-    )
-    .bind(payload.project_id)
-    .bind(owner_id)
-    .fetch_optional(&state.db)
-    .await?
-    .ok_or_else(|| AppError::NotFound("项目不存在".to_string()))?;
+    // 项目归属与上下文在同一次取数中完成：None 即不存在或越权，统一 404
+    let project_context = context::collect_project(&state.db, owner_id, Some(payload.project_id))
+        .await?
+        .ok_or_else(|| AppError::NotFound("项目不存在".to_string()))?;
+    let project_name = project_context.name.clone();
 
     let existing_stage_count = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM stages s \
@@ -50,6 +47,7 @@ pub async fn generate(
         project_name,
         goal_description,
         existing_stage_count,
+        project_context,
     };
 
     let envelope: PythonEnvelope<PythonRoadmapResponse> = state

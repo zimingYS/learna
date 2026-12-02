@@ -64,6 +64,7 @@ pub async fn analyze(
             contents: collected.contents,
             evidence: collected.evidence,
             tasks: collected.tasks,
+            project: collected.project,
         },
     };
 
