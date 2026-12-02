@@ -217,8 +217,8 @@ mod tests {
     }
 
     #[test]
-    fn link_count_must_be_between_one_and_twenty() {
-        assert!(normalize_links(&[]).is_err());
+    fn link_count_must_be_between_zero_and_twenty() {
+        assert!(normalize_links(&[]).is_ok());
         let links: Vec<ArtifactLinkInput> = (0..21)
             .map(|index| link("other", &format!("https://example.com/{index}")))
             .collect();
