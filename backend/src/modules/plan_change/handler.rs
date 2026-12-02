@@ -51,7 +51,10 @@ pub async fn accept(
     Extension(req_id): Extension<RequestId>,
     Path(id): Path<Uuid>,
 ) -> ApiReply<ProposalItem> {
-    ApiReply(service::accept(&state.db, user_id.0, id).await, req_id)
+    ApiReply(
+        service::accept(&state.db, user_id.0, id, req_id.as_str()).await,
+        req_id,
+    )
 }
 
 /// POST /proposals/{id}/reject

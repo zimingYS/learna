@@ -55,7 +55,7 @@ pub async fn delete_me(
     ApiJson(req): ApiJson<DeleteAccountRequest>,
 ) -> ApiReply<()> {
     ApiReply(
-        service::delete_account(&state.db, user_id.0, req).await,
+        service::delete_account(&state.db, user_id.0, req, req_id.as_str()).await,
         req_id,
     )
 }

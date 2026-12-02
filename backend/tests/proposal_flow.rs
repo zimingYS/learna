@@ -223,6 +223,15 @@ async fn generate_persists_pending_and_accept_reschedules(pool: PgPool) {
     .unwrap();
     assert_eq!(date, "2026-12-02");
     assert_eq!(proposal_ref, Some(proposal_id.parse().unwrap()));
+
+    let audit_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM audit_events WHERE action = 'proposal.apply' AND target_id = $1",
+    )
+    .bind(proposal_id.parse::<Uuid>().unwrap())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(audit_count, 1, "接受提案必须写审计");
 }
 
 #[sqlx::test]

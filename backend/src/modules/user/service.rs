@@ -11,6 +11,7 @@ use super::dto::{
     ChangePasswordRequest, DeleteAccountRequest, UpdateProfileRequest, UserExportData,
     UserProfileDto, UserProfileRow,
 };
+use crate::modules::audit::{self, AuditEvent};
 use crate::modules::auth::rules;
 use crate::shared::{AppError, AppResult};
 use bcrypt::{DEFAULT_COST, hash, verify};
@@ -81,6 +82,7 @@ pub async fn delete_account(
     pool: &PgPool,
     user_id: Uuid,
     req: DeleteAccountRequest,
+    request_id: &str,
 ) -> AppResult<()> {
     let (email, current_hash) = fetch_credentials(pool, user_id).await?;
     if req.confirm_email.trim() != email {
@@ -100,6 +102,21 @@ pub async fn delete_account(
         .bind(user_id)
         .execute(&mut *tx)
         .await?;
+
+    // actor_id / target_id 只存裸 UUID，审计行在 users 删除后仍保留。
+    audit::record(
+        &mut tx,
+        AuditEvent {
+            actor_id: user_id,
+            action: audit::ACTION_ACCOUNT_DELETE,
+            target_type: "user",
+            target_id: Some(user_id),
+            metadata: serde_json::json!({}),
+            request_id,
+        },
+    )
+    .await?;
+
     sqlx::query("DELETE FROM users WHERE id = $1")
         .bind(user_id)
         .execute(&mut *tx)

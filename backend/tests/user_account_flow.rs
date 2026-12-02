@@ -259,6 +259,19 @@ async fn delete_account_removes_user_and_data(pool: PgPool) {
         .unwrap();
     assert_eq!(users, 0);
 
+    let audit_actions: Vec<String> =
+        sqlx::query_scalar("SELECT action FROM audit_events WHERE actor_id = $1")
+            .bind(alice_uuid)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert!(
+        audit_actions
+            .iter()
+            .any(|action| action == "account.delete"),
+        "注销必须在同一事务内保留审计行"
+    );
+
     let projects: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM learning_projects WHERE id = $1::uuid")
             .bind(&alice_project)

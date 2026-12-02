@@ -10,6 +10,7 @@ use sqlx::types::chrono::{DateTime, Utc};
 use sqlx::{PgPool, Postgres, QueryBuilder, Transaction};
 use uuid::Uuid;
 
+use crate::modules::audit::{self, AuditEvent};
 use crate::modules::project::dto::{
     CreateProjectRequest, ExtendDeadlineRequest, ProjectItem, ProjectListData, ProjectQuery,
     ProjectRow, UpdateProjectRequest,
@@ -456,6 +457,7 @@ pub async fn extend_deadline(
     owner_id: Uuid,
     project_id: Uuid,
     payload: ExtendDeadlineRequest,
+    request_id: &str,
 ) -> AppResult<ProjectItem> {
     let mut tx = pool.begin().await?;
     let current = fetch_row_locked(&mut tx, owner_id, project_id).await?;
@@ -510,6 +512,23 @@ pub async fn extend_deadline(
             "deadline_at": item.deadline_at,
         })),
         Some(payload.reason.as_str()),
+    )
+    .await?;
+
+    audit::record(
+        &mut tx,
+        AuditEvent {
+            actor_id: owner_id,
+            action: audit::ACTION_PROJECT_EXTEND_DEADLINE,
+            target_type: "project",
+            target_id: Some(project_id),
+            metadata: serde_json::json!({
+                "old_deadline_at": current.deadline_at,
+                "new_deadline_at": item.deadline_at,
+                "reason": payload.reason.as_str(),
+            }),
+            request_id,
+        },
     )
     .await?;
 

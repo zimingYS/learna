@@ -6,6 +6,7 @@
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
+use crate::modules::audit::{self, AuditEvent};
 use crate::modules::project::dto::PurgeProjectRequest;
 use crate::shared::{AppError, AppResult, ProjectStatus};
 
@@ -169,6 +170,7 @@ pub async fn purge(
     owner_id: Uuid,
     project_id: Uuid,
     payload: PurgeProjectRequest,
+    request_id: &str,
 ) -> AppResult<()> {
     let mut tx = pool.begin().await?;
 
@@ -197,6 +199,26 @@ pub async fn purge(
 
     let counts = cascade_delete_planning(&mut tx, project_id).await?;
 
+    audit::record(
+        &mut tx,
+        AuditEvent {
+            actor_id: owner_id,
+            action: audit::ACTION_PROJECT_PURGE,
+            target_type: "project",
+            target_id: Some(project_id),
+            metadata: serde_json::json!({
+                "name": name,
+                "goals": counts.goals,
+                "roadmaps": counts.roadmaps,
+                "stages": counts.stages,
+                "milestones": counts.milestones,
+                "tasks": counts.tasks,
+            }),
+            request_id,
+        },
+    )
+    .await?;
+
     sqlx::query("DELETE FROM learning_projects WHERE id = $1 AND owner_id = $2")
         .bind(project_id)
         .bind(owner_id)
@@ -205,7 +227,7 @@ pub async fn purge(
 
     tx.commit().await?;
 
-    // v1 无审计表：purge 的结构化快照落 WARN 日志（ERD §8.1 step 9 的降级形态）
+    // 审计行与业务删除同事务；结构化日志继续保留，便于本地排查
     tracing::warn!(
         project_id = %project_id,
         name = name.as_str(),

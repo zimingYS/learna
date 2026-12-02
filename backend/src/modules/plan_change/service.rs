@@ -15,6 +15,7 @@ use super::dto::{
 use super::payload::{self, ProposalPayload};
 use super::{apply, context, rules};
 use crate::app_state::AppState;
+use crate::modules::audit::{self, AuditEvent};
 use crate::shared::enums::{ProposalStatus, ProposalType};
 use crate::shared::{AppError, AppResult};
 
@@ -244,7 +245,12 @@ pub async fn fetch(conn: &mut PgConnection, owner_id: Uuid, id: Uuid) -> AppResu
     row_to_item(row, Utc::now())
 }
 
-pub async fn accept(pool: &PgPool, owner_id: Uuid, id: Uuid) -> AppResult<ProposalItem> {
+pub async fn accept(
+    pool: &PgPool,
+    owner_id: Uuid,
+    id: Uuid,
+    request_id: &str,
+) -> AppResult<ProposalItem> {
     let now = Utc::now();
     let mut tx = pool.begin().await?;
 
@@ -284,6 +290,22 @@ pub async fn accept(pool: &PgPool, owner_id: Uuid, id: Uuid) -> AppResult<Propos
     .bind(id)
     .bind(applied_target_id)
     .execute(&mut *tx)
+    .await?;
+
+    audit::record(
+        &mut tx,
+        AuditEvent {
+            actor_id: owner_id,
+            action: audit::ACTION_PROPOSAL_APPLY,
+            target_type: "change_proposal",
+            target_id: Some(id),
+            metadata: serde_json::json!({
+                "proposal_type": row.proposal_type.as_str(),
+                "applied_target_id": applied_target_id,
+            }),
+            request_id,
+        },
+    )
     .await?;
 
     tx.commit().await?;

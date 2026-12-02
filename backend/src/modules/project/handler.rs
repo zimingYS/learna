@@ -96,7 +96,7 @@ pub async fn purge(
     ApiJson(payload): ApiJson<PurgeProjectRequest>,
 ) -> ApiReply<()> {
     ApiReply(
-        delete_service::purge(&state.db, user_id.0, project_id, payload).await,
+        delete_service::purge(&state.db, user_id.0, project_id, payload, req_id.as_str()).await,
         req_id,
     )
 }
@@ -110,7 +110,7 @@ pub async fn extend_deadline(
     ApiJson(payload): ApiJson<ExtendDeadlineRequest>,
 ) -> ApiReply<ProjectItem> {
     ApiReply(
-        service::extend_deadline(&state.db, user_id.0, project_id, payload).await,
+        service::extend_deadline(&state.db, user_id.0, project_id, payload, req_id.as_str()).await,
         req_id,
     )
 }

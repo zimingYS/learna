@@ -72,7 +72,7 @@
 
 | # | 模块 | 后端目录 | 契约组（`接口清单.md`） | 主要表（ERD） | PRD | 优先级 | 实现状态 |
 |---|---|---|---|---|---|---|---|
-| M01 | 用户与权限 | `auth` `user` | §1 认证、§2 基础设施 | `users` | §15、§16.1 | P0 | ✅ auth + user 后端 + 前端已完成（2026-12-01）：资料、改密、数据导出、注销；审计表仍未设计 |
+| M01 | 用户与权限 | `auth` `user` | §1 认证、§2 基础设施 | `users` | §15、§16.1 | P0 | ✅ auth + user 后端 + 前端已完成（2026-12-01）：资料、改密、数据导出、注销；审计事件已落地（ADR-030） |
 | M02 | 学习项目管理 | `project` | §4.1（13 项 + 调度配置 7 组） | `learning_projects`（含 `theory_enabled` / `practice_enabled`）`project_priority_overrides` `project_commitment_rules` `project_events` | §4.2、§4.3、§5 | P0 | ✅ 后端 + 前端已完成；Phase 2 临时标记 / 投入保障 / 项目事件（2026-12-01）；审计表仍未设计 |
 | M03 | 学习内容管理 | `content` `project_content` | §4.2 | `learning_contents` `content_relations` `project_contents` `content_tags` `learning_content_tags` | §6 | P1 | ✅ 后端 + 前端已完成（2026-11-28）；附件移出内容域（ADR-009） |
 | M04 | 学习规划与调度 | `roadmap` `task` `schedule` | §4.1（35 项）、§4.6 | `project_goals` `roadmaps` `stages` `milestones` `learning_tasks` `task_dependencies` `goal_stages` `daily_learning_goals` `scheduled_activities` | §4.4、§4.5、§5.2、§11.1、§11.4 | P0（规划）/ P3（调度） | ✅ 规划 + 调度 Phase 1+2（2026-12-01）：每日目标、计划活动、冲突检测、可解释动态优先级、超载建议；AI 自动排期后续 |
@@ -156,7 +156,7 @@ modules/<domain>/
 - 必须审计的动作：`project.purge`、`project.extend_deadline`、`proposal.apply`、账号注销。
 - 审计写入必须与业务变更**同一事务**，`record()` 的签名必须接受 `&mut sqlx::Transaction` 而非 `&PgPool`——传 pool 会另开连接，事务隔离立刻失效。
 - **审计表不得有指向业务表的外键**。若加 `FK → projects ON DELETE CASCADE`，`purge` 会把审计记录一起删掉，审计形同虚设。只存裸 ID。
-- 当前状态：**无审计表**，以 `tracing::warn!` 结构化字段替代（不可查询、不可关联、日志轮转即丢）。补表时需先补 ERD（属「契约层发现的模型缺口」）。
+- 当前状态（2026-12-02）：`audit_events` 已落地（ERD §5.10 / ADR-030）；上述四个动作与业务变更**同一事务**写入，表内无业务外键；审计仍不提供查询端点，直接查库。
 - 审计不提供对外查询端点（个人工具直接查库）。若将来要开，形态为 `GET /api/v1/audit/events?entity=&action=&from=&to=`，须先登记契约。
 
 ### 6.5 DTO 与 OpenAPI 的关系
