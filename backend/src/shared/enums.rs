@@ -183,6 +183,17 @@ string_enum! {
 }
 
 string_enum! {
+    /// 任务与项目内容的关联类型（ADR-033 D-182）。
+    ///
+    /// 只表达计划意图，不等同掌握等级或任务完成条件。
+    TaskContentRelationType {
+        Required => "required",
+        Supporting => "supporting",
+        Practice => "practice",
+    }
+}
+
+string_enum! {
     /// 学习内容类型（D-23：只保留 ERD 三值，子类型 v1 不入模型）
     ContentType {
         KnowledgePoint => "knowledge_point",

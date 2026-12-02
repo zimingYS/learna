@@ -21,7 +21,11 @@ const TASK_COLUMNS: &str = r#"
     due_at, estimated_minutes, completed_at, created_source, created_at, updated_at
 "#;
 
-async fn ensure_project(pool: &PgPool, owner_id: Uuid, project_id: Uuid) -> AppResult<()> {
+pub(super) async fn ensure_project(
+    pool: &PgPool,
+    owner_id: Uuid,
+    project_id: Uuid,
+) -> AppResult<()> {
     let exists = sqlx::query_scalar::<_, i32>(
         "SELECT 1 FROM learning_projects WHERE id = $1 AND owner_id = $2",
     )
@@ -37,7 +41,7 @@ async fn ensure_project(pool: &PgPool, owner_id: Uuid, project_id: Uuid) -> AppR
     Ok(())
 }
 
-async fn fetch_row(
+pub(super) async fn fetch_row(
     pool: &PgPool,
     owner_id: Uuid,
     project_id: Uuid,
@@ -386,6 +390,12 @@ pub async fn delete(
     .bind(task_id)
     .execute(&mut *tx)
     .await?;
+
+    // 软删不触发 ON DELETE CASCADE，任务内容关联同样需要显式清理
+    sqlx::query("DELETE FROM task_contents WHERE task_id = $1")
+        .bind(task_id)
+        .execute(&mut *tx)
+        .await?;
 
     sqlx::query("UPDATE learning_tasks SET deleted_at = now(), updated_at = now() WHERE id = $1")
         .bind(task_id)
