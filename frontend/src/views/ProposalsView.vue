@@ -141,7 +141,7 @@ async function decide(id: string, action: () => Promise<void>): Promise<void> {
     <div class="proposals-container">
       <header class="page-header">
         <div>
-          <h1>AI 提案</h1>
+          <h1>提案中心</h1>
           <p>
             AI 只提出建议，不会直接修改学习数据。逐条接受后才由后端按领域规则应用；
             接受失败时提案保持待处理，不会产生半截变更。

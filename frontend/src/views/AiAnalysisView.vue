@@ -28,7 +28,7 @@ onMounted(async () => {
     <div class="ai-container">
       <header class="page-header">
         <div>
-          <h1>AI 分析</h1>
+          <h1>AI 助手</h1>
           <p>
             基于你真实的学习活动、学习内容与证据，生成结构化的观察、问题与建议。
             AI 只读不写：它不会修改你的学习记录、内容或掌握度，是否采纳由你决定。

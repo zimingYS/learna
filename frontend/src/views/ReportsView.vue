@@ -197,7 +197,7 @@ function selectProject(id: string): void {
     <div class="reports-container">
       <header class="page-header">
         <div>
-          <h1>{{ isProjectView ? "项目分析" : "报告" }}</h1>
+          <h1>{{ isProjectView ? "项目分析" : "数据分析" }}</h1>
           <p v-if="isProjectView">
             只读统计：当前项目的时间投入、任务与阶段进度、内容掌握分布与薄弱项。
             时区固定为 Asia/Shanghai；默认最近 7 天，最长 365 天。

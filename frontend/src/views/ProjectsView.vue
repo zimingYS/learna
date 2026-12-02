@@ -55,7 +55,7 @@ onMounted(() => {
     <div class="projects-container">
       <header class="page-header">
         <div>
-          <h1>学习项目</h1>
+          <h1>我的项目</h1>
           <p>用一个项目装下一个目标，管理它的阶段、重要程度与截止约束。</p>
         </div>
 

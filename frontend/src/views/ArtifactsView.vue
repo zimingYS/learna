@@ -143,7 +143,7 @@ function clearFilters(): void {
     <div class="artifacts-container">
       <header class="page-header">
         <div>
-          <h1>成果档案</h1>
+          <h1>{{ projectId ? "项目成果" : "全部成果" }}</h1>
           <p>
             把做出来的东西存下来：Git 仓库、Commit、PR、演示链接、文档或作品地址。
             成果必须归属项目，可关联多个技能点；附件将在存储层就绪后开放。

@@ -185,7 +185,7 @@ async function onSaved(): Promise<void> {
     <div class="plans-container">
       <header class="page-header">
         <div>
-          <h1>学习计划</h1>
+          <h1>今日计划</h1>
           <p>
             设置每日时间目标，手工安排今天的学习活动。计划与实际学习分开保存，
             完成计划不会自动生成学习记录；时间冲突会提示并可显式覆盖。

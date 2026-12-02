@@ -71,10 +71,10 @@ onMounted(async () => {
     <div class="sessions-container">
       <header class="page-header">
         <div>
-          <h1>学习活动</h1>
+          <h1>学习记录</h1>
           <p>
             记录已经发生的一段学习：时间区间、有效时长、归因到哪些项目与内容。
-            这里不排计划——计划在「学习计划」，记录只写事实。
+            这里不排计划——计划在「今日计划」，记录只写事实。
           </p>
         </div>
       </header>

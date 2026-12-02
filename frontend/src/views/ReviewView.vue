@@ -146,7 +146,7 @@ const filteredItems = computed(() => {
     <div class="review-container">
       <header class="page-header">
         <div>
-          <h1>{{ projectId ? "项目复习" : "复习管理" }}</h1>
+          <h1>{{ projectId ? "项目复习" : "复习中心" }}</h1>
           <p v-if="projectId">当前项目的间隔重复复习队列。完成复习后提交反馈，系统自动计算下次复习时间。</p>
           <p v-else>间隔重复复习队列。完成复习后提交反馈，系统自动计算下次复习时间。</p>
         </div>

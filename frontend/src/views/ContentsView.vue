@@ -45,7 +45,7 @@ onMounted(async () => {
     <div class="contents-container">
       <header class="page-header">
         <div>
-          <h1>学习内容</h1>
+          <h1>知识库</h1>
           <p>
             知识点、技能点与语言项的统一内容库。同一份内容可以被多个项目复用，
             每个项目各自维护进度，互不影响。
