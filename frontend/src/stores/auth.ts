@@ -102,6 +102,17 @@ export const useAuthStore = defineStore("auth", () => {
     return res;
   }
 
+  /// 资料修改后同步本地缓存的展示名
+  function setDisplayName(displayName: string): void {
+    if (!user.value) {
+      return;
+    }
+
+    const next = {...user.value, display_name: displayName};
+    user.value = next;
+    localStorage.setItem(USER_KEY, JSON.stringify(next));
+  }
+
   /// 用户退出登录
   function logout(): void {
     token.value = null;
@@ -119,6 +130,7 @@ export const useAuthStore = defineStore("auth", () => {
 
     login,
     register,
+    setDisplayName,
     logout,
   };
 })

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.6.0"
+  version: "2.7.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -47,6 +47,9 @@ info:
       依据见 docs/架构决策/ADR-011。系统评价按规则引擎打分（分内容类型阈值），
       AI 建议经 Schema + 业务规则双重校验；两者均只生成建议，需 `confirm` 才更新认定。
       证据不足明确返回不落行；`reject` 只打消费标记不动认定。
+    - 用户账号与数据权利（`/users/me` 系列）**后端已实现**（2026-12-01），依据见
+      docs/架构决策/ADR-027 与设计记录/用户账号与数据权利契约设计.md。注销是单事务物理删除，
+      依赖业务表 `owner_id ON DELETE CASCADE`；导出为只读 JSON 快照，不写任何表。
     - 其余未确认业务接口（reviews / AI 提案 / 路线生成等）不收录于此。
   license:
     name: PolyForm Noncommercial 1.0.0
@@ -60,6 +63,8 @@ tags:
     description: 基础设施端点（不版本化）
   - name: auth
     description: 认证
+  - name: user
+    description: 当前用户资料、密码与账号数据权利（后端已实现 2026-12-01）
   - name: projects
     description: 学习项目（后端已实现 2026-11-27）
   - name: goals
@@ -159,6 +164,121 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "422":
           $ref: "#/components/responses/ValidationError"
+
+  # ==================== 用户账号与数据权利（M01，2026-12-01） ====================
+
+  /api/v1/users/me:
+    x-learna-module: user
+    x-learna-status: designed
+    get:
+      tags: [user]
+      summary: 读取当前用户资料
+      responses:
+        "200":
+          description: 当前用户资料（不含密码哈希）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfileEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [user]
+      summary: 更新当前用户资料
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProfileRequest"
+      responses:
+        "200":
+          description: 更新后的用户资料
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfileEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [user]
+      summary: 注销当前账号（单事务物理删除）
+      description: |
+        需同时提交密码与完整邮箱确认。注销在单个事务内把 status 置为 deleting 后删除 users 行，
+        全部 owner_id 关联业务数据由外键级联清理。审计表尚未设计，当前只写结构化 WARN 日志。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteAccountRequest"
+      responses:
+        "200":
+          description: 注销成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/users/me/password:
+    x-learna-module: user
+    x-learna-status: designed
+    post:
+      tags: [user]
+      summary: 修改当前用户密码
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+      responses:
+        "200":
+          description: 密码已更新
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyEnvelope"
+        "401":
+          description: "旧密码错误（code: UNAUTHORIZED）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/users/me/export:
+    x-learna-module: user
+    x-learna-status: designed
+    get:
+      tags: [user]
+      summary: 导出当前用户的个人数据（只读 JSON 快照）
+      responses:
+        "200":
+          description: 个人数据快照
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserExportEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   # ==================== 学习记录（过渡实现）已于 2026-11-28 下线 ====================
   # `/api/v1/records` 5 个操作随 M05 正式实现一并移除：
@@ -5503,6 +5623,222 @@ components:
           format: email
         password:
           type: string
+
+    # ==================== 用户账号与数据权利（M01） ====================
+
+    UserProfile:
+      type: object
+      required: [id, email, display_name, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    UserProfileEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/UserProfile"
+
+    UpdateProfileRequest:
+      type: object
+      required: [display_name]
+      properties:
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: trim 后长度必须在 1–100 之间
+
+    ChangePasswordRequest:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          type: string
+        new_password:
+          type: string
+          minLength: 8
+          maxLength: 72
+          description: 新密码不得与当前密码相同；bcrypt 只处理前 72 字节
+
+    DeleteAccountRequest:
+      type: object
+      required: [password, confirm_email]
+      properties:
+        password:
+          type: string
+        confirm_email:
+          type: string
+          format: email
+          description: 必须与账号当前邮箱完全一致
+
+    UserExportEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/UserExportData"
+
+    UserExportData:
+      type: object
+      description: |
+        个人数据只读快照。空分类一律返回空数组（life_records 返回空类别对象），不返回 null。
+        生活记录四类表结构不同，按类别聚合而非 UNION。
+      required:
+        - exported_at
+        - user
+        - projects
+        - project_goals
+        - roadmaps
+        - stages
+        - milestones
+        - tasks
+        - contents
+        - project_contents
+        - sessions
+        - evidence
+        - mastery_assessments
+        - overall_mastery
+        - review_items
+        - questions
+        - practice_sessions
+        - artifacts
+        - life_records
+        - proposals
+      properties:
+        exported_at:
+          type: string
+          format: date-time
+        user:
+          $ref: "#/components/schemas/UserProfile"
+        projects:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        project_goals:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        roadmaps:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        stages:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        milestones:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        tasks:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        contents:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        project_contents:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        sessions:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        evidence:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        mastery_assessments:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        overall_mastery:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        review_items:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        questions:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        practice_sessions:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        artifacts:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        life_records:
+          type: object
+          required: [sleep, exercise, meal, body]
+          properties:
+            sleep:
+              type: array
+              items:
+                type: object
+                additionalProperties: true
+            exercise:
+              type: array
+              items:
+                type: object
+                additionalProperties: true
+            meal:
+              type: array
+              items:
+                type: object
+                additionalProperties: true
+            body:
+              type: array
+              items:
+                type: object
+                additionalProperties: true
+        proposals:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
 
     # ==================== 学习规划模块：枚举 ====================
 

@@ -72,7 +72,7 @@
 
 | # | 模块 | 后端目录 | 契约组（`接口清单.md`） | 主要表（ERD） | PRD | 优先级 | 实现状态 |
 |---|---|---|---|---|---|---|---|
-| M01 | 用户与权限 | `auth` `user` | §1 认证、§2 基础设施 | `users` | §15、§16.1 | P0 | ✅ auth 可用；user 空壳 |
+| M01 | 用户与权限 | `auth` `user` | §1 认证、§2 基础设施 | `users` | §15、§16.1 | P0 | ✅ auth + user 后端 + 前端已完成（2026-12-01）：资料、改密、数据导出、注销；审计表仍未设计 |
 | M02 | 学习项目管理 | `project` | §4.1（13 项 + 调度配置 7 组） | `learning_projects`（含 `theory_enabled` / `practice_enabled`）`project_priority_overrides` `project_commitment_rules` `project_events` | §4.2、§4.3、§5 | P0 | ✅ 后端 + 前端已完成；Phase 2 临时标记 / 投入保障 / 项目事件（2026-12-01）；审计表仍未设计 |
 | M03 | 学习内容管理 | `content` `project_content` | §4.2 | `learning_contents` `content_relations` `project_contents` `content_tags` `learning_content_tags` | §6 | P1 | ✅ 后端 + 前端已完成（2026-11-28）；附件移出内容域（ADR-009） |
 | M04 | 学习规划与调度 | `roadmap` `task` `schedule` | §4.1（35 项）、§4.6 | `project_goals` `roadmaps` `stages` `milestones` `learning_tasks` `task_dependencies` `goal_stages` `daily_learning_goals` `scheduled_activities` | §4.4、§4.5、§5.2、§11.1、§11.4 | P0（规划）/ P3（调度） | ✅ 规划 + 调度 Phase 1+2（2026-12-01）：每日目标、计划活动、冲突检测、可解释动态优先级、超载建议；AI 自动排期后续 |
