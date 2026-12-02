@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {onMounted, ref} from "vue";
+import {useRoute} from "vue-router";
 import {describeError} from "../api/http";
 import {useRefreshStore} from "../stores/refresh";
 import {
@@ -20,6 +21,9 @@ import {
 
 type Phase = "setup" | "running" | "result";
 
+const route = useRoute();
+const projectId =
+  typeof route.params.projectId === "string" ? route.params.projectId : "";
 const refresh = useRefreshStore();
 const phase = ref<Phase>("setup");
 const startData = ref<PracticeStartData | null>(null);
@@ -114,7 +118,7 @@ function formatDate(value: string | null): string {
         :result="result"
         @restart="restart"
       />
-      <PracticeSetup v-else @started="onStarted"/>
+      <PracticeSetup v-else :project-id="projectId" @started="onStarted"/>
 
       <section v-if="phase === 'setup'" class="history-panel">
         <header class="history-head">

@@ -51,7 +51,7 @@ const routes: RouteRecordRaw[] = [
         path: "contents",
         name: "project-contents",
         meta: {title: "项目学习内容"},
-        component: () => import("../views/ContentsView.vue"),
+        component: () => import("../views/projects/ProjectContentsView.vue"),
       },
       {
         path: "execution",
