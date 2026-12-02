@@ -32,6 +32,7 @@ const POLICY_SCOPE_LABELS: Record<ReviewPolicyScopeType, string> = {
 const props = defineProps<{
   selected: ReviewItem | null;
   records: ReviewRecord[];
+  projectId?: string;
 }>();
 
 const emit = defineEmits<{refreshed: []}>();
@@ -50,7 +51,9 @@ const policies = ref<ReviewPolicy[]>([]);
 const history = ref<RescheduleHistory[]>([]);
 
 const createContentId = ref("");
+const createProjectContentId = ref("");
 const createReviewType = ref<ReviewType>("spaced_repetition");
+const scopedProjectContents = ref<ProjectContentItem[]>([]);
 
 const globalEnabled = ref(true);
 const globalAlgorithm = ref("sm2-lite-v1");
@@ -79,6 +82,15 @@ const shareTargets = computed(() =>
   }),
 );
 
+const projectScoped = computed(() => (props.projectId ?? "") !== "");
+
+const scopedCreateOptions = computed(() =>
+  scopedProjectContents.value.map((item) => {
+    const title = contentTitles.value.get(item.content_id) ?? item.content_id.slice(0, 8);
+    return {id: item.id, title};
+  }),
+);
+
 function open(kind: DialogKind): void {
   error.value = "";
   notice.value = "";
@@ -89,7 +101,7 @@ watch(dialog, async (kind) => {
   error.value = "";
   notice.value = "";
   if (kind === "create") {
-    await loadContents();
+    await Promise.all([loadContents(), loadScopedProjectContents()]);
   } else if (kind === "policy") {
     await loadPolicies();
   } else if (kind === "share") {
@@ -129,6 +141,23 @@ async function loadProjectContents(): Promise<void> {
   }
 }
 
+async function loadScopedProjectContents(): Promise<void> {
+  if (!projectScoped.value) {
+    scopedProjectContents.value = [];
+    return;
+  }
+  try {
+    const data = await fetchProjectContents({
+      page: 1,
+      page_size: 100,
+      project_id: props.projectId,
+    });
+    scopedProjectContents.value = data.items;
+  } catch (cause: unknown) {
+    error.value = describeError(cause);
+  }
+}
+
 async function loadPolicies(): Promise<void> {
   try {
     policies.value = await fetchPolicies();
@@ -152,7 +181,11 @@ async function loadHistory(id: string): Promise<void> {
 }
 
 async function submitCreate(): Promise<void> {
-  if (createContentId.value === "") {
+  if (projectScoped.value && createProjectContentId.value === "") {
+    error.value = "请选择当前项目的学习内容";
+    return;
+  }
+  if (!projectScoped.value && createContentId.value === "") {
     error.value = "请选择学习内容";
     return;
   }
@@ -160,13 +193,15 @@ async function submitCreate(): Promise<void> {
   loading.value = true;
   error.value = "";
   try {
-    await createReviewItem({
-      content_id: createContentId.value,
-      review_type: createReviewType.value,
-    });
+    await createReviewItem(
+      projectScoped.value
+        ? {project_content_id: createProjectContentId.value, review_type: createReviewType.value}
+        : {content_id: createContentId.value, review_type: createReviewType.value},
+    );
     notice.value = "复习项已创建";
     emit("refreshed");
     createContentId.value = "";
+    createProjectContentId.value = "";
   } catch (cause: unknown) {
     error.value = describeError(cause);
   } finally {
@@ -183,7 +218,7 @@ async function savePolicy(): Promise<void> {
       enabled: globalEnabled.value,
       algorithm_type: globalAlgorithm.value.trim() || "sm2-lite-v1",
     });
-    notice.value = "全局复习策略已保存";
+    notice.value = "复习策略偏好已保存（当前调度算法固定为 sm2-lite-v1）";
     await loadPolicies();
   } catch (cause: unknown) {
     error.value = describeError(cause);
@@ -247,11 +282,20 @@ function formatDate(value: string | null): string {
     <ModalDialog
       :open="dialog === 'create'"
       title="新建复习项"
-      description="把一份学习内容加入间隔重复队列；个人级复习不需要项目上下文。"
+      :description="projectScoped ? '在当前项目下创建间隔重复复习项，作用域绑定到该项目的学习内容。' : '把一份学习内容加入间隔重复队列；个人级复习不需要项目上下文。'"
       @close="dialog = null"
     >
       <form class="pf-form" @submit.prevent="submitCreate">
-        <label class="pf-group">
+        <label v-if="projectScoped" class="pf-group">
+          <span class="pf-label">项目学习内容<span class="pf-required">*</span></span>
+          <select v-model="createProjectContentId" class="pf-input">
+            <option value="">请选择该项目的内容</option>
+            <option v-for="opt in scopedCreateOptions" :key="opt.id" :value="opt.id">
+              {{ opt.title }}
+            </option>
+          </select>
+        </label>
+        <label v-else class="pf-group">
           <span class="pf-label">学习内容<span class="pf-required">*</span></span>
           <select v-model="createContentId" class="pf-input">
             <option value="">请选择内容</option>
@@ -284,7 +328,7 @@ function formatDate(value: string | null): string {
     <ModalDialog
       :open="dialog === 'policy'"
       title="复习策略"
-      description="v1 先提供全局策略；项目 / 内容级策略仍由后端按同一接口扩展。"
+      description="当前调度算法固定为 sm2-lite-v1；此处保存的策略偏好会被记录，但暂不改变自动排期。"
       @close="dialog = null"
     >
       <form class="pf-form" @submit.prevent="savePolicy">

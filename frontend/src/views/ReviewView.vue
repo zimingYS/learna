@@ -36,7 +36,7 @@ const showReschedule = ref(false);
 const rescheduleDate = ref("");
 const rescheduleReason = ref("");
 
-const filterTab = ref<"today" | "overdue" | "all">("all");
+const filterTab = ref<"today" | "overdue" | "upcoming" | "all">("all");
 
 onMounted(() => {
   store.filterProjectId = projectId;
@@ -146,12 +146,14 @@ const filteredItems = computed(() => {
     <div class="review-container">
       <header class="page-header">
         <div>
-          <h1>复习管理</h1>
-          <p>间隔重复复习队列。完成复习后提交反馈，系统自动计算下次复习时间。</p>
+          <h1>{{ projectId ? "项目复习" : "复习管理" }}</h1>
+          <p v-if="projectId">当前项目的间隔重复复习队列。完成复习后提交反馈，系统自动计算下次复习时间。</p>
+          <p v-else>间隔重复复习队列。完成复习后提交反馈，系统自动计算下次复习时间。</p>
         </div>
         <ReviewToolsPanel
           :selected="store.selected"
           :records="store.records"
+          :project-id="projectId || undefined"
           @refreshed="refreshAll"
         />
       </header>
@@ -165,12 +167,13 @@ const filteredItems = computed(() => {
             {key: 'all', label: '全部'},
             {key: 'today', label: '今日到期'},
             {key: 'overdue', label: '已逾期'},
+            {key: 'upcoming', label: '未来复习'},
           ]"
           :key="tab.key"
           class="filter-tab"
           :class="{'filter-tab--active': filterTab === tab.key}"
           type="button"
-          @click="setTab(tab.key as 'today' | 'overdue' | 'all')"
+          @click="setTab(tab.key as 'today' | 'overdue' | 'upcoming' | 'all')"
         >
           {{ tab.label }}
         </button>
@@ -186,7 +189,12 @@ const filteredItems = computed(() => {
 
           <p v-if="store.loading" class="panel-state">加载中…</p>
           <p v-else-if="filteredItems.length === 0" class="panel-state">
-            暂无复习项。完成学习后系统会自动创建。
+            <template v-if="filterTab === 'today'">今天没有到期复习。</template>
+            <template v-else-if="filterTab === 'overdue'">没有逾期复习，保持得不错。</template>
+            <template v-else-if="filterTab === 'upcoming'">暂无未来的复习安排。</template>
+            <template v-else>
+              还没有复习项。复习项需要手动新建（右上角「新建复习项」），或在项目内容中把内容加入复习队列后产生。
+            </template>
           </p>
 
           <ul v-else class="item-list">
@@ -232,6 +240,13 @@ const filteredItems = computed(() => {
               · {{ SCOPE_TYPE_LABELS[store.selected.scope_type] ?? store.selected.scope_type }}
               · {{ REVIEW_STATUS_LABELS[store.selected.status] ?? store.selected.status }}
             </p>
+            <router-link
+              v-if="projectId && store.selected.project_content_id"
+              class="content-link"
+              :to="`/projects/${projectId}/contents`"
+            >
+              查看项目内容
+            </router-link>
           </header>
 
           <!-- 调度状态 -->
@@ -471,6 +486,19 @@ const filteredItems = computed(() => {
   margin: 16px 0 0;
   color: var(--ink-3);
   font-size: 13px;
+}
+
+.content-link {
+  display: inline-block;
+  margin-top: 6px;
+  color: var(--brand-strong);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.content-link:hover {
+  text-decoration: underline;
 }
 
 .item-list {

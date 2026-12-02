@@ -9,20 +9,26 @@ import {
 } from "../../api/question";
 import StatusPill from "../ui/StatusPill.vue";
 
-const props = defineProps<{refreshKey: number}>();
+const props = defineProps<{refreshKey: number; projectId?: string}>();
 
 const items = ref<WrongQuestion[]>([]);
 const loading = ref(false);
 const error = ref("");
+const busyId = ref("");
 
 onMounted(load);
-watch(() => props.refreshKey, load);
+watch(() => [props.refreshKey, props.projectId], load);
 
 async function load(): Promise<void> {
   loading.value = true;
   error.value = "";
   try {
-    const data = await fetchWrongQuestions({page: 1, page_size: 50, status: "all"});
+    const data = await fetchWrongQuestions({
+      page: 1,
+      page_size: 50,
+      status: "all",
+      project_id: props.projectId || undefined,
+    });
     items.value = data.items;
   } catch (err: unknown) {
     error.value = describeError(err);
@@ -32,12 +38,16 @@ async function load(): Promise<void> {
 }
 
 async function setStatus(item: WrongQuestion, status: WrongQuestionStatus): Promise<void> {
+  if (busyId.value !== "") return;
+  busyId.value = item.id;
   error.value = "";
   try {
     const updated = await updateWrongQuestion(item.id, status);
     items.value = items.value.map((current) => (current.id === updated.id ? updated : current));
   } catch (err: unknown) {
     error.value = describeError(err);
+  } finally {
+    busyId.value = "";
   }
 }
 
@@ -59,14 +69,19 @@ function statusTone(status: WrongQuestionStatus): "neutral" | "warning" | "succe
     <header class="panel-head">
       <div>
         <h2>错题本</h2>
-        <p>答错自动收录；答对只累加连续正确，不自动清除。是否已掌握由你决定。</p>
+        <p v-if="props.projectId">
+          仅显示当前项目的错题。答错自动收录；答对只累加连续正确，不自动清除。是否已掌握由你决定。
+        </p>
+        <p v-else>答错自动收录；答对只累加连续正确，不自动清除。是否已掌握由你决定。</p>
       </div>
       <button class="pf-btn pf-btn--ghost" type="button" :disabled="loading" @click="load">刷新</button>
     </header>
 
     <p v-if="error" class="pf-error" role="alert">{{ error }}</p>
     <p v-if="loading" class="panel-state">加载中…</p>
-    <p v-else-if="items.length === 0" class="panel-state">暂无错题。练习答错后会自动出现在这里。</p>
+    <p v-else-if="items.length === 0" class="panel-state">
+      {{ props.projectId ? "当前项目暂无错题。在该项目中练习答错后会自动收录。" : "暂无错题。练习答错后会自动出现在这里。" }}
+    </p>
 
     <ul v-else class="wrong-list">
       <li v-for="item in items" :key="item.id" class="wrong-item">

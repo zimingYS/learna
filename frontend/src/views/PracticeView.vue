@@ -139,7 +139,7 @@ function formatDate(value: string | null): string {
         </ul>
       </section>
 
-      <WrongQuestionPanel :refresh-key="wrongRefreshKey"/>
+      <WrongQuestionPanel :refresh-key="wrongRefreshKey" :project-id="projectId || undefined"/>
     </div>
   </main>
 </template>
