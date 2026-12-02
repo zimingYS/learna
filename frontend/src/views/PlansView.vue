@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onMounted, ref, watch} from "vue";
+import {computed, onMounted, ref, watch} from "vue";
 import {describeError} from "../api/http";
 import {fetchProjects, type ProjectItem} from "../api/projects";
 import {
@@ -29,6 +29,10 @@ const loading = ref(false);
 const error = ref("");
 const dialogOpen = ref(false);
 const editingActivity = ref<ScheduledActivity | null>(null);
+
+const projectNames = computed<Record<string, string>>(() =>
+  Object.fromEntries(projects.value.map((item) => [item.id, item.name])),
+);
 
 onMounted(async () => {
   await Promise.all([loadProjects(), loadDay()]);
@@ -159,6 +163,8 @@ async function onSaved(): Promise<void> {
       <ActivityListPanel
         :items="activities"
         :loading="loading"
+        :project-names="projectNames"
+        :show-project="true"
         @create="openCreate"
         @edit="openEdit"
         @status="changeStatus"

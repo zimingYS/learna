@@ -26,6 +26,7 @@ const props = defineProps<{
   date: string;
   projects: ProjectItem[];
   activity?: ScheduledActivity | null;
+  presetProjectId?: string;
 }>();
 
 const isEditing = computed(() => props.activity != null);
@@ -60,9 +61,20 @@ watch(
 watch(projectId, async (id) => {
   taskId.value = "";
   tasks.value = [];
+  if (props.activity) {
+    taskId.value = props.activity.task_id ?? "";
+    return;
+  }
   if (id !== "" && type.value === "task") {
     await loadTasks(id);
   }
+});
+
+watch(type, async (next) => {
+  if (next !== "task" || props.activity || projectId.value === "") {
+    return;
+  }
+  await loadTasks(projectId.value);
 });
 
 function toLocalInput(value: string): string {
@@ -75,7 +87,9 @@ function resetForm(): void {
   const activity = props.activity;
   scheduledDate.value = activity?.scheduled_date ?? props.date;
   type.value = activity?.activity_type ?? "free_learning";
-  projectId.value = "";
+  projectId.value = activity
+    ? (activity.project_id ?? "")
+    : (props.presetProjectId ?? "");
   taskId.value = activity?.task_id ?? "";
   contentId.value = activity?.content_id ?? "";
   reviewItemId.value = activity?.review_item_id ?? "";
@@ -149,6 +163,9 @@ async function submit(): Promise<void> {
   }
   if (type.value === "free_learning" && contentId.value !== "") {
     input.content_id = contentId.value;
+  }
+  if (projectId.value !== "") {
+    input.project_id = projectId.value;
   }
 
   loading.value = true;

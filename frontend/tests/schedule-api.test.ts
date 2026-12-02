@@ -2,8 +2,11 @@ import {beforeEach, describe, expect, it, vi} from "vitest";
 import {
   createScheduledActivity,
   deleteScheduledActivity,
+  fetchActivitySessions,
   fetchDailyGoals,
   fetchScheduledActivities,
+  linkActivitySession,
+  unlinkActivitySession,
   updateScheduledActivity,
   upsertDailyGoal,
 } from "../src/api/schedule.ts";
@@ -78,6 +81,40 @@ describe("调度端点契约", () => {
     await deleteScheduledActivity("a-1");
     expect(requestMock).toHaveBeenLastCalledWith({
       url: "/scheduled-activities/a-1",
+      method: "DELETE",
+    });
+  });
+
+  it("按项目过滤计划活动", async () => {
+    await fetchScheduledActivities({
+      from: "2026-12-02",
+      to: "2026-12-08",
+      project_id: "p-1",
+    });
+    expect(requestMock).toHaveBeenLastCalledWith({
+      url: "/scheduled-activities",
+      method: "GET",
+      params: {from: "2026-12-02", to: "2026-12-08", project_id: "p-1"},
+    });
+  });
+
+  it("计划-学习记录关联端点", async () => {
+    await fetchActivitySessions("a-1");
+    expect(requestMock).toHaveBeenLastCalledWith({
+      url: "/scheduled-activities/a-1/sessions",
+      method: "GET",
+    });
+
+    await linkActivitySession("a-1", "s-1");
+    expect(requestMock).toHaveBeenLastCalledWith({
+      url: "/scheduled-activities/a-1/sessions",
+      method: "POST",
+      data: {learning_session_id: "s-1"},
+    });
+
+    await unlinkActivitySession("a-1", "s-1");
+    expect(requestMock).toHaveBeenLastCalledWith({
+      url: "/scheduled-activities/a-1/sessions/s-1",
       method: "DELETE",
     });
   });

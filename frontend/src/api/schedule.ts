@@ -37,6 +37,7 @@ export interface ScheduledActivity {
   task_id: string | null;
   review_item_id: string | null;
   content_id: string | null;
+  project_id: string | null;
   title: string | null;
   status: ScheduleActivityStatus;
   source: "user" | "ai";
@@ -55,6 +56,7 @@ export interface ScheduledActivityQuery {
   from?: string;
   to?: string;
   status?: ScheduleActivityStatus;
+  project_id?: string;
 }
 
 export interface CreateScheduledActivityInput {
@@ -66,6 +68,7 @@ export interface CreateScheduledActivityInput {
   task_id?: string;
   review_item_id?: string;
   content_id?: string;
+  project_id?: string;
   allow_conflict?: boolean;
 }
 
@@ -140,6 +143,50 @@ export function deleteScheduledActivity(id: string): Promise<null> {
     method: "DELETE",
   });
 }
+
+// ==================== 计划-学习关联 ====================
+
+export interface ScheduledActivitySessionItem {
+  learning_session_id: string;
+  linked_at: string;
+  title: string | null;
+  started_at: string;
+  ended_at: string;
+  duration_minutes: number;
+  primary_project_id: string | null;
+}
+
+export interface ScheduledActivitySessionListData {
+  items: ScheduledActivitySessionItem[];
+}
+
+export function fetchActivitySessions(
+  activityId: string,
+): Promise<ScheduledActivitySessionListData> {
+  return request<ScheduledActivitySessionListData>({
+    url: `/scheduled-activities/${activityId}/sessions`,
+    method: "GET",
+  });
+}
+
+export function linkActivitySession(
+  activityId: string,
+  sessionId: string,
+): Promise<ScheduledActivitySessionItem> {
+  return request<ScheduledActivitySessionItem>({
+    url: `/scheduled-activities/${activityId}/sessions`,
+    method: "POST",
+    data: {learning_session_id: sessionId},
+  });
+}
+
+export function unlinkActivitySession(activityId: string, sessionId: string): Promise<null> {
+  return request<null>({
+    url: `/scheduled-activities/${activityId}/sessions/${sessionId}`,
+    method: "DELETE",
+  });
+}
+
 export interface PriorityItem {
   project_id: string;
   project_name: string;

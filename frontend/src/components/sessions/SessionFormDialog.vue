@@ -16,6 +16,7 @@ const props = defineProps<{
   open: boolean;
   session: SessionDetailItem | null;
   preset?: {startedAt?: string; endedAt?: string; durationMinutes?: number} | null;
+  projectId?: string;
 }>();
 
 const emit = defineEmits<{ close: []; saved: [id: string] }>();
@@ -35,6 +36,9 @@ watch(
     fields.value = props.session
       ? sessionToForm(props.session)
       : emptySessionForm(props.preset ?? undefined);
+    if (!props.session && props.projectId) {
+      fields.value.primaryProjectId = props.projectId;
+    }
     localError.value = "";
   },
   {immediate: true},

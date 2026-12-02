@@ -10,9 +10,11 @@ import {
   statusActions,
 } from "../../views/schedule/schedule-rules";
 
-defineProps<{
+const props = defineProps<{
   items: ScheduledActivity[];
   loading: boolean;
+  showProject?: boolean;
+  projectNames?: Record<string, string>;
 }>();
 
 const emit = defineEmits<{
@@ -22,8 +24,19 @@ const emit = defineEmits<{
   delete: [id: string];
 }>();
 
+defineSlots<{
+  "row-extra"?: (props: {item: ScheduledActivity}) => unknown;
+}>();
+
 function statusTone(status: ScheduleActivityStatus): "neutral" | "primary" | "success" | "warning" | "danger" {
   return STATUS_TONES[status];
+}
+
+function projectLabel(item: ScheduledActivity): string {
+  if (item.project_id === null) {
+    return "未归属项目";
+  }
+  return props.projectNames?.[item.project_id] ?? "未知项目";
 }
 </script>
 
@@ -42,45 +55,50 @@ function statusTone(status: ScheduleActivityStatus): "neutral" | "primary" | "su
 
     <ul v-else class="activity-list">
       <li v-for="item in items" :key="item.id" class="activity-row">
-        <div class="activity-main">
-          <div class="activity-top">
-            <span class="activity-title">{{ item.title ?? ACTIVITY_TYPE_LABELS[item.activity_type] }}</span>
-            <StatusPill :label="STATUS_LABELS[item.status]" :tone="statusTone(item.status)"/>
+        <div class="activity-line">
+          <div class="activity-main">
+            <div class="activity-top">
+              <span class="activity-title">{{ item.title ?? ACTIVITY_TYPE_LABELS[item.activity_type] }}</span>
+              <StatusPill :label="STATUS_LABELS[item.status]" :tone="statusTone(item.status)"/>
+            </div>
+            <div class="activity-meta">
+              <span>{{ ACTIVITY_TYPE_LABELS[item.activity_type] }}</span>
+              <span v-if="showProject">{{ projectLabel(item) }}</span>
+              <span>{{ formatTimeRange(item.starts_at, item.ends_at) }}</span>
+              <span>{{ formatMinutes(item.planned_minutes) }}</span>
+            </div>
           </div>
-          <div class="activity-meta">
-            <span>{{ ACTIVITY_TYPE_LABELS[item.activity_type] }}</span>
-            <span>{{ formatTimeRange(item.starts_at, item.ends_at) }}</span>
-            <span>{{ formatMinutes(item.planned_minutes) }}</span>
+
+          <div class="activity-actions">
+            <button
+              v-if="item.status === 'scheduled' || item.status === 'proposed'"
+              class="pf-btn pf-btn--ghost"
+              type="button"
+              @click="emit('edit', item)"
+            >
+              编辑
+            </button>
+            <button
+              v-for="action in statusActions(item.status)"
+              :key="action.value"
+              class="pf-btn pf-btn--ghost"
+              type="button"
+              @click="emit('status', item.id, action.value)"
+            >
+              {{ action.label }}
+            </button>
+            <button
+              v-if="item.status === 'scheduled' || item.status === 'proposed'"
+              class="pf-btn pf-btn--danger"
+              type="button"
+              @click="emit('delete', item.id)"
+            >
+              删除
+            </button>
           </div>
         </div>
 
-        <div class="activity-actions">
-          <button
-            v-if="item.status === 'scheduled' || item.status === 'proposed'"
-            class="pf-btn pf-btn--ghost"
-            type="button"
-            @click="emit('edit', item)"
-          >
-            编辑
-          </button>
-          <button
-            v-for="action in statusActions(item.status)"
-            :key="action.value"
-            class="pf-btn pf-btn--ghost"
-            type="button"
-            @click="emit('status', item.id, action.value)"
-          >
-            {{ action.label }}
-          </button>
-          <button
-            v-if="item.status === 'scheduled' || item.status === 'proposed'"
-            class="pf-btn pf-btn--danger"
-            type="button"
-            @click="emit('delete', item.id)"
-          >
-            删除
-          </button>
-        </div>
+        <slot name="row-extra" :item="item"/>
       </li>
     </ul>
   </section>
@@ -133,12 +151,18 @@ function statusTone(status: ScheduleActivityStatus): "neutral" | "primary" | "su
 
 .activity-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  flex-direction: column;
+  gap: 10px;
   padding: 11px 13px;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
+}
+
+.activity-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
 
 .activity-main {
@@ -177,7 +201,7 @@ function statusTone(status: ScheduleActivityStatus): "neutral" | "primary" | "su
 }
 
 @media (max-width: 800px) {
-  .activity-row {
+  .activity-line {
     flex-direction: column;
     align-items: flex-start;
   }

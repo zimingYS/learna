@@ -57,7 +57,7 @@ const routes: RouteRecordRaw[] = [
         path: "execution",
         name: "project-execution",
         meta: {title: "学习执行"},
-        component: () => import("../views/SessionsView.vue"),
+        component: () => import("../views/projects/ProjectExecutionView.vue"),
       },
       {
         path: "mastery",
