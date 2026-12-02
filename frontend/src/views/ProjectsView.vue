@@ -4,6 +4,7 @@ import ProjectCard from "../components/projects/ProjectCard.vue";
 import ProjectFormDialog from "../components/projects/ProjectFormDialog.vue";
 import ProjectGridSkeleton from "../components/projects/ProjectGridSkeleton.vue";
 import ProjectsEmptyState from "../components/projects/ProjectsEmptyState.vue";
+import type {ProjectItem} from "../api/projects";
 import {useProjectsStore} from "../stores/projects";
 import {PROJECT_STATUS_OPTIONS} from "./projects/project-rules";
 
@@ -19,6 +20,17 @@ async function handleToggleArchived(event: Event): Promise<void> {
 
 async function clearFilter(): Promise<void> {
   await store.setStatus("all");
+}
+
+async function handleSaved(project: ProjectItem): Promise<void> {
+  showCreate.value = false;
+
+  // 新项目默认是 draft；当前筛选若只显示其他状态，创建后必须回到全部，避免"创建成功但看不见"
+  if (store.status !== "all" && store.status !== project.status) {
+    await store.setStatus("all");
+  } else {
+    await store.load();
+  }
 }
 
 onMounted(() => {
@@ -116,7 +128,12 @@ onMounted(() => {
       </footer>
     </div>
 
-    <ProjectFormDialog :open="showCreate" :project="null" @close="showCreate = false"/>
+    <ProjectFormDialog
+      :open="showCreate"
+      :project="null"
+      @close="showCreate = false"
+      @saved="handleSaved"
+    />
   </main>
 </template>
 

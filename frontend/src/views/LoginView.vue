@@ -50,8 +50,8 @@
         </p>
 
         <!-- 提交 -->
-        <button type="submit" class="submit-btn">
-          {{ isRegister ? "注册" : "登录" }}
+        <button type="submit" class="submit-btn" :disabled="submitting">
+          {{ submitting ? "处理中…" : isRegister ? "注册" : "登录" }}
         </button>
       </form>
 
@@ -87,10 +87,16 @@ const form = {
 };
 
 const errorMessage = ref("");
+const submitting = ref(false);
 
 /// 提交登录/注册
 async function handleSubmit(): Promise<void> {
+  if (submitting.value) {
+    return;
+  }
+
   errorMessage.value = "";
+  submitting.value = true;
 
   try {
     if (isRegister.value) {
@@ -109,6 +115,8 @@ async function handleSubmit(): Promise<void> {
     await router.push("/dashboard");
   } catch (e: unknown) {
     errorMessage.value = e instanceof ApiError ? e.message : "请求失败";
+  } finally {
+    submitting.value = false;
   }
 }
 

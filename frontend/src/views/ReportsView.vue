@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onMounted, ref, watch} from "vue";
+import {onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {
   fetchContentAnalysis,
   fetchDashboard,
@@ -116,6 +116,23 @@ async function loadContent(id: string): Promise<void> {
     contentLoading.value = false;
   }
 }
+
+let rangeTimer: ReturnType<typeof setTimeout> | undefined;
+
+watch([from, to, granularity], () => {
+  if (rangeTimer !== undefined) {
+    clearTimeout(rangeTimer);
+  }
+  rangeTimer = setTimeout(() => {
+    void applyRange();
+  }, 400);
+});
+
+onBeforeUnmount(() => {
+  if (rangeTimer !== undefined) {
+    clearTimeout(rangeTimer);
+  }
+});
 
 async function applyRange(): Promise<void> {
   await Promise.all([loadDashboard(), loadReviewLoad(), loadPlanAnalysis(), loadLifeAnalysis()]);

@@ -142,9 +142,11 @@ export const usePlanningStore = defineStore("planning", () => {
       roadmaps.value = data.items;
       roadmapsTotal.value = data.total;
 
-      // 当前查看的路线被删除或翻页后不在列表里，回落到第一条
+      // 当前查看的路线被删除或翻页后不在列表里：优先回落到生效版本，其次才取第一条
       if (!data.items.some((item) => item.id === activeRoadmapId.value)) {
-        activeRoadmapId.value = data.items[0]?.id ?? null;
+        const preferred =
+          data.items.find((item) => item.status === "active") ?? data.items[0];
+        activeRoadmapId.value = preferred?.id ?? null;
       }
     } catch (e: unknown) {
       error.value = describeError(e);

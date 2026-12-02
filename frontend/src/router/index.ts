@@ -3,7 +3,7 @@ import {
   createWebHistory,
   type RouteRecordRaw,
 } from "vue-router";
-import {TOKEN_KEY} from "../api/http";
+import {TOKEN_KEY, USER_KEY} from "../api/http";
 
 const routes: RouteRecordRaw[] = [
   {
@@ -138,16 +138,45 @@ const routes: RouteRecordRaw[] = [
   },
 ];
 
+function isExpiredToken(token: string): boolean {
+  const payload = token.split(".")[1];
+  if (!payload) {
+    return true;
+  }
+
+  try {
+    const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const parsed = JSON.parse(atob(normalized)) as {exp?: number};
+    return typeof parsed.exp === "number" && parsed.exp * 1000 <= Date.now();
+  } catch {
+    return true;
+  }
+}
+
 const router = createRouter({
   history: createWebHistory(),
   routes,
+  scrollBehavior(_to, _from, savedPosition) {
+    return savedPosition ?? {top: 0};
+  },
 });
 
 // 全局守卫：未登录一律进登录页
 router.beforeEach((to) => {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (token !== null && isExpiredToken(token)) {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+  }
+
   if (!localStorage.getItem(TOKEN_KEY) && to.name !== "login") {
     return {name: "login"};
   }
+});
+
+router.afterEach((to) => {
+  const title = (to.meta.title as string | undefined) ?? "Learna";
+  document.title = title === "Learna" ? "Learna" : `${title} · Learna`;
 });
 
 export default router;
