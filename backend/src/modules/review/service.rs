@@ -52,17 +52,23 @@ pub async fn list(
 
     match query.due.as_deref() {
         Some("today") => {
-            conditions.push("ri.next_review_at IS NOT NULL AND ri.next_review_at <= $2".into());
+            conditions.push(
+                "ri.next_review_at IS NOT NULL AND ri.next_review_at <= $2::timestamptz".into(),
+            );
             binds.push(end_of_today.to_rfc3339());
             conditions.push("ri.status = 'active'".into());
         }
         Some("overdue") => {
-            conditions.push("ri.next_review_at IS NOT NULL AND ri.next_review_at < $2".into());
+            conditions.push(
+                "ri.next_review_at IS NOT NULL AND ri.next_review_at < $2::timestamptz".into(),
+            );
             binds.push(now.to_rfc3339());
             conditions.push("ri.status = 'active'".into());
         }
         Some("upcoming") => {
-            conditions.push("ri.next_review_at IS NOT NULL AND ri.next_review_at > $2".into());
+            conditions.push(
+                "ri.next_review_at IS NOT NULL AND ri.next_review_at > $2::timestamptz".into(),
+            );
             binds.push(end_of_today.to_rfc3339());
             conditions.push("ri.status = 'active'".into());
         }
