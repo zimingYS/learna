@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ref, watch} from "vue";
+import {computed, ref, watch} from "vue";
 import {fetchContents, type ContentItem} from "../../api/contents";
 import {describeError} from "../../api/http";
 import {fetchTasks, type TaskItem} from "../../api/planning";
@@ -9,9 +9,13 @@ import {
   createScheduledActivity,
   type CreateScheduledActivityInput,
   type ScheduleActivityType,
+  type ScheduledActivity,
+  type UpdateScheduledActivityInput,
+  updateScheduledActivity,
 } from "../../api/schedule";
 import ModalDialog from "../ui/ModalDialog.vue";
 import {
+  ACTIVITY_TYPE_LABELS,
   ACTIVITY_TYPE_OPTIONS,
   toRfc3339,
   validateActivityDraft,
@@ -21,7 +25,10 @@ const props = defineProps<{
   open: boolean;
   date: string;
   projects: ProjectItem[];
+  activity?: ScheduledActivity | null;
 }>();
+
+const isEditing = computed(() => props.activity != null);
 
 const emit = defineEmits<{close: []; saved: []}>();
 
@@ -58,16 +65,23 @@ watch(projectId, async (id) => {
   }
 });
 
+function toLocalInput(value: string): string {
+  const date = new Date(value);
+  const pad = (part: number): string => String(part).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 function resetForm(): void {
-  scheduledDate.value = props.date;
-  type.value = "free_learning";
+  const activity = props.activity;
+  scheduledDate.value = activity?.scheduled_date ?? props.date;
+  type.value = activity?.activity_type ?? "free_learning";
   projectId.value = "";
-  taskId.value = "";
-  contentId.value = "";
-  reviewItemId.value = "";
-  startsAt.value = "";
-  endsAt.value = "";
-  minutes.value = 60;
+  taskId.value = activity?.task_id ?? "";
+  contentId.value = activity?.content_id ?? "";
+  reviewItemId.value = activity?.review_item_id ?? "";
+  startsAt.value = activity?.starts_at ? toLocalInput(activity.starts_at) : "";
+  endsAt.value = activity?.ends_at ? toLocalInput(activity.ends_at) : "";
+  minutes.value = activity?.planned_minutes ?? 60;
   allowConflict.value = false;
   error.value = "";
 }
@@ -139,7 +153,18 @@ async function submit(): Promise<void> {
 
   loading.value = true;
   try {
-    await createScheduledActivity(input);
+    if (isEditing.value && props.activity) {
+      const update: UpdateScheduledActivityInput = {
+        scheduled_date: scheduledDate.value,
+        planned_minutes: minutes.value,
+        allow_conflict: allowConflict.value,
+        starts_at: startsAt.value === "" ? null : toRfc3339(startsAt.value),
+        ends_at: endsAt.value === "" ? null : toRfc3339(endsAt.value),
+      };
+      await updateScheduledActivity(props.activity.id, update);
+    } else {
+      await createScheduledActivity(input);
+    }
     emit("saved");
     emit("close");
   } catch (err: unknown) {
@@ -153,8 +178,8 @@ async function submit(): Promise<void> {
 <template>
   <ModalDialog
     :open="open"
-    title="添加计划活动"
-    description="计划与实际学习分开保存；完成计划不会自动生成学习记录。"
+    :title="isEditing ? '编辑计划活动' : '添加计划活动'"
+    :description="isEditing ? '修改日期、时间或分钟数；关联对象与计划类型保持不变。' : '计划与实际学习分开保存；完成计划不会自动生成学习记录。'"
     @close="emit('close')"
   >
     <form class="pf-form" @submit.prevent="submit">
@@ -163,7 +188,7 @@ async function submit(): Promise<void> {
           <span class="pf-label">日期<span class="pf-required">*</span></span>
           <input v-model="scheduledDate" class="pf-input" type="date">
         </label>
-        <label class="pf-group">
+        <label v-if="!isEditing" class="pf-group">
           <span class="pf-label">计划类型</span>
           <select v-model="type" class="pf-input">
             <option v-for="item in ACTIVITY_TYPE_OPTIONS" :key="item.value" :value="item.value">
@@ -171,8 +196,13 @@ async function submit(): Promise<void> {
             </option>
           </select>
         </label>
+        <div v-else class="pf-group">
+          <span class="pf-label">计划类型</span>
+          <span class="readonly-value">{{ ACTIVITY_TYPE_LABELS[type] }}</span>
+        </div>
       </div>
 
+      <template v-if="!isEditing">
       <div v-if="type === 'task'" class="pf-row">
         <label class="pf-group">
           <span class="pf-label">项目</span>
@@ -213,6 +243,7 @@ async function submit(): Promise<void> {
           </option>
         </select>
       </label>
+      </template>
 
       <div class="pf-row">
         <label class="pf-group">
@@ -250,6 +281,15 @@ async function submit(): Promise<void> {
 .minutes-field {
   width: 140px;
   flex-shrink: 0;
+}
+
+.readonly-value {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+
+  color: var(--ink-2);
+  font-size: 13.5px;
 }
 
 .inline-option {

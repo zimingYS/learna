@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {onMounted, ref} from "vue";
+import {useRoute} from "vue-router";
 import type {ContentDetailItem} from "../api/contents";
 import ContentDetailPanel from "../components/contents/ContentDetailPanel.vue";
 import ContentFormDialog from "../components/contents/ContentFormDialog.vue";
@@ -10,6 +11,7 @@ import ProjectLinkPanel from "../components/contents/ProjectLinkPanel.vue";
 import {useContentsStore} from "../stores/contents";
 import {formatSimilarity} from "./contents/contents-rules";
 
+const route = useRoute();
 const store = useContentsStore();
 
 const formOpen = ref(false);
@@ -30,6 +32,10 @@ async function openItem(id: string): Promise<void> {
 }
 
 onMounted(async () => {
+  const q = route.query.q;
+  if (typeof q === "string" && q.trim() !== "") {
+    store.keyword = q.trim();
+  }
   await Promise.all([store.load(), store.loadVocabulary()]);
 });
 </script>

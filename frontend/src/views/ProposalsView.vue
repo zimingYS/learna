@@ -9,6 +9,7 @@ import {
   type ProposalStatus,
 } from "../api/proposals";
 import {describeError} from "../api/http";
+import {useRefreshStore} from "../stores/refresh";
 import {
   PROPOSAL_STATUS_OPTIONS,
   canDecide,
@@ -21,6 +22,7 @@ import {
 
 const items = ref<ProposalItem[]>([]);
 const total = ref(0);
+const refresh = useRefreshStore();
 const loading = ref(false);
 const error = ref("");
 const notice = ref("");
@@ -73,6 +75,7 @@ async function accept(item: ProposalItem): Promise<void> {
   if (!window.confirm("接受后会立即应用到学习数据，确认接受？")) return;
   await decide(item.id, async () => {
     await acceptProposal(item.id);
+    refresh.invalidate("plans", "sessions", "reports");
     notice.value = "提案已应用";
   });
 }

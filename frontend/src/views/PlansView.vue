@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onMounted, ref} from "vue";
+import {onMounted, ref, watch} from "vue";
 import {describeError} from "../api/http";
 import {fetchProjects, type ProjectItem} from "../api/projects";
 import {
@@ -17,7 +17,9 @@ import ActivityFormDialog from "../components/schedule/ActivityFormDialog.vue";
 import ActivityListPanel from "../components/schedule/ActivityListPanel.vue";
 import DailyGoalPanel from "../components/schedule/DailyGoalPanel.vue";
 import {formatDateLabel, todayShanghai} from "./schedule/schedule-rules";
+import {useRefreshStore} from "../stores/refresh";
 
+const refresh = useRefreshStore();
 const date = ref(todayShanghai());
 const goal = ref<DailyGoal | null>(null);
 const activities = ref<ScheduledActivity[]>([]);
@@ -26,10 +28,18 @@ const projects = ref<ProjectItem[]>([]);
 const loading = ref(false);
 const error = ref("");
 const dialogOpen = ref(false);
+const editingActivity = ref<ScheduledActivity | null>(null);
 
 onMounted(async () => {
   await Promise.all([loadProjects(), loadDay()]);
 });
+
+watch(
+  () => refresh.versions.plans,
+  () => {
+    void loadDay();
+  },
+);
 
 async function loadProjects(): Promise<void> {
   try {
@@ -80,8 +90,19 @@ async function removeActivity(id: string): Promise<void> {
   }
 }
 
+function openCreate(): void {
+  editingActivity.value = null;
+  dialogOpen.value = true;
+}
+
+function openEdit(activity: ScheduledActivity): void {
+  editingActivity.value = activity;
+  dialogOpen.value = true;
+}
+
 async function onSaved(): Promise<void> {
   dialogOpen.value = false;
+  editingActivity.value = null;
   await loadDay();
 }
 </script>
@@ -138,7 +159,8 @@ async function onSaved(): Promise<void> {
       <ActivityListPanel
         :items="activities"
         :loading="loading"
-        @create="dialogOpen = true"
+        @create="openCreate"
+        @edit="openEdit"
         @status="changeStatus"
         @delete="removeActivity"
       />
@@ -146,6 +168,7 @@ async function onSaved(): Promise<void> {
 
     <ActivityFormDialog
       :open="dialogOpen"
+      :activity="editingActivity"
       :date="date"
       :projects="projects"
       @close="dialogOpen = false"

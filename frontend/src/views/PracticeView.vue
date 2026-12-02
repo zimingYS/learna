@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {onMounted, ref} from "vue";
 import {describeError} from "../api/http";
+import {useRefreshStore} from "../stores/refresh";
 import {
   fetchPracticeResult,
   fetchPracticeSessions,
@@ -19,6 +20,7 @@ import {
 
 type Phase = "setup" | "running" | "result";
 
+const refresh = useRefreshStore();
 const phase = ref<Phase>("setup");
 const startData = ref<PracticeStartData | null>(null);
 const result = ref<PracticeResultData | null>(null);
@@ -51,6 +53,7 @@ async function onFinished(sessionId: string): Promise<void> {
     result.value = await fetchPracticeResult(sessionId);
     phase.value = "result";
     wrongRefreshKey.value += 1;
+    refresh.invalidate("mastery", "reviews", "reports");
     await loadHistory();
   } catch (err: unknown) {
     error.value = describeError(err);

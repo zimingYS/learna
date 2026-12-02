@@ -17,6 +17,7 @@ defineProps<{
 
 const emit = defineEmits<{
   create: [];
+  edit: [item: ScheduledActivity];
   status: [id: string, status: ScheduleActivityStatus];
   delete: [id: string];
 }>();
@@ -54,6 +55,14 @@ function statusTone(status: ScheduleActivityStatus): "neutral" | "primary" | "su
         </div>
 
         <div class="activity-actions">
+          <button
+            v-if="item.status === 'scheduled' || item.status === 'proposed'"
+            class="pf-btn pf-btn--ghost"
+            type="button"
+            @click="emit('edit', item)"
+          >
+            编辑
+          </button>
           <button
             v-for="action in statusActions(item.status)"
             :key="action.value"

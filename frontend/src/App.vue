@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import {computed, onBeforeUnmount, onMounted, ref} from "vue";
 import {RouterLink, RouterView, useRoute, useRouter} from "vue-router";
+import GlobalSearch from "./components/ui/GlobalSearch.vue";
+import NotificationBell from "./components/ui/NotificationBell.vue";
 import {useAuthStore} from "./stores/auth.ts";
 
 const authStore = useAuthStore();
@@ -105,8 +107,6 @@ const navItems: { to: string; label: string; paths: string[] }[] = [
   },
 ];
 
-const pageTitle = computed(() => (route.meta.title as string | undefined) ?? "工作台");
-
 const displayName = computed(() => authStore.user?.display_name ?? "");
 
 const initial = computed(() => displayName.value.trim().slice(0, 1).toUpperCase() || "L");
@@ -187,13 +187,10 @@ async function handleLogout(): Promise<void> {
     <div class="main">
       <template v-if="!route.meta.blank">
         <header class="topbar">
-          <p class="crumb">
-            <span class="crumb-root">工作台</span>
-            <span aria-hidden="true" class="crumb-sep">/</span>
-            <strong>{{ pageTitle }}</strong>
-          </p>
+          <GlobalSearch/>
 
           <div class="top-actions">
+            <NotificationBell/>
             <div ref="accountRef" class="account">
               <button
                 :aria-expanded="menuOpen"

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {onMounted, ref} from "vue";
+import {useRoute} from "vue-router";
 import {describeError} from "../api/http";
 import type {QuestionGenerationData} from "../api/ai";
 import {
@@ -16,6 +17,7 @@ import QuestionFormDialog from "../components/question/QuestionFormDialog.vue";
 import QuestionListPanel from "../components/question/QuestionListPanel.vue";
 import {PHASE1_QUESTION_TYPES, REVIEW_STATUS_LABELS} from "./question/question-rules";
 
+const route = useRoute();
 const items = ref<QuestionSummary[]>([]);
 const total = ref(0);
 const loading = ref(false);
@@ -36,7 +38,13 @@ const editing = ref<QuestionDetail | null>(null);
 const aiOpen = ref(false);
 const notice = ref("");
 
-onMounted(loadList);
+onMounted(() => {
+  const q = route.query.q;
+  if (typeof q === "string" && q.trim() !== "") {
+    keyword.value = q.trim();
+  }
+  void loadList();
+});
 
 async function loadList(): Promise<void> {
   loading.value = true;

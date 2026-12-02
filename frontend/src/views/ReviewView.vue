@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import {computed, onMounted, ref, watch} from "vue";
 
+import ReviewToolsPanel from "../components/review/ReviewToolsPanel.vue";
+import {useRefreshStore} from "../stores/refresh";
 import {useReviewStore} from "../stores/review";
 import {
   dueStatus,
@@ -17,6 +19,7 @@ import {
 import type {ReviewPerformance} from "../api/review";
 
 const store = useReviewStore();
+const refresh = useRefreshStore();
 
 // 反馈表单
 const formPerformance = ref<ReviewPerformance | null>(null);
@@ -34,6 +37,20 @@ const filterTab = ref<"today" | "overdue" | "all">("all");
 onMounted(() => {
   void store.loadItems();
 });
+
+watch(
+  () => refresh.versions.reviews,
+  () => {
+    void refreshAll();
+  },
+);
+
+async function refreshAll(): Promise<void> {
+  await store.loadItems();
+  if (store.selectedId !== "") {
+    await store.loadRecords();
+  }
+}
 
 watch(
   () => store.selectedId,
@@ -127,6 +144,11 @@ const filteredItems = computed(() => {
           <h1>复习管理</h1>
           <p>间隔重复复习队列。完成复习后提交反馈，系统自动计算下次复习时间。</p>
         </div>
+        <ReviewToolsPanel
+          :selected="store.selected"
+          :records="store.records"
+          @refreshed="refreshAll"
+        />
       </header>
 
       <p v-if="store.error" class="error-banner" role="alert">{{ store.error }}</p>
