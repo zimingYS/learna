@@ -116,6 +116,7 @@ export const useAiStore = defineStore("ai", () => {
 
     running.value = true;
     error.value = "";
+    result.value = null;
 
     try {
       result.value = await createAnalysis({

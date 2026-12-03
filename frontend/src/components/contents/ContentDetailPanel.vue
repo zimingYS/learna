@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {confirmAction} from "../../lib/confirm";
 import {computed} from "vue";
 import StatusPill from "../ui/StatusPill.vue";
 import {useContentsStore} from "../../stores/contents";
@@ -25,9 +26,7 @@ async function archive(): Promise<void> {
   }
 
   // 归档是终态：契约没有恢复端点，确认文案必须说清
-  const confirmed = window.confirm(
-    `归档「${current.title}」？归档后它不能加入项目，也不提供恢复入口。`,
-  );
+  const confirmed = await confirmAction({title: "归档确认", message: `归档「${current.title}」？归档后它不能加入项目，也不提供恢复入口。`, tone: "danger"});
 
   if (confirmed) {
     await store.remove(current.id);
@@ -41,9 +40,7 @@ async function purge(): Promise<void> {
     return;
   }
 
-  const confirmed = window.confirm(
-    `彻底删除「${current.title}」？物理删除后不可恢复。`,
-  );
+  const confirmed = await confirmAction({title: "删除确认", message: `彻底删除「${current.title}」？物理删除后不可恢复。`, tone: "danger"});
 
   if (confirmed) {
     await store.remove(current.id, true);

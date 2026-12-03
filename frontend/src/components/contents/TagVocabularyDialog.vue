@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {confirmAction} from "../../lib/confirm";
 import {ref, watch} from "vue";
 import ModalDialog from "../ui/ModalDialog.vue";
 import {useContentsStore} from "../../stores/contents";
@@ -75,9 +76,7 @@ async function create(): Promise<void> {
 }
 
 async function remove(id: string, name: string): Promise<void> {
-  const confirmed = window.confirm(
-    `删除标签「${name}」？它会同时从所有已打标的内容上移除。`,
-  );
+  const confirmed = await confirmAction({title: "删除确认", message: `删除标签「${name}」？它会同时从所有已打标的内容上移除。`, tone: "danger"});
 
   if (confirmed) {
     await store.removeTag(id);

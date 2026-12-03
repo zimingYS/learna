@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {onMounted, ref, watch} from "vue";
+import {computed, onMounted, ref, watch} from "vue";
+import {RouterLink} from "vue-router";
 import {fetchContents, type ContentItem} from "../../api/contents";
 import {describeError} from "../../api/http";
 import {
@@ -27,6 +28,7 @@ const questionCount = ref(20);
 const customIds = ref<string[]>([]);
 const questionSetId = ref("");
 const timeLimitSeconds = ref(300);
+const timedSource = ref<"set" | "custom">("set");
 
 const contents = ref<ContentItem[]>([]);
 const projects = ref<ProjectItem[]>([]);
@@ -34,6 +36,17 @@ const questions = ref<QuestionSummary[]>([]);
 const questionSets = ref<QuestionSetSummary[]>([]);
 const loading = ref(false);
 const error = ref("");
+
+const bankEmpty = computed(() => questions.value.length === 0);
+const setEmpty = computed(() => questionSets.value.length === 0);
+const usesBank = computed(() => {
+  if (mode.value === "question_set") return false;
+  if (mode.value === "timed") return timedSource.value === "custom";
+  return true;
+});
+const usesQuestionSets = computed(
+  () => mode.value === "question_set" || (mode.value === "timed" && timedSource.value === "set"),
+);
 
 onMounted(async () => {
   if (props.presetProjectId !== undefined && props.presetProjectId !== "") {
@@ -105,7 +118,7 @@ async function start(): Promise<void> {
     }
     input.content_id = contentId.value;
   }
-  if (mode.value === "custom") {
+  if (mode.value === "custom" || (mode.value === "timed" && timedSource.value === "custom")) {
     if (customIds.value.length === 0) {
       error.value = "请至少选择 1 道题";
       return;
@@ -113,7 +126,7 @@ async function start(): Promise<void> {
     input.question_ids = customIds.value;
     input.question_count = undefined;
   }
-  if (mode.value === "question_set" || mode.value === "timed") {
+  if (mode.value === "question_set" || (mode.value === "timed" && timedSource.value === "set")) {
     if (questionSetId.value === "") {
       error.value = "请选择题组";
       return;
@@ -150,6 +163,22 @@ async function start(): Promise<void> {
 
     <p v-if="error" class="pf-error" role="alert">{{ error }}</p>
 
+    <section v-if="usesBank && bankEmpty" class="empty-bank">
+      <div>
+        <strong>题库为空，暂时无法开始练习</strong>
+        <p>先创建或 AI 生成题目，再回来按知识点、随机或自定义方式练习。</p>
+      </div>
+      <RouterLink class="pf-btn pf-btn--ghost" to="/questions">去题库</RouterLink>
+    </section>
+
+    <section v-else-if="usesQuestionSets && setEmpty" class="empty-bank">
+      <div>
+        <strong>还没有可用题组</strong>
+        <p>题组练习与按题组限时需要先在「题组」页创建一份试卷。</p>
+      </div>
+      <RouterLink class="pf-btn pf-btn--ghost" to="/question-sets">去创建题组</RouterLink>
+    </section>
+
     <div class="mode-grid">
       <label
         v-for="item in PHASE1_PRACTICE_MODES"
@@ -184,8 +213,20 @@ async function start(): Promise<void> {
         </select>
       </label>
 
+      <div v-if="mode === 'timed'" class="timed-source">
+        <span class="pf-label">题目来源</span>
+        <label>
+          <input v-model="timedSource" type="radio" value="set">
+          选择题组
+        </label>
+        <label>
+          <input v-model="timedSource" type="radio" value="custom">
+          自选题目
+        </label>
+      </div>
+
       <label
-        v-if="mode === 'question_set' || mode === 'timed'"
+        v-if="mode === 'question_set' || (mode === 'timed' && timedSource === 'set')"
         class="pf-group"
       >
         <span class="pf-label">题组<span class="pf-required">*</span></span>
@@ -203,7 +244,7 @@ async function start(): Promise<void> {
       </label>
 
       <label
-        v-if="mode !== 'custom' && mode !== 'question_set' && mode !== 'timed'"
+        v-if="mode !== 'custom' && mode !== 'question_set' && !(mode === 'timed' && timedSource === 'custom')"
         class="pf-group"
       >
         <span class="pf-label">题目数量</span>
@@ -211,7 +252,7 @@ async function start(): Promise<void> {
       </label>
     </div>
 
-    <div v-if="mode === 'custom'" class="custom-picker">
+    <div v-if="mode === 'custom' || (mode === 'timed' && timedSource === 'custom')" class="custom-picker">
       <h3>选择题库中的题目（允许未审核题作临时练习）</h3>
       <p v-if="questions.length === 0" class="pf-hint">题库为空，请先到「题库」创建题目。</p>
       <label v-for="question in questions" :key="question.id" class="custom-item">
@@ -221,7 +262,12 @@ async function start(): Promise<void> {
     </div>
 
     <div class="setup-actions">
-      <button class="pf-btn pf-btn--primary" type="button" :disabled="loading" @click="start">
+      <button
+        class="pf-btn pf-btn--primary"
+        type="button"
+        :disabled="loading || (usesBank && bankEmpty) || (usesQuestionSets && setEmpty)"
+        @click="start"
+      >
         {{ loading ? "准备题目中…" : "开始练习" }}
       </button>
     </div>
@@ -248,6 +294,52 @@ async function start(): Promise<void> {
   color: var(--ink-3);
   font-size: 12.5px;
   line-height: 1.6;
+}
+
+.empty-bank {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+
+  padding: 13px 14px;
+  margin-top: 14px;
+
+  border: 1px solid var(--amber-line);
+  border-radius: var(--radius-control);
+
+  background: var(--amber-soft);
+}
+
+.empty-bank strong {
+  color: var(--amber-ink);
+  font-size: 13px;
+}
+
+.empty-bank p {
+  margin: 4px 0 0;
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.timed-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+}
+
+.timed-source label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-2);
+  font-size: 12.5px;
 }
 
 .mode-grid {

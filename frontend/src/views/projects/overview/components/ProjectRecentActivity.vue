@@ -1,22 +1,23 @@
 <script setup lang="ts">
 import {RouterLink} from "vue-router";
 import type {SessionItem} from "../../../../api/sessions";
+import PageSection from "../../../../components/ui/PageSection.vue";
 import {ACTIVITY_TYPE_LABELS, formatMinutes} from "../../../sessions/session-rules";
 import {formatDateTime} from "../../project-rules";
 
 defineProps<{
   projectId: string;
   sessions: SessionItem[];
+  contentTitles?: Record<string, string[]>;
   loading: boolean;
 }>();
 </script>
 
 <template>
-  <section class="activity-card" aria-labelledby="recent-activity-title">
-    <div class="section-head">
-      <h2 id="recent-activity-title">近期学习活动</h2>
+  <PageSection title="近期学习活动">
+    <template #actions>
       <RouterLink :to="`/projects/${projectId}/execution`">查看完整记录 →</RouterLink>
-    </div>
+    </template>
 
     <p v-if="loading" class="state">正在读取近期学习…</p>
 
@@ -30,51 +31,26 @@ defineProps<{
             <span aria-hidden="true">·</span>
             {{ formatMinutes(item.duration_minutes) }}
           </span>
+          <span
+            v-if="contentTitles?.[item.id]?.length"
+            class="activity-contents"
+          >
+            关联内容：{{ contentTitles[item.id].join("、") }}
+          </span>
         </div>
       </li>
     </ul>
 
     <p v-else class="state">本项目还没有学习记录。完成一次学习后会出现在这里。</p>
-  </section>
+  </PageSection>
 </template>
 
 <style scoped>
-.activity-card {
-  padding: 18px 20px;
-
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-}
-
-.section-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.section-head h2 {
-  margin: 0;
-  color: var(--ink-1);
-  font-size: 16px;
-  font-weight: 680;
-}
-
-.section-head a {
-  color: var(--brand-strong);
-  font-size: 11.5px;
-  font-weight: 600;
-  text-decoration: none;
-}
-
 .activity-list {
   display: flex;
   flex-direction: column;
   gap: 0;
-  margin: 12px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -121,6 +97,18 @@ defineProps<{
   margin-top: 3px;
   color: var(--ink-4);
   font-size: 11px;
+}
+
+.activity-contents {
+  display: block;
+  overflow: hidden;
+  max-width: 100%;
+  margin-top: 4px;
+
+  color: var(--brand-strong);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .state {

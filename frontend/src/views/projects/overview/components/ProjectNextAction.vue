@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import {computed, ref, watch} from "vue";
 import {RouterLink} from "vue-router";
-import type {TaskItem} from "../../../../api/planning";
+import {updateTask, type TaskItem} from "../../../../api/planning";
+import {describeError} from "../../../../api/http";
 import type {TaskContentItem} from "../../../../api/taskContents";
 import {PRIORITY_LABELS, TASK_STATUS_LABELS} from "../../../planning/planning-rules";
 import {formatDateTime} from "../../project-rules";
@@ -14,7 +15,11 @@ const props = defineProps<{
   loading: boolean;
 }>();
 
+const emit = defineEmits<{ focused: [] }>();
+
 const selectedContentId = ref("");
+const focusing = ref(false);
+const focusError = ref("");
 
 watch(
   () => props.contents,
@@ -39,6 +44,23 @@ const startTo = computed(() => {
     plannedMinutes: task.estimated_minutes ?? undefined,
   });
 });
+
+async function focusTask(): Promise<void> {
+  const task = props.task;
+  if (!task || task.priority >= 5 || focusing.value) return;
+
+  focusing.value = true;
+  focusError.value = "";
+
+  try {
+    await updateTask(props.projectId, task.id, {priority: 5});
+    emit("focused");
+  } catch (cause: unknown) {
+    focusError.value = describeError(cause);
+  } finally {
+    focusing.value = false;
+  }
+}
 </script>
 
 <template>
@@ -86,10 +108,22 @@ const startTo = computed(() => {
 
       <div class="action-actions">
         <RouterLink class="pf-btn pf-btn--primary" :to="startTo">开始学习</RouterLink>
+        <button
+          v-if="task.priority < 5"
+          class="pf-btn pf-btn--ghost"
+          type="button"
+          :disabled="focusing"
+          @click="focusTask"
+        >
+          {{ focusing ? "设置中…" : "设为当前重点" }}
+        </button>
         <RouterLink class="pf-btn pf-btn--ghost" :to="`/projects/${projectId}/planning`">
           查看规划
         </RouterLink>
       </div>
+
+      <p v-if="focusError" class="focus-error" role="alert">{{ focusError }}</p>
+      <p v-else-if="task.priority >= 5" class="focus-note">该任务已是当前重点（P5）。</p>
     </template>
 
     <template v-else>
@@ -222,5 +256,17 @@ const startTo = computed(() => {
   color: var(--ink-3);
   font-size: 13px;
   line-height: 1.7;
+}
+
+.focus-note {
+  margin: 10px 0 0;
+  color: var(--green-ink);
+  font-size: 12px;
+}
+
+.focus-error {
+  margin: 10px 0 0;
+  color: var(--rose-ink);
+  font-size: 12px;
 }
 </style>

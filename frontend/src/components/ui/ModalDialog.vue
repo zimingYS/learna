@@ -1,18 +1,71 @@
 <script setup lang="ts">
-import {onBeforeUnmount, onMounted, watch} from "vue";
+import {nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
-const props = defineProps<{
-  open: boolean;
-  title: string;
-  description?: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    open: boolean;
+    title: string;
+    description?: string;
+    preventClose?: boolean;
+  }>(),
+  {description: "", preventClose: false},
+);
 
 const emit = defineEmits<{ close: [] }>();
 
-// Esc 关闭 + 打开期间锁滚动, 避免背景跟着滚
-function handleKeydown(event: KeyboardEvent): void {
-  if (event.key === "Escape" && props.open) {
+const panelRef = ref<HTMLElement | null>(null);
+let lastFocused: HTMLElement | null = null;
+
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "textarea:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "[tabindex]:not([tabindex='-1'])",
+].join(",");
+
+function focusableElements(): HTMLElement[] {
+  return Array.from(panelRef.value?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? []);
+}
+
+function requestClose(): void {
+  if (!props.preventClose) {
     emit("close");
+  }
+}
+
+// Esc 关闭 + Tab 焦点锁定 + 打开期间锁滚动, 避免背景跟着滚
+function handleKeydown(event: KeyboardEvent): void {
+  if (!props.open) return;
+
+  if (event.key === "Escape") {
+    if (!props.preventClose) {
+      event.preventDefault();
+      emit("close");
+    }
+    return;
+  }
+
+  if (event.key !== "Tab") return;
+
+  const elements = focusableElements();
+  if (elements.length === 0) {
+    event.preventDefault();
+    panelRef.value?.focus();
+    return;
+  }
+
+  const first = elements[0];
+  const last = elements[elements.length - 1];
+  const active = document.activeElement;
+
+  if (event.shiftKey && (active === first || !panelRef.value?.contains(active))) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault();
+    first.focus();
   }
 }
 
@@ -20,7 +73,22 @@ function syncScrollLock(open: boolean): void {
   document.body.style.overflow = open ? "hidden" : "";
 }
 
-watch(() => props.open, syncScrollLock);
+watch(
+  () => props.open,
+  async (open) => {
+    syncScrollLock(open);
+
+    if (open) {
+      lastFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      await nextTick();
+      const [first] = focusableElements();
+      (first ?? panelRef.value)?.focus();
+    } else if (lastFocused) {
+      lastFocused.focus();
+      lastFocused = null;
+    }
+  },
+);
 
 onMounted(() => window.addEventListener("keydown", handleKeydown));
 
@@ -33,15 +101,28 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body">
     <Transition name="modal">
-      <div v-if="open" class="modal-backdrop" @click.self="emit('close')">
-        <section class="modal-panel" role="dialog" aria-modal="true" :aria-label="title">
+      <div v-if="open" class="modal-backdrop" @click.self="requestClose">
+        <section
+          ref="panelRef"
+          class="modal-panel"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="title"
+          tabindex="-1"
+        >
           <header class="modal-header">
             <div class="modal-heading">
               <h2>{{ title }}</h2>
               <p v-if="description">{{ description }}</p>
             </div>
 
-            <button type="button" class="modal-close" aria-label="关闭" @click="emit('close')">
+            <button
+              type="button"
+              class="modal-close"
+              aria-label="关闭"
+              :disabled="preventClose"
+              @click="requestClose"
+            >
               ×
             </button>
           </header>
@@ -123,9 +204,18 @@ onBeforeUnmount(() => {
   transition: background-color 0.18s var(--ease), color 0.18s var(--ease);
 }
 
-.modal-close:hover {
+.modal-close:hover:not(:disabled) {
   background: var(--surface-muted);
   color: var(--ink-2);
+}
+
+.modal-close:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.modal-panel:focus {
+  outline: none;
 }
 
 .modal-body {

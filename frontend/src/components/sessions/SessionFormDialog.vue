@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {confirmAction} from "../../lib/confirm";
 import {computed, ref, watch} from "vue";
 import type {SessionDetailItem} from "../../api/sessions";
 import ModalDialog from "../ui/ModalDialog.vue";
@@ -99,7 +100,7 @@ async function submit(): Promise<void> {
     if (
       zeroDuration.value &&
       built.value.duration_minutes === 0 &&
-      !window.confirm("本次有效时长为 0 分钟。确认仍保存为一次学习活动？")
+      !await confirmAction({title: "保存确认", message: "本次有效时长为 0 分钟。确认仍保存为一次学习活动？", tone: "danger"})
     ) {
       return;
     }
@@ -130,7 +131,7 @@ async function submit(): Promise<void> {
 
   if (
     zeroDuration.value &&
-    !window.confirm("本次有效时长为 0 分钟。确认仍保存为一次学习活动？")
+    !await confirmAction({title: "保存确认", message: "本次有效时长为 0 分钟。确认仍保存为一次学习活动？", tone: "danger"})
   ) {
     return;
   }

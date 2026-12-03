@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type {ProjectAnalysisData} from "../../api/analytics";
 import type {ProjectItem} from "../../api/projects";
+import {RouterLink} from "vue-router";
 import {
   barPercent,
   formatMinutes,
@@ -57,9 +58,12 @@ function barHeight(minutes: number): number {
 
     <template v-else>
       <div class="project-meta">
-        <span class="project-name">{{ data.project.name }}</span>
+        <RouterLink class="project-name project-link" :to="`/projects/${data.project.id}`">
+          {{ data.project.name }}
+        </RouterLink>
         <span class="status-chip">{{ STATUS_LABELS[data.project.status] ?? data.project.status }}</span>
         <span class="muted">{{ data.range.from }} 至 {{ data.range.to }}</span>
+        <RouterLink class="project-link" :to="`/projects/${data.project.id}`">进入工作台 →</RouterLink>
       </div>
 
       <div class="summary-grid">
@@ -167,8 +171,19 @@ function barHeight(minutes: number): number {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-top: 14px;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.project-link {
+  color: var(--brand-strong);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.project-link:hover {
+  text-decoration: underline;
 }
 
 .project-name {

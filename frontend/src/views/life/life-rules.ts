@@ -5,6 +5,11 @@ import type {
   LifeRecordType,
   MealType,
 } from "../../api/life";
+import {
+  businessDateTimeInput,
+  businessDateTimeIso,
+  businessDateTimeText,
+} from "../../lib/business-date";
 
 export const LIFE_TYPE_OPTIONS: {value: LifeRecordType; label: string}[] = [
   {value: "sleep", label: "睡眠"},
@@ -224,7 +229,7 @@ export function formatWeight(value: number | null): string {
 
 export function formatDateTime(value: string | null): string {
   if (value === null) return "—";
-  return new Date(value).toLocaleString("zh-CN", {hour12: false});
+  return businessDateTimeText(value) || "—";
 }
 
 export function csvTemplate(recordType: LifeRecordType): string {
@@ -239,16 +244,13 @@ export function importFormatOf(fileName: string): "application/json" | "text/csv
 }
 
 export function toLocalInput(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return localDateTime(date);
+  return businessDateTimeInput(value);
 }
 
 export function toRfc3339(localValue: string): string | undefined {
   if (localValue === "") return undefined;
-  const date = new Date(localValue);
-  if (Number.isNaN(date.getTime())) return undefined;
-  return date.toISOString();
+  const iso = businessDateTimeIso(localValue);
+  return Number.isNaN(new Date(iso).getTime()) ? undefined : iso;
 }
 
 function localDate(date: Date): string {

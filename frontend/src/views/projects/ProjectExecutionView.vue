@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {confirmAction} from "../../lib/confirm";
 import {computed, onMounted, reactive, ref} from "vue";
 import {useRoute} from "vue-router";
 import {describeError} from "../../api/http";
@@ -218,7 +219,7 @@ async function changeStatus(id: string, status: ScheduleActivityStatus): Promise
 }
 
 async function removeActivity(id: string): Promise<void> {
-  if (!window.confirm("删除这条计划活动？已关联的学习记录会保留。")) {
+  if (!await confirmAction({title: "删除确认", message: "删除这条计划活动？已关联的学习记录会保留。", tone: "danger"})) {
     return;
   }
   try {
@@ -277,9 +278,7 @@ async function openSessionItem(id: string): Promise<void> {
 }
 
 async function removeSession(id: string): Promise<void> {
-  const confirmed = window.confirm(
-    "删除后这次学习活动会从列表与统计中消失，但归因数据与证据保留（软删除）。确定删除？",
-  );
+  const confirmed = await confirmAction({title: "删除确认", message: "删除后这次学习活动会从列表与统计中消失，但归因数据与证据保留（软删除）。确定删除？", tone: "danger"});
 
   if (!confirmed) {
     return;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {confirmAction} from "../lib/confirm";
 import {ref} from "vue";
 import {useRouter} from "vue-router";
 import type {ProjectAction, ProjectItem} from "../api/projects";
@@ -28,7 +29,7 @@ async function handleAction(action: ProjectAction): Promise<void> {
     return;
   }
 
-  if (action === "archive" && !window.confirm("归档后项目将退出活跃列表，历史数据仍会保留。确定归档？")) {
+  if (action === "archive" && !await confirmAction({title: "归档确认", message: "归档后项目将退出活跃列表，历史数据仍会保留。确定归档？", tone: "danger"})) {
     return;
   }
 
@@ -49,9 +50,7 @@ async function handleDeleteDraft(): Promise<void> {
   if (!project.value) {
     return;
   }
-  const confirmed = window.confirm(
-    `草稿项目「${project.value.name}」及其规划数据将被物理删除，无法恢复。确定删除？`,
-  );
+  const confirmed = await confirmAction({title: "删除确认", message: `草稿项目「${project.value.name}」及其规划数据将被物理删除，无法恢复。确定删除？`, tone: "danger"});
   if (confirmed) {
     const ok = await store.removeDraft(project.value.id);
     if (ok) {

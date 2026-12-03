@@ -34,3 +34,22 @@ export function businessDateOf(iso: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? "" : isoDate(date);
 }
+/** ISO 时间戳转业务时区的 datetime-local 输入值（YYYY-MM-DDTHH:mm）。 */
+export function businessDateTimeInput(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const shifted = new Date(date.getTime() + SHANGHAI_OFFSET_MS);
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}T${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}`;
+}
+
+/** datetime-local 值按业务时区（+08:00）转 RFC3339。 */
+export function businessDateTimeIso(local: string): string {
+  if (local === "") return "";
+  return local.length === 16 ? `${local}:00+08:00` : `${local}+08:00`;
+}
+
+/** ISO 时间戳按业务时区展示为 YYYY-MM-DD HH:mm。 */
+export function businessDateTimeText(value: string): string {
+  return businessDateTimeInput(value).replace("T", " ");
+}

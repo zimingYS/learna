@@ -108,7 +108,7 @@ function formatDate(value: string | null): string {
       <ProjectSectionTabs v-if="projectId" :items="sectionTabs"/>
       <header class="page-header">
         <div>
-          <h1 :class="{'page-title--compact': projectId !== ''}">练习</h1>
+          <h1 :class="{'page-title--compact': projectId !== ''}">{{ projectId ? "项目练习" : "练习中心" }}</h1>
           <p>
             从题库抽题练习并即时判分。客观题自动判分；未审核题可用于临时练习，
             但只有已审核题的已完成练习会进入掌握度统计。

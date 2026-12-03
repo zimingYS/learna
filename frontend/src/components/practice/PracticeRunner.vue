@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {confirmAction} from "../../lib/confirm";
 import {computed, onBeforeUnmount, onMounted, reactive, ref, watch} from "vue";
 import {describeError} from "../../api/http";
 import {
@@ -245,7 +246,7 @@ async function finish(): Promise<void> {
   if (finishing.value) {
     return;
   }
-  if (!window.confirm("确认交卷？交卷后不能继续作答。")) {
+  if (!await confirmAction({title: "交卷确认", message: "确认交卷？交卷后不能继续作答。", tone: "danger"})) {
     return;
   }
 
@@ -265,7 +266,7 @@ async function giveUp(): Promise<void> {
   if (finishing.value || loading.value) {
     return;
   }
-  if (!window.confirm("放弃后本次练习不会计分，确定放弃？")) {
+  if (!await confirmAction({title: "放弃确认", message: "放弃后本次练习不会计分，确定放弃？", tone: "danger"})) {
     return;
   }
 

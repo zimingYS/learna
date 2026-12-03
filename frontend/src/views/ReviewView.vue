@@ -4,6 +4,7 @@ import {useRoute} from "vue-router";
 
 import ReviewToolsPanel from "../components/review/ReviewToolsPanel.vue";
 import ProjectSectionTabs from "../components/projects/ProjectSectionTabs.vue";
+import LoadMoreBar from "../components/ui/LoadMoreBar.vue";
 import {useRefreshStore} from "../stores/refresh";
 import {useReviewStore} from "../stores/review";
 import {
@@ -237,6 +238,13 @@ const filteredItems = computed(() => {
               </button>
             </li>
           </ul>
+
+          <LoadMoreBar
+            :loaded="store.items.length"
+            :total="store.total"
+            :loading="store.loadingMore"
+            @load="store.loadMore"
+          />
         </section>
 
         <!-- 右栏：详情 + 反馈 -->

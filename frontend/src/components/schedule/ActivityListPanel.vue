@@ -170,13 +170,15 @@ function projectLabel(item: ScheduledActivity): string {
 
 .activity-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 10px 16px;
 }
 
 .activity-main {
   min-width: 0;
+  flex: 1 1 240px;
 }
 
 .activity-top {
@@ -205,8 +207,10 @@ function projectLabel(item: ScheduledActivity): string {
 
 .activity-actions {
   display: flex;
+  flex: 1 1 auto;
   flex-shrink: 0;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
 }
 
@@ -214,6 +218,16 @@ function projectLabel(item: ScheduledActivity): string {
   .activity-line {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .activity-main,
+  .activity-actions {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
+  .activity-actions {
+    justify-content: flex-start;
   }
 }
 </style>

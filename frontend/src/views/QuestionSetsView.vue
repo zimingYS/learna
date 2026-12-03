@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {confirmAction} from "../lib/confirm";
 import {computed, onMounted, ref} from "vue";
 import {describeError} from "../api/http";
 import {
@@ -11,9 +12,14 @@ import {
   type QuestionSetSummary,
   type QuestionSummary,
 } from "../api/question";
+import LoadMoreBar from "../components/ui/LoadMoreBar.vue";
 import {QUESTION_TYPE_LABELS} from "./question/question-rules";
 
 const sets = ref<QuestionSetSummary[]>([]);
+const setsTotal = ref(0);
+const setsPage = ref(1);
+const setsPageSize = 50;
+const loadingMore = ref(false);
 const questions = ref<QuestionSummary[]>([]);
 const selectedSet = ref<QuestionSetDetail | null>(null);
 const title = ref("");
@@ -29,21 +35,39 @@ onMounted(() => {
   void load();
 });
 
-async function load(): Promise<void> {
+async function load(reset = true): Promise<void> {
   loading.value = true;
   error.value = "";
+  if (reset) setsPage.value = 1;
 
   try {
     const [setData, questionData] = await Promise.all([
-      fetchQuestionSets({page: 1, page_size: 100}),
+      fetchQuestionSets({page: setsPage.value, page_size: setsPageSize}),
       fetchQuestions({page: 1, page_size: 100}),
     ]);
-    sets.value = setData.items;
+    sets.value = reset ? setData.items : [...sets.value, ...setData.items];
+    setsTotal.value = setData.total;
     questions.value = questionData.items;
   } catch (cause: unknown) {
     error.value = describeError(cause);
   } finally {
     loading.value = false;
+  }
+}
+
+async function loadMore(): Promise<void> {
+  if (loading.value || loadingMore.value || sets.value.length >= setsTotal.value) return;
+  loadingMore.value = true;
+  setsPage.value += 1;
+  try {
+    const data = await fetchQuestionSets({page: setsPage.value, page_size: setsPageSize});
+    sets.value = [...sets.value, ...data.items];
+    setsTotal.value = data.total;
+  } catch (cause: unknown) {
+    setsPage.value -= 1;
+    error.value = describeError(cause);
+  } finally {
+    loadingMore.value = false;
   }
 }
 
@@ -89,7 +113,7 @@ async function view(id: string): Promise<void> {
 }
 
 async function remove(item: QuestionSetSummary): Promise<void> {
-  if (!window.confirm(`删除题组「${item.title}」？成员关联会一并删除，历史练习保留。`)) {
+  if (!await confirmAction({title: "删除确认", message: `删除题组「${item.title}」？成员关联会一并删除，历史练习保留。`, tone: "danger"})) {
     return;
   }
 
@@ -120,7 +144,7 @@ function toggleQuestion(id: string): void {
           <h1>题组</h1>
           <p>题组是一份有序试卷，可按顺序练习或用于限时测试；错题本仍由错题页动态生成。</p>
         </div>
-        <button class="ghost-btn" :disabled="loading" type="button" @click="load">刷新</button>
+        <button class="ghost-btn" :disabled="loading" type="button" @click="load()">刷新</button>
       </header>
 
       <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
@@ -174,6 +198,13 @@ function toggleQuestion(id: string): void {
               <button class="danger-link" type="button" @click="remove(item)">删除</button>
             </li>
           </ul>
+
+          <LoadMoreBar
+            :loaded="sets.length"
+            :total="setsTotal"
+            :loading="loadingMore"
+            @load="loadMore"
+          />
 
           <template v-if="selectedSet">
             <h3 class="detail-title">{{ selectedSet.title }} · 题目顺序</h3>

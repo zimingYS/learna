@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {confirmAction} from "../lib/confirm";
 import {onMounted, ref} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import type {SessionDetailItem} from "../api/sessions";
@@ -104,9 +105,7 @@ async function onSaved(id: string): Promise<void> {
 }
 
 async function remove(id: string): Promise<void> {
-  const confirmed = window.confirm(
-    "删除后这次学习活动会从列表与统计中消失，但归因数据与证据保留（软删除）。确定删除？",
-  );
+  const confirmed = await confirmAction({title: "删除确认", message: "删除后这次学习活动会从列表与统计中消失，但归因数据与证据保留（软删除）。确定删除？", tone: "danger"});
 
   if (!confirmed) {
     return;

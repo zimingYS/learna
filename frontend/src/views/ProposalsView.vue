@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {confirmAction} from "../lib/confirm";
 import {computed, onMounted, ref} from "vue";
 import {RouterLink} from "vue-router";
 import {
@@ -12,6 +13,7 @@ import {
 } from "../api/proposals";
 import {describeError} from "../api/http";
 import {fetchProjects, type ProjectItem} from "../api/projects";
+import LoadMoreBar from "../components/ui/LoadMoreBar.vue";
 import {useRefreshStore} from "../stores/refresh";
 import {
   PROPOSAL_STATUS_OPTIONS,
@@ -28,6 +30,9 @@ const total = ref(0);
 const projects = ref<ProjectItem[]>([]);
 const refresh = useRefreshStore();
 const loading = ref(false);
+const loadingMore = ref(false);
+const page = ref(1);
+const pageSize = 50;
 const error = ref("");
 const notice = ref("");
 const statusFilter = ref<ProposalStatus | "">("pending");
@@ -69,22 +74,36 @@ async function loadProjects(): Promise<void> {
   }
 }
 
-async function load(): Promise<void> {
+async function load(reset = true): Promise<void> {
   loading.value = true;
   error.value = "";
+  if (reset) page.value = 1;
   try {
-    const query: ProposalQuery = {page: 1, page_size: 50};
+    const query: ProposalQuery = {page: page.value, page_size: pageSize};
     if (statusFilter.value !== "") query.status = statusFilter.value;
     if (projectFilter.value !== "") query.project_id = projectFilter.value;
     const data = await fetchProposals(query);
-    items.value = data.items;
+    items.value = reset ? data.items : [...items.value, ...data.items];
     total.value = data.total;
   } catch (err: unknown) {
     error.value = describeError(err);
-    items.value = [];
-    total.value = 0;
+    if (reset) {
+      items.value = [];
+      total.value = 0;
+    }
   } finally {
     loading.value = false;
+  }
+}
+
+async function loadMore(): Promise<void> {
+  if (loading.value || loadingMore.value || items.value.length >= total.value) return;
+  loadingMore.value = true;
+  page.value += 1;
+  try {
+    await load(false);
+  } finally {
+    loadingMore.value = false;
   }
 }
 
@@ -93,7 +112,10 @@ async function generate(): Promise<void> {
   error.value = "";
   notice.value = "";
   try {
-    const result = await proposePlanAdjustment({period_days: periodDays.value});
+    const result = await proposePlanAdjustment({
+      period_days: periodDays.value,
+      project_id: projectFilter.value || undefined,
+    });
     notice.value =
       result.items.length === 0
         ? `没有需要调整的内容（读取计划 ${result.context.planned_count} 条、任务 ${result.context.task_count} 条）`
@@ -107,7 +129,7 @@ async function generate(): Promise<void> {
 }
 
 async function accept(item: ProposalItem): Promise<void> {
-  if (!window.confirm("接受后会立即应用到学习数据，确认接受？")) return;
+  if (!await confirmAction({title: "请确认", message: "接受后会立即应用到学习数据，确认接受？", tone: "danger"})) return;
   await decide(item.id, async () => {
     await acceptProposal(item.id);
     refresh.invalidate("plans", "sessions", "reports");
@@ -116,7 +138,7 @@ async function accept(item: ProposalItem): Promise<void> {
 }
 
 async function reject(item: ProposalItem): Promise<void> {
-  if (!window.confirm("拒绝后不会修改任何学习数据，确认拒绝？")) return;
+  if (!await confirmAction({title: "请确认", message: "拒绝后不会修改任何学习数据，确认拒绝？", tone: "danger"})) return;
   await decide(item.id, async () => {
     await rejectProposal(item.id);
     notice.value = "提案已拒绝";
@@ -166,7 +188,7 @@ async function decide(id: string, action: () => Promise<void>): Promise<void> {
       <section class="filter-bar">
         <label class="filter-field">
           <span>状态</span>
-          <select v-model="statusFilter" class="pf-input" @change="load">
+          <select v-model="statusFilter" class="pf-input" @change="load()">
             <option value="">全部</option>
             <option v-for="option in PROPOSAL_STATUS_OPTIONS" :key="option.value" :value="option.value">
               {{ option.label }}
@@ -175,7 +197,7 @@ async function decide(id: string, action: () => Promise<void>): Promise<void> {
         </label>
         <label class="filter-field">
           <span>项目</span>
-          <select v-model="projectFilter" class="pf-input" @change="load">
+          <select v-model="projectFilter" class="pf-input" @change="load()">
             <option value="">全部项目</option>
             <option v-for="project in projects" :key="project.id" :value="project.id">
               {{ project.name }}
@@ -252,6 +274,13 @@ async function decide(id: string, action: () => Promise<void>): Promise<void> {
             </div>
           </footer>
         </article>
+
+        <LoadMoreBar
+          :loaded="items.length"
+          :total="total"
+          :loading="loadingMore"
+          @load="loadMore"
+        />
       </section>
     </div>
   </main>

@@ -477,8 +477,8 @@ onMounted(async () => {
   justify-content: center;
   gap: 10px;
 
-  min-height: 320px;
-  padding: 36px 28px;
+  min-height: 240px;
+  padding: 32px 28px;
 
   border: 1px dashed var(--line-strong);
   border-radius: var(--radius-lg);

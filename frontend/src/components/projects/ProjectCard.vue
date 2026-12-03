@@ -5,6 +5,7 @@ import type {ProjectItem} from "../../api/projects";
 import {
   formatDateTime,
   isProjectOverdue,
+  PROJECT_NEXT_STEP_HINTS,
   PROJECT_TYPE_ICONS,
   PROJECT_TYPE_LABELS,
   projectDeadlineText,
@@ -22,6 +23,7 @@ const props = defineProps<{
 
 const iconPaths = computed(() => PROJECT_TYPE_ICONS[props.project.project_type]);
 const typeLabel = computed(() => PROJECT_TYPE_LABELS[props.project.project_type]);
+const nextStepHint = computed(() => PROJECT_NEXT_STEP_HINTS[props.project.project_type]);
 const isArchived = computed(() => props.project.status === "archived");
 const taskRate = computed(() => {
   const total = props.taskTotal ?? 0;
@@ -70,7 +72,7 @@ const isOverdue = computed(() => isProjectOverdue(props.project));
         <span class="next-title">
           <template v-if="contextState === 'loading'">正在加载任务统计…</template>
           <template v-else-if="contextState === 'error'">任务统计暂不可用，可进入项目查看</template>
-          <template v-else>{{ nextTaskTitle || "进入工作空间安排任务" }}</template>
+          <template v-else>{{ nextTaskTitle || nextStepHint }}</template>
         </span>
         <span v-if="contextState === 'ready' && nextTaskMinutes" class="next-minutes">
           预计 {{ nextTaskMinutes }} 分钟
@@ -356,7 +358,7 @@ const isOverdue = computed(() => isProjectOverdue(props.project));
     display: grid;
     align-items: start;
     gap: 12px 24px;
-    grid-template-columns: minmax(220px, 1.1fr) minmax(260px, 1.4fr) 190px;
+    grid-template-columns: minmax(220px, 1.1fr) minmax(260px, 1.4fr) 220px;
     grid-template-rows: auto minmax(44px, 1fr);
   }
 
@@ -387,11 +389,27 @@ const isOverdue = computed(() => isProjectOverdue(props.project));
     grid-row: 1;
 
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
 
     padding: 0;
 
     border-top: 0;
+  }
+
+  .card-meta .meta-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+
+  .card-meta .meta-item dd {
+    flex-wrap: wrap;
+    gap: 2px 6px;
+  }
+
+  .card-meta .meta-date {
+    display: block;
+    width: 100%;
   }
 
   .card-foot {

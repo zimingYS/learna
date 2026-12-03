@@ -4,6 +4,7 @@ import {RouterLink} from "vue-router";
 import type {ProjectItem} from "../../api/projects";
 import {
   isProjectOverdue,
+  PROJECT_NEXT_STEP_HINTS,
   PROJECT_TYPE_LABELS,
   projectDeadlineText,
 } from "../../views/projects/project-rules";
@@ -19,6 +20,7 @@ const props = defineProps<{
 }>();
 
 const typeLabel = computed(() => PROJECT_TYPE_LABELS[props.project.project_type]);
+const nextStepHint = computed(() => PROJECT_NEXT_STEP_HINTS[props.project.project_type]);
 const deadlineText = computed(() => projectDeadlineText(props.project));
 const overdue = computed(() => isProjectOverdue(props.project));
 </script>
@@ -46,7 +48,7 @@ const overdue = computed(() => isProjectOverdue(props.project));
       <span class="row-label">下一步</span>
       <span v-if="contextState === 'loading'" class="row-next-title">正在加载…</span>
       <span v-else-if="contextState === 'error'" class="row-next-title">任务统计暂不可用</span>
-      <span v-else class="row-next-title">{{ nextTaskTitle || "进入工作空间安排任务" }}</span>
+      <span v-else class="row-next-title">{{ nextTaskTitle || nextStepHint }}</span>
       <span v-if="contextState === 'ready' && nextTaskMinutes" class="row-minutes">
         预计 {{ nextTaskMinutes }} 分钟
       </span>

@@ -121,13 +121,22 @@ function formatDateTime(iso: string): string {
           </li>
         </ul>
 
-        <RouterLink class="confirm-entry" to="/sessions">
-          去「学习活动」手动记录这条建议的落实
-          <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
-               stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
-            <path d="M5 12h14M13 6l6 6-6 6"/>
-          </svg>
-        </RouterLink>
+        <div class="result-links">
+          <RouterLink class="confirm-entry" to="/sessions">
+            去「学习活动」手动记录这条建议的落实
+            <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
+                 stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
+              <path d="M5 12h14M13 6l6 6-6 6"/>
+            </svg>
+          </RouterLink>
+          <RouterLink class="confirm-entry confirm-entry--secondary" to="/proposals">
+            需要调整计划？去提案中心
+            <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
+                 stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
+              <path d="M5 12h14M13 6l6 6-6 6"/>
+            </svg>
+          </RouterLink>
+        </div>
       </section>
 
       <footer class="result-foot">

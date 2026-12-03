@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {ref, watch} from "vue";
 import {formatDateTime} from "../../lib/datetime";
+import {confirmAction} from "../../lib/confirm";
 import StatusPill from "../ui/StatusPill.vue";
 import {useSessionsStore} from "../../stores/sessions";
 import {buildEvidencePayload, emptyEvidenceForm, type EvidenceFormFields} from "../../views/sessions/session-forms";
@@ -11,6 +12,8 @@ const store = useSessionsStore();
 const formOpen = ref(false);
 const fields = ref<EvidenceFormFields>(emptyEvidenceForm());
 const localError = ref("");
+const saving = ref(false);
+const removingId = ref("");
 
 watch(
   () => store.selected,
@@ -27,6 +30,8 @@ function openForm(): void {
 }
 
 async function submit(): Promise<void> {
+  if (saving.value) return;
+
   const built = buildEvidencePayload(fields.value);
 
   if (!built.ok) {
@@ -34,16 +39,30 @@ async function submit(): Promise<void> {
     return;
   }
 
+  saving.value = true;
   const ok = await store.addEvidence(built.value);
 
   if (ok) {
     formOpen.value = false;
     localError.value = "";
   }
+  saving.value = false;
 }
 
 async function remove(id: string): Promise<void> {
+  if (removingId.value !== "") return;
+
+  const confirmed = await confirmAction({
+    title: "删除证据",
+    message: "证据为物理删除且不可恢复，确认删除？",
+    confirmLabel: "删除",
+    tone: "danger",
+  });
+  if (!confirmed) return;
+
+  removingId.value = id;
   await store.removeEvidence(id);
+  removingId.value = "";
 }
 </script>
 
@@ -117,7 +136,9 @@ async function remove(id: string): Promise<void> {
       <p v-if="localError" class="pf-error">{{ localError }}</p>
 
       <div class="pf-actions">
-        <button class="pf-btn pf-btn--primary" type="submit">保存证据</button>
+        <button class="pf-btn pf-btn--primary" type="submit" :disabled="saving">
+          {{ saving ? "保存中…" : "保存证据" }}
+        </button>
       </div>
     </form>
 
@@ -147,7 +168,14 @@ async function remove(id: string): Promise<void> {
           </a>
         </div>
 
-        <button class="evidence-remove" type="button" @click="remove(item.id)">删除</button>
+        <button
+          class="evidence-remove"
+          type="button"
+          :disabled="removingId === item.id"
+          @click="remove(item.id)"
+        >
+          {{ removingId === item.id ? "删除中…" : "删除" }}
+        </button>
       </li>
     </ul>
   </section>

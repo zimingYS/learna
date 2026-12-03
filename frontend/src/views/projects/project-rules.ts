@@ -48,6 +48,14 @@ export const PROJECT_TYPE_LABELS: Record<ProjectType, string> = {
   deliverable: "交付成果",
 };
 
+// 没有可执行任务时，按项目类型给出不同的下一步入口，避免所有项目都只说“安排任务”。
+export const PROJECT_NEXT_STEP_HINTS: Record<ProjectType, string> = {
+  study: "先到规划建立学习任务",
+  skill_development: "安排一次技能练习任务",
+  challenge: "拆解一个可执行的挑战任务",
+  deliverable: "建立交付任务或登记成果",
+};
+
 export const DEADLINE_TYPE_LABELS: Record<DeadlineType, string> = {
   none: "无截止",
   soft: "软截止",

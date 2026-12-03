@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed} from "vue";
+import {RouterLink} from "vue-router";
 import type {DashboardData} from "../../api/analytics";
 import {
   barPercent,
@@ -84,9 +85,11 @@ function barHeight(minutes: number): number {
         <h3>活跃项目</h3>
         <p v-if="data.active_projects.length === 0" class="muted">区间内暂无项目学习记录。</p>
         <ul v-else class="project-list">
-          <li v-for="project in data.active_projects" :key="project.project_id" class="project-row">
-            <span class="project-name">{{ project.name }}</span>
-            <span class="project-meta">{{ formatMinutes(project.minutes) }} · {{ project.session_count }} 次</span>
+          <li v-for="project in data.active_projects" :key="project.project_id">
+            <RouterLink class="project-row" :to="`/projects/${project.project_id}`">
+              <span class="project-name">{{ project.name }}</span>
+              <span class="project-meta">{{ formatMinutes(project.minutes) }} · {{ project.session_count }} 次</span>
+            </RouterLink>
           </li>
         </ul>
       </div>

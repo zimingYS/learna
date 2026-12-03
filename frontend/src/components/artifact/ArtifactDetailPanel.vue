@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {confirmAction} from "../../lib/confirm";
 import {ref} from "vue";
 import {deleteArtifact, type ArtifactDetail} from "../../api/artifact";
 import {describeError} from "../../api/http";
@@ -23,7 +24,7 @@ const deleting = ref(false);
 async function remove(): Promise<void> {
   const artifact = props.artifact;
   if (artifact === null) return;
-  if (!window.confirm("删除后成果、链接与技能点关联都会被移除，且不可恢复。确认删除？")) {
+  if (!await confirmAction({title: "删除确认", message: "删除后成果、链接与技能点关联都会被移除，且不可恢复。确认删除？", tone: "danger"})) {
     return;
   }
 

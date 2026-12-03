@@ -20,7 +20,7 @@ import {
 } from "../api/contents";
 import {describeError} from "../api/http";
 import {fetchProjects, type ProjectItem} from "../api/projects";
-import {fetchEvidence, type EvidenceItem} from "../api/sessions";
+import {fetchEvidence, fetchSessions, type EvidenceItem} from "../api/sessions";
 
 /** 左栏一行：关联 + 内容标题（关联本身只有 content_id） */
 export interface MasteryRow {
@@ -153,11 +153,25 @@ export const useMasteryStore = defineStore("mastery", () => {
     }
   }
 
-  /** 可关联的证据：一次取最近 100 条，够用且不会让下拉变成负担 */
+  /** 可关联的证据：仅保留当前项目学习记录上的证据，以及未关联活动的独立证据。 */
   async function loadEvidenceOptions(): Promise<void> {
     try {
-      const data = await fetchEvidence({page: 1, page_size: 100});
-      evidenceOptions.value = data.items;
+      const [evidenceData, sessionData] = await Promise.all([
+        fetchEvidence({page: 1, page_size: 100}),
+        projectId.value === ""
+          ? Promise.resolve(null)
+          : fetchSessions({page: 1, page_size: 100, primary_project_id: projectId.value}),
+      ]);
+
+      if (sessionData === null) {
+        evidenceOptions.value = evidenceData.items;
+        return;
+      }
+
+      const sessionIds = new Set(sessionData.items.map((item) => item.id));
+      evidenceOptions.value = evidenceData.items.filter(
+        (item) => item.session_id === null || sessionIds.has(item.session_id),
+      );
     } catch {
       // 证据取不到不影响自评本身，只是不能挂证据
       evidenceOptions.value = [];

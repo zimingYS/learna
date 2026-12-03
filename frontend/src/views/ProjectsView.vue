@@ -5,7 +5,7 @@ import ProjectListRow from "../components/projects/ProjectListRow.vue";
 import ProjectFormDialog from "../components/projects/ProjectFormDialog.vue";
 import ProjectGridSkeleton from "../components/projects/ProjectGridSkeleton.vue";
 import ProjectsEmptyState from "../components/projects/ProjectsEmptyState.vue";
-import {fetchProjects, type ProjectItem} from "../api/projects";
+import {fetchProjects, type ProjectItem, type ProjectStatus} from "../api/projects";
 import {fetchTaskSummaries} from "../api/planning";
 import {describeError} from "../api/http";
 import {useProjectsStore} from "../stores/projects";
@@ -43,16 +43,18 @@ const visibleItems = computed(() => {
 const sortedItems = computed(() => sortProjects(visibleItems.value));
 const groups = computed(() => groupProjects(sortedItems.value));
 
-const statusCounts = ref<Record<"active" | "draft" | "completed", number | null>>({
+const statusCounts = ref<Record<ProjectStatus, number | null>>({
   active: null,
   draft: null,
+  paused: null,
   completed: null,
+  archived: null,
 });
 const countsLoading = ref(true);
 
 async function loadStatusCounts(): Promise<void> {
   countsLoading.value = true;
-  const statuses = ["active", "draft", "completed"] as const;
+  const statuses = ["active", "draft", "paused", "completed", "archived"] as const;
   const results = await Promise.allSettled(
     statuses.map((status) => fetchProjects({status, page: 1, page_size: 1})),
   );
@@ -136,7 +138,16 @@ async function handleToggleArchived(event: Event): Promise<void> {
 }
 
 async function clearFilter(): Promise<void> {
+  keyword.value = "";
   await store.setStatus("all");
+}
+
+function groupCountText(status: ProjectStatus): string {
+  const count = statusCounts.value[status];
+  if (count === null) {
+    return countsLoading.value ? "统计中…" : "计数暂不可用";
+  }
+  return `共 ${count} 个`;
 }
 
 async function handleSaved(project: ProjectItem): Promise<void> {
@@ -266,7 +277,7 @@ onMounted(() => {
         >
           <header class="group-head">
             <h2>{{ PROJECT_STATUS_LABELS[group.status] }}项目</h2>
-            <span>本页 {{ group.items.length }} 个</span>
+            <span>{{ groupCountText(group.status) }}</span>
           </header>
 
           <div v-if="viewMode === 'card'" class="project-grid">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {confirmAction} from "../../lib/confirm";
 import {computed, ref} from "vue";
 import {describeError} from "../../api/http";
 import {
@@ -85,7 +86,7 @@ async function toggle(rule: CommitmentRuleItem): Promise<void> {
 }
 
 async function remove(rule: CommitmentRuleItem): Promise<void> {
-  if (!window.confirm("删除该投入保障规则？该操作不可恢复。")) {
+  if (!await confirmAction({title: "删除确认", message: "删除该投入保障规则？该操作不可恢复。", tone: "danger"})) {
     return;
   }
 
@@ -385,7 +386,13 @@ async function remove(rule: CommitmentRuleItem): Promise<void> {
 .field-row {
   display: grid;
   gap: 10px;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+@media (max-width: 600px) {
+  .field-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 .field input,

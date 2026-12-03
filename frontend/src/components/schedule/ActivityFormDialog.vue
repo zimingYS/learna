@@ -7,6 +7,7 @@ import type {ProjectItem} from "../../api/projects";
 import {fetchReviewItems, type ReviewItem} from "../../api/review";
 import {
   createScheduledActivity,
+  fetchScheduledActivities,
   type CreateScheduledActivityInput,
   type ScheduleActivityType,
   type ScheduledActivity,
@@ -14,6 +15,7 @@ import {
   updateScheduledActivity,
 } from "../../api/schedule";
 import ModalDialog from "../ui/ModalDialog.vue";
+import {businessDateTimeIso, businessDateTimeInput} from "../../lib/business-date";
 import {
   ACTIVITY_TYPE_LABELS,
   ACTIVITY_TYPE_OPTIONS,
@@ -48,6 +50,7 @@ const allowConflict = ref(false);
 const tasks = ref<TaskItem[]>([]);
 const contents = ref<ContentItem[]>([]);
 const reviewItems = ref<ReviewItem[]>([]);
+const dayActivities = ref<ScheduledActivity[]>([]);
 const loading = ref(false);
 const error = ref("");
 
@@ -56,9 +59,13 @@ watch(
   async (open) => {
     if (!open) return;
     resetForm();
-    await Promise.all([loadContents(), loadReviews()]);
+    await Promise.all([loadContents(), loadReviews(), loadDayActivities()]);
   },
 );
+
+watch(scheduledDate, async () => {
+  await loadDayActivities();
+});
 
 watch(projectId, async (id) => {
   taskId.value = "";
@@ -80,9 +87,7 @@ watch(type, async (next) => {
 });
 
 function toLocalInput(value: string): string {
-  const date = new Date(value);
-  const pad = (part: number): string => String(part).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return businessDateTimeInput(value);
 }
 
 function resetForm(): void {
@@ -119,6 +124,43 @@ async function loadReviews(): Promise<void> {
     error.value = describeError(err);
   }
 }
+
+async function loadDayActivities(): Promise<void> {
+  if (scheduledDate.value === "") {
+    dayActivities.value = [];
+    return;
+  }
+  try {
+    const data = await fetchScheduledActivities({
+      from: scheduledDate.value,
+      to: scheduledDate.value,
+    });
+    dayActivities.value = data.items;
+  } catch {
+    dayActivities.value = [];
+  }
+}
+
+const conflictText = computed(() => {
+  if (startsAt.value === "" || endsAt.value === "") return "";
+
+  const start = new Date(businessDateTimeIso(startsAt.value)).getTime();
+  const end = new Date(businessDateTimeIso(endsAt.value)).getTime();
+  if (Number.isNaN(start) || Number.isNaN(end) || end <= start) return "";
+
+  const conflict = dayActivities.value.find((item) => {
+    if (item.id === props.activity?.id || item.starts_at === null || item.ends_at === null) {
+      return false;
+    }
+    const otherStart = new Date(item.starts_at).getTime();
+    const otherEnd = new Date(item.ends_at).getTime();
+    return start < otherEnd && end > otherStart;
+  });
+
+  return conflict
+    ? `该时段与「${conflict.title ?? ACTIVITY_TYPE_LABELS[conflict.activity_type]}」重叠；如确需同时安排，请勾选允许冲突。`
+    : "";
+});
 
 async function loadTasks(id: string): Promise<void> {
   try {
@@ -201,6 +243,7 @@ async function submit(): Promise<void> {
     :open="open"
     :title="isEditing ? '编辑计划活动' : '添加计划活动'"
     :description="isEditing ? '修改日期、时间或分钟数；关联对象与计划类型保持不变。' : '计划与实际学习分开保存；完成计划不会自动生成学习记录。'"
+    :prevent-close="loading"
     @close="emit('close')"
   >
     <form class="pf-form" @submit.prevent="submit">
@@ -281,6 +324,8 @@ async function submit(): Promise<void> {
         </label>
       </div>
 
+      <p v-if="conflictText" class="conflict-hint" role="status">{{ conflictText }}</p>
+
       <label class="inline-option">
         <input v-model="allowConflict" type="checkbox">
         允许与已有计划时间冲突
@@ -319,5 +364,19 @@ async function submit(): Promise<void> {
   gap: 6px;
   color: var(--ink-3);
   font-size: 12.5px;
+}
+
+.conflict-hint {
+  padding: 9px 12px;
+  margin: 0;
+
+  border: 1px solid var(--amber-line);
+  border-radius: var(--radius-control);
+
+  background: var(--amber-soft);
+  color: var(--amber-ink);
+
+  font-size: 12px;
+  line-height: 1.6;
 }
 </style>

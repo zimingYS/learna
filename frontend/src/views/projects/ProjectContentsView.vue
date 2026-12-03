@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {confirmAction} from "../../lib/confirm";
 import {computed, onMounted, ref} from "vue";
 import {useRoute} from "vue-router";
 import {
@@ -14,6 +15,7 @@ import {
   updateProjectContent,
 } from "../../api/contents";
 import {describeError} from "../../api/http";
+import LoadMoreBar from "../../components/ui/LoadMoreBar.vue";
 import {CONTENT_TYPE_LABELS, CONTENT_TYPE_OPTIONS} from "../contents/contents-rules";
 import {PROJECT_STATUS_LABELS} from "../contents/contents-rules";
 
@@ -21,7 +23,12 @@ const route = useRoute();
 const projectId = computed(() => String(route.params.projectId ?? ""));
 
 const links = ref<ProjectContentItem[]>([]);
+const linksTotal = ref(0);
+const linksPage = ref(1);
+const linksPageSize = 50;
+const loadingMore = ref(false);
 const contents = ref<ContentItem[]>([]);
+const contentLoadFailed = ref(false);
 const loading = ref(true);
 const error = ref("");
 const notice = ref("");
@@ -63,20 +70,52 @@ const statusOptions: {value: Exclude<ProjectContentStatus, "achieved">; label: s
   {value: "waived", label: "已豁免"},
 ];
 
-async function load(): Promise<void> {
+async function load(reset = true): Promise<void> {
   loading.value = true;
   error.value = "";
+  contentLoadFailed.value = false;
+  if (reset) linksPage.value = 1;
   try {
     const [linkData, contentData] = await Promise.all([
-      fetchProjectContents({project_id: projectId.value, page: 1, page_size: 100}),
+      fetchProjectContents({
+        project_id: projectId.value,
+        page: linksPage.value,
+        page_size: linksPageSize,
+      }),
       fetchContents({page: 1, page_size: 100}),
     ]);
-    links.value = linkData.items;
+    links.value = reset ? linkData.items : [...links.value, ...linkData.items];
+    linksTotal.value = linkData.total;
     contents.value = contentData.items;
   } catch (cause: unknown) {
     error.value = describeError(cause);
+    contentLoadFailed.value = true;
+    if (reset) {
+      links.value = [];
+      linksTotal.value = 0;
+    }
   } finally {
     loading.value = false;
+  }
+}
+
+async function loadMore(): Promise<void> {
+  if (loading.value || loadingMore.value || links.value.length >= linksTotal.value) return;
+  loadingMore.value = true;
+  linksPage.value += 1;
+  try {
+    const data = await fetchProjectContents({
+      project_id: projectId.value,
+      page: linksPage.value,
+      page_size: linksPageSize,
+    });
+    links.value = [...links.value, ...data.items];
+    linksTotal.value = data.total;
+  } catch (cause: unknown) {
+    linksPage.value -= 1;
+    error.value = describeError(cause);
+  } finally {
+    loadingMore.value = false;
   }
 }
 
@@ -141,7 +180,7 @@ async function updateLink(id: string, patch: Parameters<typeof updateProjectCont
 }
 
 async function detach(id: string, title: string): Promise<void> {
-  if (!window.confirm(`解除“${title}”与当前项目的关联？不会删除全局内容资产。`)) {
+  if (!await confirmAction({title: "删除确认", message: `解除“${title}”与当前项目的关联？不会删除全局内容资产。`, tone: "danger"})) {
     return;
   }
   try {
@@ -160,7 +199,9 @@ function updateStatus(id: string, value: string): void {
 }
 
 function titleOf(link: ProjectContentItem): string {
-  return contentById.value.get(link.content_id)?.title ?? "（内容已归档）";
+  const content = contentById.value.get(link.content_id);
+  if (content) return content.title;
+  return contentLoadFailed.value ? "内容信息暂不可用" : "（内容已归档或不可访问）";
 }
 </script>
 
@@ -235,7 +276,7 @@ function titleOf(link: ProjectContentItem): string {
 
       <div class="list-head">
         <h2>本项目内容</h2>
-        <span>{{ links.length }} 项</span>
+        <span>共 {{ linksTotal }} 项</span>
       </div>
 
       <p v-if="loading" class="state">加载中…</p>
@@ -296,6 +337,13 @@ function titleOf(link: ProjectContentItem): string {
           </button>
         </li>
       </ul>
+
+      <LoadMoreBar
+        :loaded="links.length"
+        :total="linksTotal"
+        :loading="loadingMore"
+        @load="loadMore"
+      />
     </section>
   </main>
 </template>

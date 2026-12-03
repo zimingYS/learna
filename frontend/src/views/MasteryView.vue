@@ -224,7 +224,7 @@ async function onReject(id: string): Promise<void> {
             </ul>
           </div>
 
-          <ul v-else class="row-list">
+          <ul class="row-list">
             <li v-for="row in store.rows" :key="row.link.id">
               <button
                 class="row-item"

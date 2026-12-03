@@ -143,7 +143,8 @@ async function downloadExport(): Promise<void> {
     link.href = url;
     link.download = `learna-export-${date}.json`;
     link.click();
-    URL.revokeObjectURL(url);
+    // 部分浏览器在 click 同步返回后才真正开始下载，延迟回收避免空文件。
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     exportNotice.value = "数据快照已下载";
   } catch (cause: unknown) {
     error.value = describeError(cause);
@@ -190,6 +191,11 @@ onMounted(() => {
 
       <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
       <p v-if="loading" class="panel-state">加载中…</p>
+
+      <section v-if="error && !profile && !loading" class="panel panel-state">
+        <p>个人资料未能加载，可能是网络或会话问题。</p>
+        <button class="primary-btn" type="button" @click="loadProfile">重新加载资料</button>
+      </section>
 
       <template v-if="profile">
         <section class="panel">

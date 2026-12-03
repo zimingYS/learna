@@ -15,12 +15,16 @@ import QuestionAiGenerateDialog from "../components/question/QuestionAiGenerateD
 import QuestionDetailPanel from "../components/question/QuestionDetailPanel.vue";
 import QuestionFormDialog from "../components/question/QuestionFormDialog.vue";
 import QuestionListPanel from "../components/question/QuestionListPanel.vue";
+import LoadMoreBar from "../components/ui/LoadMoreBar.vue";
 import {PHASE1_QUESTION_TYPES, REVIEW_STATUS_LABELS} from "./question/question-rules";
 
 const route = useRoute();
 const items = ref<QuestionSummary[]>([]);
 const total = ref(0);
 const loading = ref(false);
+const loadingMore = ref(false);
+const page = ref(1);
+const pageSize = 50;
 const error = ref("");
 
 const selectedId = ref<string | null>(null);
@@ -46,24 +50,44 @@ onMounted(() => {
   void loadList();
 });
 
-async function loadList(): Promise<void> {
+async function loadList(reset = true): Promise<void> {
   loading.value = true;
   error.value = "";
+  if (reset) page.value = 1;
   try {
     const data = await fetchQuestions({
-      page: 1,
-      page_size: 50,
+      page: page.value,
+      page_size: pageSize,
       question_type: typeFilter.value === "" ? undefined : typeFilter.value,
       review_status: statusFilter.value === "" ? undefined : statusFilter.value,
       keyword: keyword.value.trim() || undefined,
       include_archived: includeArchived.value,
     });
-    items.value = data.items;
+    items.value = reset ? data.items : [...items.value, ...data.items];
     total.value = data.total;
+
+    // 主从布局默认选中第一条，避免右侧长期停留在“请选择”的大块空白。
+    if (data.items.length > 0 && !items.value.some((item) => item.id === selectedId.value)) {
+      await select(items.value[0].id);
+    } else if (items.value.length === 0) {
+      selectedId.value = null;
+      selected.value = null;
+    }
   } catch (err: unknown) {
     error.value = describeError(err);
   } finally {
     loading.value = false;
+  }
+}
+
+async function loadMore(): Promise<void> {
+  if (loading.value || loadingMore.value || items.value.length >= total.value) return;
+  loadingMore.value = true;
+  page.value += 1;
+  try {
+    await loadList(false);
+  } finally {
+    loadingMore.value = false;
   }
 }
 
@@ -139,8 +163,8 @@ function clearFilters(): void {
         <div>
           <h1>题库</h1>
           <p>
-            录入、审核与维护客观题。只有已审核题会进入随机与专项练习的正式抽题范围，
-            未审核题仍可用于自定义临时练习，但不计入掌握度统计。
+            录入、审核与维护知识点题目，覆盖单选、多选、判断、填空、简答、计算、编程、论述与翻译九类题型。
+            只有已审核题会进入随机与专项练习的正式抽题范围，未审核题仍可用于自定义临时练习，但不计入掌握度统计。
           </p>
         </div>
         <button class="pf-btn pf-btn--ghost" type="button" @click="aiOpen = true">
@@ -195,6 +219,13 @@ function clearFilters(): void {
           @changed="onChanged"
         />
       </div>
+
+      <LoadMoreBar
+        :loaded="items.length"
+        :total="total"
+        :loading="loadingMore"
+        @load="loadMore"
+      />
     </div>
 
     <QuestionFormDialog

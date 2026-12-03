@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {RouterLink, RouterView, useRoute, useRouter} from "vue-router";
+import GlobalConfirmHost from "./components/ui/GlobalConfirmHost.vue";
 import GlobalSearch from "./components/ui/GlobalSearch.vue";
 import NotificationBell from "./components/ui/NotificationBell.vue";
 import {useAuthStore} from "./stores/auth.ts";
@@ -276,6 +277,8 @@ async function handleLogout(): Promise<void> {
         </div>
       </main>
     </div>
+
+    <GlobalConfirmHost/>
   </div>
 </template>
 

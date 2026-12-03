@@ -51,7 +51,7 @@ describe("项目卡任务统计状态", () => {
 
     await wrapper.setProps({contextState: "ready", taskTotal: 0, taskDone: 0});
     expect(wrapper.text()).toContain("尚未建立任务");
-    expect(wrapper.text()).toContain("进入工作空间安排任务");
+    expect(wrapper.text()).toContain("安排一次技能练习任务");
   });
 
   it("展示任务完成数与下一步任务", () => {

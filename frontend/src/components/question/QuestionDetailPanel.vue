@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {confirmAction} from "../../lib/confirm";
 import {ref, watch} from "vue";
 import {describeError} from "../../api/http";
 import {
@@ -80,7 +81,7 @@ async function review(action: "submit" | "approve" | "reject"): Promise<void> {
 async function archive(): Promise<void> {
   const question = props.question;
   if (question === null) return;
-  if (!window.confirm("归档后题目不再参与抽题，历史作答保留。确认归档？")) {
+  if (!await confirmAction({title: "归档确认", message: "归档后题目不再参与抽题，历史作答保留。确认归档？", tone: "danger"})) {
     return;
   }
 

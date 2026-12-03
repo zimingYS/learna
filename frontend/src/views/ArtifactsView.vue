@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onMounted, ref} from "vue";
+import {computed, onMounted, ref} from "vue";
 import {useRoute} from "vue-router";
 import {
   fetchArtifact,
@@ -14,6 +14,7 @@ import ArtifactContentsDialog from "../components/artifact/ArtifactContentsDialo
 import ArtifactDetailPanel from "../components/artifact/ArtifactDetailPanel.vue";
 import ArtifactFormDialog from "../components/artifact/ArtifactFormDialog.vue";
 import ArtifactListPanel from "../components/artifact/ArtifactListPanel.vue";
+import LoadMoreBar from "../components/ui/LoadMoreBar.vue";
 import ProjectSectionTabs from "../components/projects/ProjectSectionTabs.vue";
 import {ARTIFACT_TYPE_OPTIONS} from "./artifact/artifact-rules";
 
@@ -27,9 +28,19 @@ const sectionTabs = [
 const items = ref<ArtifactSummary[]>([]);
 const total = ref(0);
 const loading = ref(false);
+const loadingMore = ref(false);
+const page = ref(1);
+const pageSize = 50;
 const error = ref("");
 
 const projects = ref<ProjectItem[]>([]);
+const projectNames = computed(() => {
+  const map: Record<string, string> = {};
+  projects.value.forEach((project) => {
+    map[project.id] = project.name;
+  });
+  return map;
+});
 const projectFilter = ref("");
 const typeFilter = ref<ArtifactType | "">("");
 const keyword = ref("");
@@ -56,23 +67,43 @@ async function loadProjects(): Promise<void> {
   }
 }
 
-async function loadList(): Promise<void> {
+async function loadList(reset = true): Promise<void> {
   loading.value = true;
   error.value = "";
+  if (reset) page.value = 1;
   try {
     const data = await fetchArtifacts({
-      page: 1,
-      page_size: 50,
+      page: page.value,
+      page_size: pageSize,
       project_id: projectFilter.value || undefined,
       artifact_type: typeFilter.value === "" ? undefined : typeFilter.value,
       keyword: keyword.value.trim() || undefined,
     });
-    items.value = data.items;
+    items.value = reset ? data.items : [...items.value, ...data.items];
     total.value = data.total;
+
+    // 主从布局默认选中第一条，避免右侧长期停留在“请选择”的大块空白。
+    if (data.items.length > 0 && !items.value.some((item) => item.id === selectedId.value)) {
+      await select(items.value[0].id);
+    } else if (items.value.length === 0) {
+      selectedId.value = null;
+      selected.value = null;
+    }
   } catch (err: unknown) {
     error.value = describeError(err);
   } finally {
     loading.value = false;
+  }
+}
+
+async function loadMore(): Promise<void> {
+  if (loading.value || loadingMore.value || items.value.length >= total.value) return;
+  loadingMore.value = true;
+  page.value += 1;
+  try {
+    await loadList(false);
+  } finally {
+    loadingMore.value = false;
   }
 }
 
@@ -152,7 +183,7 @@ function clearFilters(): void {
           <h1 :class="{'page-title--compact': projectId !== ''}">{{ projectId ? "项目成果" : "全部成果" }}</h1>
           <p>
             把做出来的东西存下来：Git 仓库、Commit、PR、演示链接、文档或作品地址。
-            成果必须归属项目，可关联多个技能点；附件将在存储层就绪后开放。
+            成果必须归属项目，可关联多个技能点；附件支持上传、下载与删除。
           </p>
         </div>
       </header>
@@ -189,6 +220,8 @@ function clearFilters(): void {
           :total="total"
           :loading="loading"
           :selected-id="selectedId"
+          :show-project="projectId === ''"
+          :project-names="projectNames"
           @select="select"
           @create="openCreate"
         />
@@ -200,6 +233,13 @@ function clearFilters(): void {
           @deleted="onDeleted"
         />
       </div>
+
+      <LoadMoreBar
+        :loaded="items.length"
+        :total="total"
+        :loading="loadingMore"
+        @load="loadMore"
+      />
     </div>
 
     <ArtifactFormDialog

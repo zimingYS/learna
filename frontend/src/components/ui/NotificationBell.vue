@@ -16,9 +16,13 @@ const dueTodayReviews = ref(0);
 const dueProjects = ref(0);
 const pendingProposals = ref(0);
 
+// 后端 due=today 的口径是“截至今日末”，已包含逾期项；这里减去逾期部分再展示，避免徽标重复计数。
+const dueTodayOnlyReviews = computed(() =>
+  Math.max(0, dueTodayReviews.value - overdueReviews.value),
+);
+
 const total = computed(
   () =>
-    overdueReviews.value +
     dueTodayReviews.value +
     dueProjects.value +
     pendingProposals.value,
@@ -34,7 +38,7 @@ const items = computed(() =>
     },
     {
       label: "今日到期复习",
-      count: dueTodayReviews.value,
+      count: dueTodayOnlyReviews.value,
       to: "/reviews",
       tone: "warning",
     },

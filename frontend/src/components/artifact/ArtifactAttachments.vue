@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {confirmAction} from "../../lib/confirm";
 import {onMounted, ref, watch} from "vue";
 import {
   deleteArtifactAsset,
@@ -91,7 +92,7 @@ async function download(asset: ArtifactAsset): Promise<void> {
 }
 
 async function remove(asset: ArtifactAsset): Promise<void> {
-  if (!window.confirm(`删除附件「${asset.file_name ?? asset.id}」？`)) {
+  if (!await confirmAction({title: "删除确认", message: `删除附件「${asset.file_name ?? asset.id}」？`, tone: "danger"})) {
     return;
   }
   error.value = "";

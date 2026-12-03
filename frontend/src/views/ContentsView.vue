@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import {computed, onMounted, ref} from "vue";
-import {RouterLink, useRoute} from "vue-router";
+import {computed, onMounted, ref, watch} from "vue";
+import {RouterLink, useRoute, useRouter} from "vue-router";
 import type {ContentDetailItem} from "../api/contents";
 import ContentDetailPanel from "../components/contents/ContentDetailPanel.vue";
 import ContentFormDialog from "../components/contents/ContentFormDialog.vue";
@@ -12,6 +12,7 @@ import {useContentsStore} from "../stores/contents";
 import {formatSimilarity} from "./contents/contents-rules";
 
 const route = useRoute();
+const router = useRouter();
 const store = useContentsStore();
 
 const formOpen = ref(false);
@@ -33,12 +34,42 @@ async function openItem(id: string): Promise<void> {
   await store.select(id);
 }
 
+async function syncUrl(): Promise<void> {
+  const query = {...route.query};
+  const keyword = store.keyword.trim();
+  const selectedId = store.selected?.id ?? "";
+
+  if (keyword === "") {
+    delete query.q;
+  } else {
+    query.q = keyword;
+  }
+
+  if (selectedId === "") {
+    delete query.selected;
+  } else {
+    query.selected = selectedId;
+  }
+
+  await router.replace({query});
+}
+
+watch(() => store.keyword, () => void syncUrl());
+watch(() => store.selected?.id, () => void syncUrl());
+
 onMounted(async () => {
   const q = route.query.q;
   if (typeof q === "string" && q.trim() !== "") {
     store.keyword = q.trim();
   }
   await Promise.all([store.load(), store.loadVocabulary()]);
+
+  const selectedQuery = route.query.selected;
+  if (typeof selectedQuery === "string" && selectedQuery !== "") {
+    await store.select(selectedQuery);
+  } else if (store.items.length > 0 && !store.selected) {
+    await store.select(store.items[0].id);
+  }
 });
 </script>
 

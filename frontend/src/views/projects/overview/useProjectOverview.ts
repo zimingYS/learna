@@ -19,7 +19,8 @@ import {
   fetchScheduledActivities,
   type ScheduledActivity,
 } from "../../../api/schedule";
-import {fetchSessions, type SessionItem} from "../../../api/sessions";
+import {fetchSessions, fetchSession, type SessionItem} from "../../../api/sessions";
+import {fetchContents} from "../../../api/contents";
 import {fetchTaskContents, type TaskContentItem} from "../../../api/taskContents";
 import {describeError} from "../../../api/http";
 import {
@@ -73,8 +74,11 @@ export function useProjectOverview(projectId: string) {
   const tasks = ref<TaskItem[]>([]);
   const nextTaskContents = ref<TaskContentItem[]>([]);
   const artifactTotal = ref(0);
+  const sessionContentTitles = ref<Record<string, string[]>>({});
 
-  onMounted(async () => {
+  async function load(): Promise<void> {
+    loading.value = true;
+    error.value = "";
     const today = businessToday();
     const results = await Promise.allSettled([
       fetchProjectAnalysis(projectId, {from: businessDate(29), to: businessDate(0)}),
@@ -120,8 +124,41 @@ export function useProjectOverview(projectId: string) {
       }
     }
 
+    await loadSessionContentTitles();
     loading.value = false;
-  });
+  }
+
+  // 近期活动只取 5 条：详情里的内容 ID 用一次全局内容列表映射成标题，避免逐条再查内容。
+  async function loadSessionContentTitles(): Promise<void> {
+    if (sessions.value.length === 0) {
+      sessionContentTitles.value = {};
+      return;
+    }
+
+    const [detailResults, contentResult] = await Promise.all([
+      Promise.allSettled(sessions.value.map((item) => fetchSession(item.id))),
+      fetchContents({page: 1, page_size: 100, status: "all"}).catch(() => null),
+    ]);
+
+    const titleById = new Map(
+      (contentResult?.items ?? []).map((item) => [item.id, item.title]),
+    );
+    const next: Record<string, string[]> = {};
+
+    detailResults.forEach((result, index) => {
+      if (result.status !== "fulfilled") return;
+      const titles = result.value.contents
+        .map((item) => titleById.get(item.content_id))
+        .filter((title): title is string => Boolean(title));
+      if (titles.length > 0) {
+        next[sessions.value[index].id] = [...new Set(titles)];
+      }
+    });
+
+    sessionContentTitles.value = next;
+  }
+
+  onMounted(load);
 
   const orderedStages = computed(() =>
     [...stages.value].sort((left, right) => left.sequence_no - right.sequence_no),
@@ -192,6 +229,7 @@ export function useProjectOverview(projectId: string) {
     analysis,
     reviewCounts,
     sessions,
+    sessionContentTitles,
     todayActivities,
     roadmap,
     nextTask,
@@ -202,5 +240,6 @@ export function useProjectOverview(projectId: string) {
     stageTotal,
     weakCount,
     metrics,
+    reload: load,
   };
 }

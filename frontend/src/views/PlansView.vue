@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {confirmAction} from "../lib/confirm";
 import {computed, onMounted, ref, watch} from "vue";
 import {describeError} from "../api/http";
 import {fetchProjects, type ProjectItem} from "../api/projects";
@@ -163,7 +164,7 @@ async function changeStatus(id: string, status: ScheduleActivityStatus): Promise
 }
 
 async function removeActivity(id: string): Promise<void> {
-  if (!window.confirm("删除这条计划活动？")) {
+  if (!await confirmAction({title: "删除确认", message: "删除这条计划活动？", tone: "danger"})) {
     return;
   }
   try {
@@ -370,6 +371,7 @@ async function onSaved(): Promise<void> {
 
 .date-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 12px;
   padding: 12px 14px;

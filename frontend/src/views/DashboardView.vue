@@ -3,10 +3,13 @@ import {computed, onMounted, ref} from "vue";
 import {RouterLink} from "vue-router";
 import TodayActionCard from "./dashboard/components/TodayActionCard.vue";
 import DashboardMetricGrid from "./dashboard/components/DashboardMetricGrid.vue";
+import DashboardTrendPanel from "./dashboard/components/DashboardTrendPanel.vue";
+import DashboardProjectsPanel from "./dashboard/components/DashboardProjectsPanel.vue";
+import DashboardActivityPanel from "./dashboard/components/DashboardActivityPanel.vue";
 import {fetchDashboard, type DashboardData} from "../api/analytics";
 import {describeError} from "../api/http";
 import {fetchOverallMastery, type OverallMasteryItem} from "../api/mastery";
-import {fetchProjects, type ProjectItem, type ProjectType} from "../api/projects";
+import {fetchProjects, type ProjectItem} from "../api/projects";
 import {
   fetchDailyGoals,
   fetchScheduledActivities,
@@ -17,14 +20,11 @@ import {
 import {fetchSessions, type SessionItem} from "../api/sessions";
 import {fetchReviewItems, type ReviewItem} from "../api/review";
 import {
-
-  hasLearningTrend,
   todayActivitySummary,
 } from "./dashboard/dashboard-rules";
 import {useAuthStore} from "../stores/auth";
 import {businessDate, businessToday} from "../lib/business-date";
-import {daysUntil, PROJECT_STATUS_LABELS, PROJECT_TYPE_LABELS} from "./projects/project-rules";
-import {ACTIVITY_TYPE_LABELS, formatMinutes, formatTimeRange} from "./sessions/session-rules";
+import {daysUntil} from "./projects/project-rules";
 import {activityStartContext, sessionStartPath} from "./sessions/session-start";
 
 const authStore = useAuthStore();
@@ -87,11 +87,7 @@ const weekActiveDays = computed(
 );
 const weekMax = computed(() => Math.max(...weekPoints.value.map((point) => point.minutes), 1));
 
-const masteryCounts = computed(() =>
-  [0, 1, 2, 3, 4].map(
-    (level) => overall.value.filter((item) => item.current_level === level).length,
-  ),
-);
+
 const masteryTotal = computed(() => overall.value.length);
 const masteryAverage = computed(() =>
   masteryTotal.value > 0
@@ -104,28 +100,16 @@ const masteryPercent = computed(() =>
 
 const LEVEL_COLORS = ["#cbd5e1", "#8b5cf6", "#f59e0b", "#3b82f6", "#22a95a"];
 
-const donutStyle = computed(() => {
-  const total = masteryTotal.value;
-  if (total === 0) {
-    return {background: "conic-gradient(#eef2f9 0 100%)"};
-  }
-
-  let offset = 0;
-  const segments = masteryCounts.value.map((count, level) => {
-    const start = (offset / total) * 360;
-    offset += count;
-    const end = (offset / total) * 360;
-    return `${LEVEL_COLORS[level]} ${start}deg ${end}deg`;
-  });
-
-  return {background: `conic-gradient(${segments.join(", ")})`};
-});
-
 const donutLegend = computed(() =>
-  masteryCounts.value
-    .map((count, level) => ({level, count, color: LEVEL_COLORS[level]}))
+  [0, 1, 2, 3, 4]
+    .map((level) => ({
+      level,
+      count: overall.value.filter((item) => item.current_level === level).length,
+      color: LEVEL_COLORS[level],
+    }))
     .filter((item) => item.count > 0),
 );
+
 
 const liveProjects = computed(() => projects.value.filter((item) => item.status !== "archived"));
 const completedCount = computed(
@@ -164,32 +148,6 @@ const dueSoonCount = computed(
     }).length,
 );
 
-const featuredProjects = computed(() =>
-  [...liveProjects.value]
-    .filter((item) => item.status !== "completed")
-    .sort(
-      (left, right) =>
-        right.importance_level - left.importance_level ||
-        right.updated_at.localeCompare(left.updated_at),
-    )
-    .slice(0, 3),
-);
-
-const projectMinutes = computed(() => {
-  const map = new Map<string, number>();
-  dashboard.value?.active_projects.forEach((item) => {
-    map.set(item.project_id, item.minutes);
-  });
-  return map;
-});
-const projectMaxMinutes = computed(() =>
-  Math.max(...(dashboard.value?.active_projects.map((item) => item.minutes) ?? []), 1),
-);
-
-function projectRatio(project: ProjectItem): number {
-  const minutes = projectMinutes.value.get(project.id) ?? 0;
-  return Math.min(100, Math.round((minutes / projectMaxMinutes.value) * 100));
-}
 
 const todayActivities = computed(() =>
   activities.value.filter((item) => item.status !== "cancelled").slice(0, 3),
@@ -210,10 +168,10 @@ const primaryActivityProject = computed(() =>
 const primaryActivityAction = computed(() =>
   primaryActivity.value ? activityAction(primaryActivity.value) : null,
 );
-const nextProject = computed(() => featuredProjects.value[0] ?? null);
+const nextProject = computed(() => liveProjects.value[0] ?? null);
 const todayPlan = computed(() => todayActivitySummary(activities.value));
 const dueReviewCount = computed(() => dueReviews.value.length + overdueReviews.value.length);
-const hasLearningTrendNow = computed(() => hasLearningTrend(dashboard.value?.daily_series ?? []));
+
 const hasProjects = computed(() => liveProjects.value.length > 0);
 const hasAnySessions = computed(() => sessions.value.length > 0);
 
@@ -237,94 +195,6 @@ const aiTip = computed(() => {
   return "今天还没有学习记录。选一个项目，安排 25 分钟就能重新进入状态。";
 });
 
-const CHART = {
-  width: 640,
-  height: 190,
-  left: 46,
-  right: 12,
-  top: 16,
-  bottom: 158,
-};
-
-const chartPoints = computed(() => {
-  const points = dashboard.value?.daily_series.slice(-14) ?? [];
-  const max = Math.max(
-    ...points.map((point) => point.minutes),
-    todayGoal.value,
-    60,
-  );
-  const innerWidth = CHART.width - CHART.left - CHART.right;
-  const innerHeight = CHART.bottom - CHART.top;
-
-  return points.map((point, index) => ({
-    x:
-      CHART.left +
-      (points.length <= 1 ? 0 : (index / (points.length - 1)) * innerWidth),
-    y: CHART.bottom - (point.minutes / max) * innerHeight,
-    date: point.date,
-    minutes: point.minutes,
-  }));
-});
-
-const chartMax = computed(() =>
-  Math.max(
-    ...(dashboard.value?.daily_series.slice(-14).map((point) => point.minutes) ?? []),
-    todayGoal.value,
-    60,
-  ),
-);
-
-const chartLine = computed(() =>
-  chartPoints.value
-    .map((point, index) => `${index === 0 ? "M" : "L"}${point.x} ${point.y}`)
-    .join(" "),
-);
-
-const chartArea = computed(() => {
-  const points = chartPoints.value;
-  const first = points[0];
-  const last = points[points.length - 1];
-  if (!first || !last) {
-    return "";
-  }
-  return `${chartLine.value} L${last.x} ${CHART.bottom} L${first.x} ${CHART.bottom} Z`;
-});
-
-const chartGrid = computed(() =>
-  [0, 0.5, 1].map((ratio) => ({
-    y: CHART.bottom - ratio * (CHART.bottom - CHART.top),
-    label: Math.round(chartMax.value * ratio),
-  })),
-);
-
-const targetY = computed(() =>
-  todayGoal.value > 0
-    ? CHART.bottom - (todayGoal.value / chartMax.value) * (CHART.bottom - CHART.top)
-    : null,
-);
-
-function shortDate(value: string): string {
-  const [, month, day] = value.split("-");
-  return `${Number(month)}/${Number(day)}`;
-}
-
-const chartXLabels = computed(() => {
-  const points = chartPoints.value;
-  const first = points[0];
-  const last = points[points.length - 1];
-  if (!first || !last) {
-    return [];
-  }
-  const middle = points[Math.floor(points.length / 2)] ?? first;
-  const candidates = [
-    {x: first.x, label: shortDate(first.date)},
-    {x: middle.x, label: shortDate(middle.date)},
-    {x: last.x, label: shortDate(last.date)},
-  ];
-  return candidates.filter(
-    (item, index) => candidates.findIndex((other) => other.label === item.label) === index,
-  );
-});
 
 const ACTIVITY_TYPE_TEXT: Record<ScheduleActivityType, string> = {
   task: "任务",
@@ -338,12 +208,6 @@ const ACTIVITY_ICON_PATHS: Record<ScheduleActivityType, string[]> = {
   free_learning: ["M12 3.5 13.9 8.6 19 10.5l-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9Z"],
 };
 
-const PROJECT_ICON_PATHS: Record<ProjectType, string[]> = {
-  study: ["M4 5h16v14H4Z", "M8 9h8M8 13h6"],
-  skill_development: ["m8 8-4 4 4 4", "m16 8 4 4-4 4", "m13 6-2 12"],
-  challenge: ["m13 2-9 12h7l-1 8 9-12h-7Z"],
-  deliverable: ["M8 21h8", "M12 17v4", "M7 4h10v5a5 5 0 0 1-10 0Z", "M7 6H4v2a3 3 0 0 0 3 3", "M17 6h3v2a3 3 0 0 1-3 3"],
-};
 
 function activityAction(activity: ScheduledActivity): {label: string; to: string} {
   if (activity.activity_type === "review") {
@@ -359,24 +223,6 @@ function activityProjectName(activity: ScheduledActivity): string {
   return projects.value.find((item) => item.id === activity.project_id)?.name ?? "未知项目";
 }
 
-function projectDeadline(project: ProjectItem): string {
-  if (project.deadline_at === null) {
-    return "无截止日期";
-  }
-  const days = daysUntil(project.deadline_at);
-  if (days === null) {
-    return "无截止日期";
-  }
-  if (days < 0) {
-    return `已逾期 ${Math.abs(days)} 天`;
-  }
-  return days === 0 ? "今天截止" : `距截止 ${days} 天`;
-}
-
-function sessionTitle(session: SessionItem): string {
-  const title = session.title?.trim();
-  return title && title.length > 0 ? title : ACTIVITY_TYPE_LABELS[session.activity_type];
-}
 
 const quickLinks = [
   {
@@ -585,102 +431,12 @@ onMounted(() => {
           </div>
         </section>
 
-        <section class="panel trend-panel">
-          <header class="panel-head">
-            <div class="panel-title">
-              <span class="panel-icon panel-icon--brand">
-                <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
-                     stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
-                  <path d="M4 19h16M6 15l4-4 3 3 5-6"/>
-                </svg>
-              </span>
-              <h2>学习进度概览</h2>
-            </div>
-            <span class="panel-note">近 14 天 · 到期复习 {{ dueReviewCount }} 项</span>
-          </header>
-
-          <div class="trend-grid">
-            <div v-if="!hasLearningTrendNow" class="trend-empty">
-              还没有有效学习记录。完成一次带时长的学习后，才会生成趋势。
-            </div>
-            <div v-else class="chart-wrap">
-              <svg class="chart" role="img" aria-label="近 14 天学习时长趋势" viewBox="0 0 640 190">
-                <defs>
-                  <linearGradient id="areaFill" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.2"/>
-                    <stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/>
-                  </linearGradient>
-                </defs>
-
-                <g v-for="line in chartGrid" :key="line.label">
-                  <line
-                    :x1="CHART.left"
-                    :x2="CHART.width - CHART.right"
-                    :y1="line.y"
-                    :y2="line.y"
-                    class="chart-grid-line"
-                  />
-                  <text :x="CHART.left - 8" :y="line.y + 4" class="chart-axis-text" text-anchor="end">
-                    {{ line.label }}
-                  </text>
-                </g>
-
-                <line
-                  v-if="targetY !== null"
-                  :x1="CHART.left"
-                  :x2="CHART.width - CHART.right"
-                  :y1="targetY"
-                  :y2="targetY"
-                  class="chart-target-line"
-                />
-
-                <path :d="chartArea" fill="url(#areaFill)"/>
-                <path :d="chartLine" class="chart-line"/>
-                <circle
-                  v-for="point in chartPoints"
-                  :key="point.date"
-                  :cx="point.x"
-                  :cy="point.y"
-                  class="chart-dot"
-                  r="3"
-                />
-                <text
-                  v-for="label in chartXLabels"
-                  :key="label.label"
-                  :x="label.x"
-                  :y="CHART.height - 6"
-                  class="chart-axis-text"
-                  text-anchor="middle"
-                >
-                  {{ label.label }}
-                </text>
-              </svg>
-
-              <div class="chart-legend">
-                <span class="legend-item"><span class="legend-dot legend-dot--brand"/>学习时长</span>
-                <span class="legend-item"><span class="legend-dot legend-dot--target"/>目标线</span>
-              </div>
-            </div>
-
-            <div class="mastery-card">
-              <p class="mastery-title">掌握度分布（参考）</p>
-              <div class="donut-wrap">
-                <span class="donut" :style="donutStyle"/>
-                <strong class="donut-center">
-                  {{ masteryPercent ?? "—" }}<small v-if="masteryPercent !== null">%</small>
-                </strong>
-              </div>
-              <ul class="donut-legend">
-                <li v-for="item in donutLegend" :key="item.level">
-                  <span class="legend-dot" :style="{background: item.color}"/>
-                  <span>L{{ item.level }}</span>
-                  <strong>{{ item.count }}</strong>
-                </li>
-                <li v-if="donutLegend.length === 0" class="donut-empty">尚未形成掌握度数据</li>
-              </ul>
-            </div>
-          </div>
-        </section>
+        <DashboardTrendPanel
+          :daily-series="dashboard?.daily_series ?? []"
+          :overall="overall"
+          :due-review-count="dueReviewCount"
+          :loading="loading"
+        />
 
         <section class="ai-banner">
           <div class="ai-copy">
@@ -715,103 +471,13 @@ onMounted(() => {
       </div>
 
       <aside class="side-col">
-        <section class="panel projects-panel">
-          <header class="panel-head">
-            <div class="panel-title">
-              <span class="panel-icon panel-icon--green">
-                <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
-                     stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
-                  <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>
-                </svg>
-              </span>
-              <h2>我的项目</h2>
-            </div>
-            <RouterLink class="panel-link" to="/projects">管理全部 →</RouterLink>
-          </header>
+        <DashboardProjectsPanel
+          :projects="projects"
+          :sessions="sessions"
+          :loading="loading"
+        />
 
-          <div v-if="loading" class="skeleton-list">
-            <span v-for="index in 3" :key="index" class="skeleton-row"/>
-          </div>
-
-          <ul v-else-if="featuredProjects.length > 0" class="project-list">
-            <li v-for="project in featuredProjects" :key="project.id">
-              <RouterLink class="project-row" :to="`/projects/${project.id}`">
-                <span :class="['project-icon', `project-icon--${project.project_type}`]">
-                  <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
-                       stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
-                    <path v-for="path in PROJECT_ICON_PATHS[project.project_type]" :key="path" :d="path"/>
-                  </svg>
-                </span>
-                <span class="project-body">
-                  <span class="project-name">{{ project.name }}</span>
-                  <span class="project-meta">
-                    {{ PROJECT_TYPE_LABELS[project.project_type] }}
-                    <span aria-hidden="true">·</span>
-                    {{ PROJECT_STATUS_LABELS[project.status] }}
-                  </span>
-                  <span :class="['project-bar', `project-bar--${project.project_type}`]">
-                    <span :style="{width: `${projectRatio(project)}%`}"/>
-                  </span>
-                  <span class="project-caption">
-                    {{ projectMinutes.get(project.id) ? `近 30 天 ${projectMinutes.get(project.id)} 分钟` : projectDeadline(project) }}
-                  </span>
-                </span>
-                <span class="project-rate">投入 {{ projectRatio(project) }}%</span>
-              </RouterLink>
-            </li>
-          </ul>
-
-          <div v-else-if="!loading" class="panel-empty">
-            <p>还没有在推进的项目。</p>
-            <RouterLink class="empty-btn" to="/projects">去创建项目</RouterLink>
-          </div>
-        </section>
-
-        <section class="panel activity-panel">
-          <header class="panel-head">
-            <div class="panel-title">
-              <span class="panel-icon panel-icon--violet">
-                <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
-                     stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
-                  <circle cx="12" cy="12" r="9"/>
-                  <path d="M12 7v5l3 2"/>
-                </svg>
-              </span>
-              <h2>近期活动</h2>
-            </div>
-            <RouterLink class="panel-link" to="/sessions">查看全部 →</RouterLink>
-          </header>
-
-          <div v-if="loading" class="skeleton-list">
-            <span v-for="index in 3" :key="index" class="skeleton-row"/>
-          </div>
-
-          <ul v-else-if="sessions.length > 0" class="activity-list">
-            <li v-for="session in sessions" :key="session.id" class="activity-row">
-              <span :class="['activity-icon', `activity-icon--${session.activity_type}`]" aria-hidden="true">
-                <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
-                     stroke-width="1.8" viewBox="0 0 24 24">
-                  <path d="m5 12 4 4 10-10"/>
-                </svg>
-              </span>
-              <div class="activity-body">
-                <p class="activity-title">{{ sessionTitle(session) }}</p>
-                <p class="activity-meta">
-                  {{ ACTIVITY_TYPE_LABELS[session.activity_type] }}
-                  <span aria-hidden="true">·</span>
-                  {{ formatMinutes(session.duration_minutes) }}
-                  <span aria-hidden="true">·</span>
-                  {{ formatTimeRange(session.started_at, session.ended_at) }}
-                </p>
-              </div>
-            </li>
-          </ul>
-
-          <div v-else-if="!loading" class="panel-empty">
-            <p>还没有学习活动。</p>
-            <RouterLink class="empty-btn" to="/sessions">记一次活动</RouterLink>
-          </div>
-        </section>
+        <DashboardActivityPanel :sessions="sessions" :loading="loading"/>
 
         <section class="panel quick-panel">
           <header class="panel-head">

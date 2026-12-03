@@ -18,6 +18,7 @@ const {
   loading,
   error,
   sessions,
+  sessionContentTitles,
   todayActivities,
   roadmap,
   nextTask,
@@ -29,6 +30,7 @@ const {
   weakCount,
   reviewCounts,
   metrics,
+  reload,
 } = useProjectOverview(projectId.value);
 
 const theoryEnabled = computed(() => project.value?.theory_enabled ?? true);
@@ -61,6 +63,7 @@ const practiceEnabled = computed(() => project.value?.practice_enabled ?? true);
       :task="nextTask"
       :contents="nextTaskContents"
       :loading="loading"
+      @focused="reload"
     />
 
     <div class="overview-bottom">
@@ -82,6 +85,7 @@ const practiceEnabled = computed(() => project.value?.practice_enabled ?? true);
     <ProjectRecentActivity
       :project-id="projectId"
       :sessions="sessions"
+      :content-titles="sessionContentTitles"
       :loading="loading"
     />
   </main>

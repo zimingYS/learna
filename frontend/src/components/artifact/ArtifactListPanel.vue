@@ -10,6 +10,8 @@ defineProps<{
   total: number;
   loading: boolean;
   selectedId: string | null;
+  showProject?: boolean;
+  projectNames?: Record<string, string>;
 }>();
 
 const emit = defineEmits<{select: [id: string]; create: []}>();
@@ -43,6 +45,9 @@ const emit = defineEmits<{select: [id: string]; create: []}>();
             <span class="item-type">{{ ARTIFACT_TYPE_LABELS[item.artifact_type] }}</span>
           </div>
           <div class="item-bottom">
+            <span v-if="showProject" class="item-project">
+              {{ projectNames?.[item.project_id] ?? "未知项目" }}
+            </span>
             <span>{{ item.link_count }} 个链接</span>
             <span>{{ item.content_count }} 个技能点</span>
             <span>{{ formatArtifactDate(item.updated_at) }}</span>
@@ -144,6 +149,11 @@ const emit = defineEmits<{select: [id: string]; create: []}>();
   background: var(--surface);
   color: var(--brand);
   font-size: 11.5px;
+}
+
+.item-project {
+  color: var(--ink-3);
+  font-weight: 600;
 }
 
 .item-bottom {

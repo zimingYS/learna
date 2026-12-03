@@ -23,6 +23,9 @@ export const useReviewStore = defineStore("review", () => {
   const items = ref<ReviewItem[]>([]);
   const total = ref(0);
   const loading = ref(false);
+  const loadingMore = ref(false);
+  const page = ref(1);
+  const pageSize = 50;
   const error = ref("");
 
   const selectedId = ref("");
@@ -49,12 +52,13 @@ export const useReviewStore = defineStore("review", () => {
 
   async function loadItems(): Promise<void> {
     loading.value = true;
+    page.value = 1;
     error.value = "";
 
     try {
       const query: ReviewItemQuery = {
-        page: 1,
-        page_size: 100,
+        page: page.value,
+        page_size: pageSize,
         due: filterDue.value === "all" ? undefined : filterDue.value,
         project_id: filterProjectId.value || undefined,
       };
@@ -65,10 +69,47 @@ export const useReviewStore = defineStore("review", () => {
       const data = await fetchReviewItems(query);
       items.value = data.items;
       total.value = data.total;
+
+      // 主从布局默认选中第一条；筛选后原选中项不在队列里时同步切换，避免右侧残留旧详情。
+      if (items.value.length > 0 && !items.value.some((item) => item.id === selectedId.value)) {
+        selectedId.value = items.value[0].id;
+        await loadRecords();
+      } else if (items.value.length === 0) {
+        selectedId.value = "";
+        records.value = [];
+        recordsTotal.value = 0;
+      }
     } catch (e: unknown) {
       error.value = describeError(e);
     } finally {
       loading.value = false;
+    }
+  }
+
+  async function loadMore(): Promise<void> {
+    if (loading.value || loadingMore.value || items.value.length >= total.value) return;
+
+    loadingMore.value = true;
+    page.value += 1;
+
+    try {
+      const query: ReviewItemQuery = {
+        page: page.value,
+        page_size: pageSize,
+        due: filterDue.value === "all" ? undefined : filterDue.value,
+        project_id: filterProjectId.value || undefined,
+      };
+      if (filterStatus.value !== "") {
+        query.status = filterStatus.value as ReviewItem["status"];
+      }
+      const data = await fetchReviewItems(query);
+      items.value = [...items.value, ...data.items];
+      total.value = data.total;
+    } catch (e: unknown) {
+      page.value -= 1;
+      error.value = describeError(e);
+    } finally {
+      loadingMore.value = false;
     }
   }
 
@@ -203,6 +244,7 @@ export const useReviewStore = defineStore("review", () => {
     items,
     total,
     loading,
+    loadingMore,
     error,
     selectedId,
     selectedItem,
@@ -216,6 +258,7 @@ export const useReviewStore = defineStore("review", () => {
     filterProjectId,
     todayCount,
     loadItems,
+    loadMore,
     selectItem,
     loadRecords,
     createItem,

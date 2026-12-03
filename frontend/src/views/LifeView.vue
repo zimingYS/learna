@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {confirmAction} from "../lib/confirm";
 import {computed, onMounted, ref, watch} from "vue";
 import {
   deleteLifeRecord,
@@ -11,6 +12,7 @@ import LifeConsentPanel from "../components/life/LifeConsentPanel.vue";
 import LifeImportDialog from "../components/life/LifeImportDialog.vue";
 import LifeRecordFormDialog from "../components/life/LifeRecordFormDialog.vue";
 import LifeRecordList from "../components/life/LifeRecordList.vue";
+import LoadMoreBar from "../components/ui/LoadMoreBar.vue";
 import {LIFE_TYPE_OPTIONS} from "./life/life-rules";
 
 type Tab = LifeRecordType | "consent";
@@ -24,6 +26,9 @@ const to = ref("");
 const items = ref<LifeRecord[]>([]);
 const total = ref(0);
 const loading = ref(false);
+const loadingMore = ref(false);
+const page = ref(1);
+const pageSize = 50;
 const error = ref("");
 const notice = ref("");
 
@@ -40,25 +45,39 @@ watch(activeTab, (tab) => {
   }
 });
 
-async function loadRecords(): Promise<void> {
+async function loadRecords(reset = true): Promise<void> {
   loading.value = true;
   error.value = "";
+  if (reset) page.value = 1;
   try {
     const data = await fetchLifeRecords({
       type: recordType.value,
       from: from.value || undefined,
       to: to.value || undefined,
-      page: 1,
-      page_size: 50,
+      page: page.value,
+      page_size: pageSize,
     });
-    items.value = data.items;
+    items.value = reset ? data.items : [...items.value, ...data.items];
     total.value = data.total;
   } catch (err: unknown) {
     error.value = describeError(err);
-    items.value = [];
-    total.value = 0;
+    if (reset) {
+      items.value = [];
+      total.value = 0;
+    }
   } finally {
     loading.value = false;
+  }
+}
+
+async function loadMore(): Promise<void> {
+  if (loading.value || loadingMore.value || items.value.length >= total.value) return;
+  loadingMore.value = true;
+  page.value += 1;
+  try {
+    await loadRecords(false);
+  } finally {
+    loadingMore.value = false;
   }
 }
 
@@ -73,7 +92,7 @@ function openEdit(record: LifeRecord): void {
 }
 
 async function remove(record: LifeRecord): Promise<void> {
-  if (!window.confirm("删除后该条生活记录不可恢复，确认删除？")) {
+  if (!await confirmAction({title: "删除确认", message: "删除后该条生活记录不可恢复，确认删除？", tone: "danger"})) {
     return;
   }
   try {
@@ -146,7 +165,7 @@ async function onImported(count: number): Promise<void> {
             <span>结束</span>
             <input v-model="to" class="pf-input" type="date" :min="from || undefined">
           </label>
-          <button class="pf-btn pf-btn--ghost" type="button" @click="loadRecords">应用区间</button>
+          <button class="pf-btn pf-btn--ghost" type="button" @click="loadRecords()">应用区间</button>
           <span class="toolbar-hint">留空则默认最近 7 天</span>
           <div class="toolbar-actions">
             <button class="pf-btn pf-btn--ghost" type="button" @click="importOpen = true">批量导入</button>
@@ -161,6 +180,13 @@ async function onImported(count: number): Promise<void> {
           @create="openCreate"
           @edit="openEdit"
           @delete="remove"
+        />
+
+        <LoadMoreBar
+          :loaded="items.length"
+          :total="total"
+          :loading="loadingMore"
+          @load="loadMore"
         />
       </template>
     </div>

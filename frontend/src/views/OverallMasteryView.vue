@@ -11,6 +11,7 @@ import {
   type OverallMasteryItem,
 } from "../api/mastery";
 import LevelBadge from "../components/mastery/LevelBadge.vue";
+import LoadMoreBar from "../components/ui/LoadMoreBar.vue";
 import {CONTENT_TYPE_LABELS} from "./contents/contents-rules";
 import {
   confidenceLabel,
@@ -25,6 +26,9 @@ const total = ref(0);
 const selectedContentId = ref("");
 const detail = ref<OverallMasteryDetailData | null>(null);
 const loading = ref(false);
+const loadingMore = ref(false);
+const page = ref(1);
+const pageSize = 50;
 const evaluating = ref(false);
 const error = ref("");
 const notice = ref("");
@@ -46,18 +50,19 @@ async function loadDetail(contentId: string): Promise<void> {
   }
 }
 
-async function loadAll(): Promise<void> {
+async function loadAll(reset = true): Promise<void> {
   loading.value = true;
   error.value = "";
+  if (reset) page.value = 1;
 
   try {
     const [contentData, listData] = await Promise.all([
       fetchContents({page_size: 100}),
-      fetchOverallMastery({page_size: 100}),
+      fetchOverallMastery({page: page.value, page_size: pageSize}),
     ]);
 
     contents.value = contentData.items;
-    items.value = listData.items;
+    items.value = reset ? listData.items : [...items.value, ...listData.items];
     total.value = listData.total;
 
     if (!selectedContentId.value && items.value.length > 0) {
@@ -68,6 +73,22 @@ async function loadAll(): Promise<void> {
     error.value = describeError(cause);
   } finally {
     loading.value = false;
+  }
+}
+
+async function loadMore(): Promise<void> {
+  if (loading.value || loadingMore.value || items.value.length >= total.value) return;
+  loadingMore.value = true;
+  page.value += 1;
+  try {
+    const data = await fetchOverallMastery({page: page.value, page_size: pageSize});
+    items.value = [...items.value, ...data.items];
+    total.value = data.total;
+  } catch (cause: unknown) {
+    page.value -= 1;
+    error.value = describeError(cause);
+  } finally {
+    loadingMore.value = false;
   }
 }
 
@@ -132,7 +153,7 @@ onMounted(() => {
       <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
       <p v-if="notice" class="notice" role="status">{{ notice }}</p>
 
-      <div class="overall-grid">
+      <div class="overall-grid" :class="{'overall-grid--empty': items.length === 0}">
         <section class="panel list-panel">
           <header class="panel-head">
             <h2>已计算内容</h2>
@@ -164,9 +185,16 @@ onMounted(() => {
               </button>
             </li>
           </ul>
+
+          <LoadMoreBar
+            :loaded="items.length"
+            :total="total"
+            :loading="loadingMore"
+            @load="loadMore"
+          />
         </section>
 
-        <section class="panel detail-panel">
+        <section v-if="items.length > 0" class="panel detail-panel">
           <header class="panel-head">
             <h2>{{ detail?.current?.content_title ?? selectedContent?.title ?? "评估详情" }}</h2>
             <p v-if="detail?.current">
@@ -320,6 +348,10 @@ onMounted(() => {
   align-items: start;
   gap: 18px;
   grid-template-columns: minmax(280px, 0.85fr) minmax(0, 1.4fr);
+}
+
+.overall-grid--empty {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .panel {
