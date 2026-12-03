@@ -44,6 +44,24 @@ class LlmCompletion:
     completion_tokens: int | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class LlmToolCall:
+    """模型请求执行的一次工具调用; arguments 为 JSON 字符串。"""
+
+    id: str
+    name: str
+    arguments: str
+
+
+@dataclass(frozen=True, slots=True)
+class LlmToolReply:
+    """带 tools 的对话结果: 要么是最终文本, 要么是工具调用请求。"""
+
+    content: str | None
+    tool_calls: list[LlmToolCall]
+    model: str
+
+
 class LlmClient:
     """OpenAI 兼容 chat/completions 客户端, 强制 JSON 对象输出"""
 
@@ -258,6 +276,112 @@ class LlmClient:
         except httpx.RequestError as exc:
             logger.warning("llm stream unreachable: model=%s", self.model_name)
             raise LlmUpstreamError("模型服务不可达") from exc
+
+    async def complete_with_tools(
+        self,
+        *,
+        system_prompt: str,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+    ) -> LlmToolReply:
+        """一次带 tools 的对话补全: 返回纯文本回复或工具调用请求。"""
+        if not self.configured:
+            raise LlmNotConfigured(
+                "AI 模型未配置: 需要 LLM_BASE_URL / LLM_API_KEY / LLM_MODEL 三项"
+            )
+
+        payload: dict[str, Any] = {
+            "model": self.model_name,
+            "messages": [{"role": "system", "content": system_prompt}, *messages],
+            "temperature": 0.3,
+            "max_tokens": self._settings.llm_max_output_tokens,
+            "tools": tools,
+            "tool_choice": "auto",
+            "stream": False,
+        }
+        headers = {
+            "Authorization": f"Bearer {self._secret}",
+            "Content-Type": "application/json",
+        }
+        url = f"{self._api_base}{CHAT_COMPLETIONS_PATH}"
+
+        try:
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(
+                    self._settings.llm_timeout_seconds,
+                    connect=CONNECT_TIMEOUT_SECONDS,
+                ),
+                transport=self._transport,
+            ) as client:
+                response = await client.post(url, json=payload, headers=headers)
+        except httpx.TimeoutException as exc:
+            logger.warning("llm tools timeout: model=%s", self.model_name)
+            raise LlmTimeout(
+                f"模型调用超时(上限 {self._settings.llm_timeout_seconds:g} 秒)"
+            ) from exc
+        except httpx.RequestError as exc:
+            logger.warning("llm tools unreachable: model=%s", self.model_name)
+            raise LlmUpstreamError("模型服务不可达") from exc
+
+        if response.status_code >= 400:
+            hint = " (密钥无效或权限不足)" if response.status_code in (401, 403) else ""
+            logger.warning(
+                "llm tools rejected: status=%s model=%s",
+                response.status_code,
+                self.model_name,
+            )
+            raise LlmUpstreamError(
+                f"模型服务返回 {response.status_code}{hint}",
+                detail=response.text[:ERROR_BODY_LIMIT],
+            )
+
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise LlmOutputInvalid("模型响应不是合法 JSON") from exc
+
+        choices = body.get("choices") or []
+        if not isinstance(choices, list) or not choices:
+            raise LlmOutputInvalid("模型响应缺少 choices")
+        first = choices[0] if isinstance(choices[0], dict) else {}
+        message = first.get("message") if isinstance(first, dict) else {}
+        message = message if isinstance(message, dict) else {}
+
+        content = message.get("content")
+        content = (
+            content.strip() if isinstance(content, str) and content.strip() else None
+        )
+
+        calls: list[LlmToolCall] = []
+        raw_calls = message.get("tool_calls")
+        for index, raw in enumerate(raw_calls if isinstance(raw_calls, list) else []):
+            if not isinstance(raw, dict):
+                continue
+            function = raw.get("function") or {}
+            name = function.get("name") if isinstance(function, dict) else None
+            if not isinstance(name, str) or not name:
+                continue
+            arguments = (
+                function.get("arguments") if isinstance(function, dict) else None
+            )
+            if not isinstance(arguments, str):
+                arguments = json.dumps(arguments or {}, ensure_ascii=False)
+            calls.append(
+                LlmToolCall(
+                    id=str(raw.get("id") or f"call_{index}"),
+                    name=name,
+                    arguments=arguments,
+                )
+            )
+
+        if content is None and not calls:
+            raise LlmOutputInvalid("模型既未返回文本也未返回工具调用")
+
+        return LlmToolReply(
+            content=content,
+            tool_calls=calls,
+            model=str(body.get("model") or self.model_name),
+        )
 
 
 def _extract_json_object(body: dict[str, Any]) -> dict[str, Any]:

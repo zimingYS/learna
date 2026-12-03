@@ -149,7 +149,7 @@ Global and project views use the same business facts. No duplicated project/sche
 - Modules/APIs: M12; `/ai/conversations` (+ messages), `/ai/status`, `/ai/analysis`, `/ai/roadmaps/generate`, `/ai/questions/generate`, `/ai/plans/propose`.
 - States: unconfigured, offline, timeout, invalid output, empty conversation, no proposals.
 - Navigation: global nav `/assistant`; project entry opens `/assistant?project_id=ID`; proposals → `/ai-drafts`.
-- Flags: M12-B conversation never writes business data directly (chat-only, no tools yet); no project data leaks across projects; AI unavailable must not block manual work.
+- Flags: M12-B conversation never writes business data directly; M12-C allows read-only tools (all owner-scoped, SELECT-only); no project data leaks across projects; AI unavailable must not block manual work.
 
 ### 3.10 Proposal Center
 

@@ -136,7 +136,7 @@ pub struct PythonChatMessage {
     pub content: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct PythonProjectContext {
     pub name: String,
     pub description: Option<String>,
@@ -150,6 +150,41 @@ pub struct PythonEnvelope<T> {
 #[derive(Debug, Deserialize)]
 pub struct PythonChatData {
     pub reply: String,
+    #[serde(default)]
+    pub model: Option<String>,
+}
+// ==================== 对内：工具调用（M12-C） ====================
+
+#[derive(Debug, Serialize)]
+pub struct PythonToolsChatRequest {
+    pub messages: Vec<PythonToolMessage>,
+    pub tools: Vec<crate::modules::ai_chat::tools::ToolDefinition>,
+    pub project: Option<PythonProjectContext>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PythonToolMessage {
+    pub role: String,
+    pub content: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_call_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_calls: Option<Vec<serde_json::Value>>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PythonToolCall {
+    pub id: String,
+    pub name: String,
+    pub arguments: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PythonToolsChatData {
+    #[serde(default)]
+    pub reply: Option<String>,
+    #[serde(default)]
+    pub tool_calls: Vec<PythonToolCall>,
     #[serde(default)]
     pub model: Option<String>,
 }

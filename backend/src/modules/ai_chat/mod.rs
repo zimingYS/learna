@@ -4,6 +4,7 @@ pub mod dto;
 pub mod handler;
 pub mod rules;
 pub mod service;
+pub mod tools;
 
 pub use dto::{
     AiConversationItem, AiConversationListData, AiMessageItem, AiMessageListData,

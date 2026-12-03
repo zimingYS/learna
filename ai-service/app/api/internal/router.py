@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 
 from app.api.internal import (
     chat,
+    chat_tools,
     documents,
     learning,
     llm_test,
@@ -32,5 +33,6 @@ for sub in (
     mastery,
     llm_test,
     chat,
+    chat_tools,
 ):
     router.include_router(sub.router, tags=["internal"])

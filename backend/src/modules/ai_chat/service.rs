@@ -5,15 +5,16 @@
 //! 2. 外部 HTTP 不进事务；AI 失败时保留用户消息，前端可重试；
 //! 3. 对话与「AI 建议收件箱」是两个实体，本模块不写 `change_proposals`。
 
-use futures_util::StreamExt;
+use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::app_state::AppState;
 use crate::modules::ai_chat::dto::{
     AiConversationItem, AiConversationListData, AiMessageItem, AiMessageListData, ChatStreamChunk,
-    ConversationRow, CreateConversationRequest, MessageRow, PythonChatData, PythonChatMessage,
-    PythonChatRequest, PythonEnvelope, PythonProjectContext, SendMessageRequest, SendMessageResult,
+    ConversationRow, CreateConversationRequest, MessageRow, PythonEnvelope, PythonProjectContext,
+    PythonToolMessage, PythonToolsChatData, PythonToolsChatRequest, SendMessageRequest,
+    SendMessageResult,
 };
 use crate::modules::ai_chat::rules;
 use crate::shared::{AppError, AppResult};
@@ -187,36 +188,11 @@ pub async fn send_message(
         .fetch_one(&state.db)
         .await?;
 
-    let mut messages: Vec<PythonChatMessage> = history
-        .into_iter()
-        .map(|row| PythonChatMessage {
-            role: row.role,
-            content: row.content,
-        })
-        .collect();
-    messages.push(PythonChatMessage {
-        role: "user".to_string(),
-        content: content.clone(),
-    });
-
     let project = match conversation.project_id {
         Some(project_id) => Some(fetch_project_context(&state.db, owner_id, project_id).await?),
         None => None,
     };
-
-    let llm = crate::modules::ai_config::service::load_override(state, owner_id).await?;
-    let envelope: PythonEnvelope<PythonChatData> = state
-        .ai_client
-        .post_internal_with_llm(
-            "/internal/chat",
-            &PythonChatRequest { messages, project },
-            llm.as_ref(),
-        )
-        .await?;
-    let data = envelope
-        .data
-        .ok_or_else(|| AppError::Upstream("ai-service 未返回对话结果".to_string()))?;
-    let reply = rules::normalize_reply(&data.reply)?;
+    let (reply, _model) = run_tool_loop(state, owner_id, &history, &content, project).await?;
 
     let assistant_sql = format!(
         "INSERT INTO ai_messages (conversation_id, role, content) \
@@ -241,8 +217,6 @@ pub async fn send_message(
     .bind(&title)
     .execute(&state.db)
     .await?;
-
-    let _ = data.model;
 
     Ok(SendMessageResult {
         user_message: AiMessageItem::from(user_row),
@@ -270,7 +244,7 @@ async fn fetch_project_context(
         description: row.1,
     })
 }
-/// SSE 流式发送消息：先落用户消息，再把 ai-service 的增量转发给浏览器，结束后落助手消息。
+/// SSE 流式发送消息：先落用户消息；工具轮在后台任务完成，事件经通道推送，结束后落助手消息。
 pub async fn stream_message(
     state: AppState,
     owner_id: Uuid,
@@ -301,102 +275,42 @@ pub async fn stream_message(
         .fetch_one(&state.db)
         .await?;
 
-    let mut messages: Vec<PythonChatMessage> = history
-        .into_iter()
-        .map(|row| PythonChatMessage {
-            role: row.role,
-            content: row.content,
-        })
-        .collect();
-    messages.push(PythonChatMessage {
-        role: "user".to_string(),
-        content: content.clone(),
-    });
-
     let project = match conversation.project_id {
         Some(project_id) => Some(fetch_project_context(&state.db, owner_id, project_id).await?),
         None => None,
     };
-    let llm = crate::modules::ai_config::service::load_override(&state, owner_id).await?;
-    let request = PythonChatRequest { messages, project };
 
-    let stream = async_stream::stream! {
-        let response = match state
-            .ai_client
-            .post_internal_stream_with_llm("/internal/chat/stream", &request, llm.as_ref())
-            .await
-        {
-            Ok(response) => response,
-            Err(error) => {
-                yield Err(error.to_string());
-                return;
-            }
-        };
-
-        let mut upstream = response.bytes_stream();
-        let mut buffer: Vec<u8> = Vec::new();
-        let mut full = String::new();
-        let mut model: Option<String> = None;
-        let mut finished = false;
-
-        while let Some(chunk) = upstream.next().await {
-            let bytes = match chunk {
-                Ok(bytes) => bytes,
+    let (sender, receiver) = tokio::sync::mpsc::channel::<Result<ChatStreamChunk, String>>(16);
+    tokio::spawn(async move {
+        let (reply, model) =
+            match run_tool_loop(&state, owner_id, &history, &content, project).await {
+                Ok(value) => value,
                 Err(error) => {
-                    yield Err(format!("读取 AI 流失败: {error}"));
+                    let _ = sender.send(Err(error.to_string())).await;
                     return;
                 }
             };
-            buffer.extend_from_slice(&bytes);
 
-            while let Some(position) = buffer.windows(2).position(|window| window == b"\n\n") {
-                let raw = String::from_utf8_lossy(&buffer[..position]).to_string();
-                buffer.drain(..position + 2);
-
-                let Some(data_line) = raw.lines().find(|line| line.starts_with("data:")) else {
-                    continue;
-                };
-                let data = data_line.trim_start_matches("data:").trim();
-                let Ok(value) = serde_json::from_str::<serde_json::Value>(data) else {
-                    continue;
-                };
-
-                if let Some(error) = value.get("error").and_then(|value| value.as_str()) {
-                    yield Err(error.to_string());
-                    return;
-                }
-                if let Some(delta) = value.get("delta").and_then(|value| value.as_str()) {
-                    if !delta.is_empty() {
-                        full.push_str(delta);
-                        yield Ok(ChatStreamChunk::Delta(delta.to_string()));
-                    }
-                }
-                if value.get("done").and_then(|value| value.as_bool()) == Some(true) {
-                    model = value
-                        .get("model")
-                        .and_then(|value| value.as_str())
-                        .map(str::to_string);
-                    finished = true;
-                    break;
-                }
-            }
-
-            if finished {
-                break;
-            }
-        }
-
-        if full.trim().is_empty() {
-            yield Err("AI 未返回有效回复".to_string());
-            return;
-        }
-        let reply = match rules::normalize_reply(&full) {
-            Ok(reply) => reply,
-            Err(error) => {
-                yield Err(error.to_string());
+        let mut chunk = String::new();
+        for character in reply.chars() {
+            chunk.push(character);
+            if chunk.chars().count() >= 24
+                && sender
+                    .send(Ok(ChatStreamChunk::Delta(std::mem::take(&mut chunk))))
+                    .await
+                    .is_err()
+            {
                 return;
             }
-        };
+        }
+        if !chunk.is_empty()
+            && sender
+                .send(Ok(ChatStreamChunk::Delta(chunk)))
+                .await
+                .is_err()
+        {
+            return;
+        }
 
         let assistant_sql = format!(
             "INSERT INTO ai_messages (conversation_id, role, content) \
@@ -408,7 +322,7 @@ pub async fn stream_message(
             .fetch_one(&state.db)
             .await
         {
-            yield Err(format!("保存 AI 回复失败: {error}"));
+            let _ = sender.send(Err(format!("保存 AI 回复失败: {error}"))).await;
             return;
         }
 
@@ -426,15 +340,111 @@ pub async fn stream_message(
         .execute(&state.db)
         .await
         {
-            yield Err(format!("更新会话失败: {error}"));
+            let _ = sender.send(Err(format!("更新会话失败: {error}"))).await;
             return;
         }
 
-        yield Ok(ChatStreamChunk::Done {
-            model,
-            conversation_title: title,
-        });
-    };
+        let _ = sender
+            .send(Ok(ChatStreamChunk::Done {
+                model,
+                conversation_title: title,
+            }))
+            .await;
+    });
 
-    Ok(stream)
+    Ok(futures_util::stream::unfold(
+        receiver,
+        |mut receiver| async move { receiver.recv().await.map(|item| (item, receiver)) },
+    ))
+}
+/// 工具循环：最多 4 轮「模型 → 工具 → 模型」，最终返回文本与模型名。
+async fn run_tool_loop(
+    state: &AppState,
+    owner_id: Uuid,
+    history: &[MessageRow],
+    content: &str,
+    project: Option<PythonProjectContext>,
+) -> AppResult<(String, Option<String>)> {
+    let mut messages: Vec<PythonToolMessage> = history
+        .iter()
+        .map(|row| PythonToolMessage {
+            role: row.role.clone(),
+            content: Some(row.content.clone()),
+            tool_call_id: None,
+            tool_calls: None,
+        })
+        .collect();
+    messages.push(PythonToolMessage {
+        role: "user".to_string(),
+        content: Some(content.to_string()),
+        tool_call_id: None,
+        tool_calls: None,
+    });
+
+    let tools = crate::modules::ai_chat::tools::definitions();
+    let llm = crate::modules::ai_config::service::load_override(state, owner_id).await?;
+
+    for _ in 0..4 {
+        let envelope: PythonEnvelope<PythonToolsChatData> = state
+            .ai_client
+            .post_internal_with_llm(
+                "/internal/chat/tools",
+                &PythonToolsChatRequest {
+                    messages: messages.clone(),
+                    tools: tools.clone(),
+                    project: project.clone(),
+                },
+                llm.as_ref(),
+            )
+            .await?;
+        let data = envelope
+            .data
+            .ok_or_else(|| AppError::Upstream("ai-service 未返回工具调用结果".to_string()))?;
+
+        if data.tool_calls.is_empty() {
+            let reply = data
+                .reply
+                .ok_or_else(|| AppError::Upstream("AI 未返回有效回复".to_string()))?;
+            return Ok((rules::normalize_reply(&reply)?, data.model));
+        }
+
+        let assistant_calls: Vec<serde_json::Value> = data
+            .tool_calls
+            .iter()
+            .map(|call| {
+                json!({
+                    "id": call.id,
+                    "type": "function",
+                    "function": {"name": call.name, "arguments": call.arguments}
+                })
+            })
+            .collect();
+        messages.push(PythonToolMessage {
+            role: "assistant".to_string(),
+            content: data.reply.clone(),
+            tool_call_id: None,
+            tool_calls: Some(assistant_calls),
+        });
+
+        for call in &data.tool_calls {
+            let arguments: serde_json::Value =
+                serde_json::from_str(&call.arguments).unwrap_or_else(|_| json!({}));
+            let result = match crate::modules::ai_chat::tools::execute(
+                &state.db, owner_id, &call.name, &arguments,
+            )
+            .await
+            {
+                Ok(value) => value,
+                Err(error) => json!({"error": error.to_string()}),
+            };
+            messages.push(PythonToolMessage {
+                role: "tool".to_string(),
+                content: Some(result.to_string()),
+                tool_call_id: Some(call.id.clone()),
+                tool_calls: None,
+            });
+        }
+    }
+
+    Err(AppError::Upstream("工具调用轮次过多，已停止".to_string()))
 }

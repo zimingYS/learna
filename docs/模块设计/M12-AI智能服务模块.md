@@ -493,3 +493,16 @@ Rust 侧（对外信封）：
 
 **测试**：Rust `ai_chat_flow.rs`（消息落库、自动标题、跨用户隔离、空消息 422、删除级联）；ai-service `test_chat.py`（回复结构、历史与项目上下文入提示词、未配置 503、结构非法 502）；前端 `ai-chat-api.test.ts`。
 **流式（M12-B2）**：`POST /messages/stream` 以 SSE 返回 `delta` → `done`；Rust 边转发边累积，结束后持久化助手消息；ai-service 用 `LlmClient.stream_text` 解析上游 OpenAI 兼容流；前端用 fetch + ReadableStream 解析（EventSource 不支持 POST）。同步 `/messages` 保留作为兼容路径，流式端点不执行工具。
+## 8. AI 只读工具（M12-C，2026-12-03）
+
+**目标**：AI 回答用户数据问题前，通过受控工具查询真实学习数据；工具全部只读、强制 owner 隔离，不写任何表。
+
+**注册框架**：`backend/src/modules/ai_chat/tools.rs` 定义 6 个工具（`list_projects`、`get_today_plan`、`list_tasks`、`list_reviews`、`get_mastery_overview`、`list_todos`），每个工具含 name / description / JSON Schema；执行器只做 SELECT 且强制 `owner_id`。
+
+**编排**：Rust `run_tool_loop` 最多 4 轮「模型 → tool_calls → 执行 → tool 结果 → 模型」，最终文本写入助手消息；**工具调用明细不持久化**（用户已确认）。工具执行失败以 `{"error": ...}` 作为 tool 结果回传，模型需向用户说明。
+
+**协议**：ai-service `/internal/chat/tools` 使用 OpenAI function calling（`tools` + `tool_choice:auto`），返回 `{reply?, tool_calls[], model}`；Python 不接触数据库。
+
+**流式**：工具轮非流式，最终文本按块经 SSE 推送（用户已确认的折中）；同步 `/messages` 与 `/messages/stream` 均走同一工具循环。
+
+**测试**：ai-service `test_chat_tools.py`（tool_calls 透出、最终文本、tool 消息进入下一轮）；Rust `ai_tools_flow.rs`（两轮桩：执行 `list_projects` 并把真实项目名回传模型）；`cargo check --tests` 全量类型检查。

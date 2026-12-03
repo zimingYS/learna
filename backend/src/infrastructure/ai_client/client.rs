@@ -83,32 +83,6 @@ impl AiClient {
         self.finish(request, "POST", path).await
     }
 
-    /// 发起流式内部调用，返回未读取的响应体；调用方负责按 SSE 解析。
-    pub async fn post_internal_stream_with_llm<Req: Serialize>(
-        &self,
-        path: &str,
-        body: &Req,
-        llm: Option<&LlmOverride>,
-    ) -> AppResult<reqwest::Response> {
-        let request = self.http.post(self.url(path)).json(body);
-        let request = self.authorize(request, path);
-        let request = self.with_llm(request, llm);
-        let resp = request.send().await?;
-
-        let status = resp.status();
-        if !status.is_success() {
-            let text = resp.text().await.unwrap_or_default();
-            let truncated: String = text.chars().take(ERROR_BODY_LIMIT).collect();
-            let detail = format!("ai-service POST {path} failed: {status} — {truncated}");
-
-            if status == reqwest::StatusCode::SERVICE_UNAVAILABLE {
-                return Err(AppError::Unavailable(detail));
-            }
-            return Err(AppError::Upstream(detail));
-        }
-        Ok(resp)
-    }
-
     pub async fn get_internal<Resp: DeserializeOwned>(&self, path: &str) -> AppResult<Resp> {
         self.get_internal_with_llm(path, None).await
     }
