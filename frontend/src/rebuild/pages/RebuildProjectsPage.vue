@@ -120,7 +120,7 @@ async function load(): Promise<void> {
     summaries.value = Object.fromEntries(summaryResult.items.map((item) => [item.project_id, item]));
     reviewLoad.value = loadResult.items;
     draftCounts.value = Object.fromEntries(ids.map((id, index) => [id, proposalResults[index]?.total ?? 0]));
-    if (data.items[0]) await loadActivity(data.items[0].id);
+    if (showSidebar.value) await loadActivity(visibleProjects.value[0]?.id ?? "");
   } catch (cause: unknown) {
     error.value = describeError(cause);
   } finally {
@@ -129,6 +129,13 @@ async function load(): Promise<void> {
 }
 
 async function loadActivity(projectId: string): Promise<void> {
+  if (projectId === "") {
+    activitySessions.value = [];
+    activityAssessments.value = [];
+    activityTasks.value = [];
+    activityProposals.value = [];
+    return;
+  }
   const [sessionData, assessmentData, taskData, proposalData] = await Promise.all([
     fetchSessions({page: 1, page_size: 5, primary_project_id: projectId}).catch(() => ({items: []})),
     fetchAssessments({project_id: projectId, page: 1, page_size: 10}).catch(() => ({items: []})),
@@ -140,6 +147,13 @@ async function loadActivity(projectId: string): Promise<void> {
   activityTasks.value = taskData.items;
   activityProposals.value = proposalData.items;
 }
+
+watch(
+  () => (showSidebar.value ? activityProject.value?.id ?? "" : ""),
+  (projectId) => {
+    if (projectId) void loadActivity(projectId);
+  },
+);
 
 function openCreate(): void {
   createError.value = "";
@@ -551,6 +565,7 @@ onMounted(load);
 .project-grid { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .project-grid--dense { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .projects-layout--sidebar .project-grid { grid-template-columns: 1fr; }
+.project-grid--list { grid-template-columns: 1fr; }
 .project-grid--list .project-card { padding: 14px 16px; }
 .project-grid--list .project-description { min-height: 0; margin: 8px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-grid--list .project-metrics { padding: 8px 0; }

@@ -11,6 +11,7 @@ const props = withDefaults(
   defineProps<{
     task: TaskItem;
     stageName?: string;
+    scheduledText?: string;
     variant?: "list" | "kanban";
   }>(),
   {stageName: "", variant: "list"},
@@ -61,6 +62,7 @@ const tone = computed(() => {
         <span>{{ PRIORITY_LABELS[task.priority] ?? `P${task.priority}` }}</span>
         <span aria-hidden="true">·</span>
         <span>{{ task.estimated_minutes ? `预计 ${formatMinutes(task.estimated_minutes)}` : "未估时" }}</span>
+        <template v-if="scheduledText"><span aria-hidden="true">·</span><span>{{ scheduledText }}</span></template>
         <template v-if="due && task.status !== 'completed'">
           <span aria-hidden="true">·</span>
           <span :class="{'task-overdue': due.overdue}">{{ due.text }}</span>

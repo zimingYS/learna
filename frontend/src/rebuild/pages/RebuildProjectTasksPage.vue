@@ -2,6 +2,7 @@
 import {computed, onMounted, ref} from "vue";
 import {useRoute} from "vue-router";
 import {fetchContents, fetchProjectContents, type ContentItem, type ProjectContentItem} from "../../api/contents";
+import {fetchScheduledActivities, type ScheduledActivity} from "../../api/schedule";
 import {addTaskContent} from "../../api/taskContents";
 import {createTask, deleteTask, fetchRoadmaps, fetchStages, fetchTasks, updateTask, type RoadmapItem, type StageItem, type TaskItem, type TaskStatus} from "../../api/planning";
 import {fetchProject, type ProjectItem} from "../../api/projects";
@@ -32,6 +33,7 @@ const roadmaps = ref<RoadmapItem[]>([]);
 const stages = ref<StageItem[]>([]);
 const projectContents = ref<ProjectContentItem[]>([]);
 const contents = ref<ContentItem[]>([]);
+const todayActivities = ref<ScheduledActivity[]>([]);
 const loading = ref(true);
 const error = ref("");
 const statusFilter = ref<TaskFilter>("all");
@@ -79,7 +81,10 @@ const stageName = computed(() => new Map(stages.value.map((stage) => [stage.id, 
 
 const activeTasks = computed(() => tasks.value.filter((task) => task.status !== "cancelled"));
 const unfinishedCount = computed(() => activeTasks.value.filter((task) => task.status !== "completed").length);
-const todayTasks = computed(() => activeTasks.value.filter((task) => task.due_at && businessDateOf(task.due_at) === today));
+const todayScheduledTasks = computed(() =>
+  todayActivities.value.filter((activity) => activity.activity_type === "task" && activity.status !== "cancelled"),
+);
+const todayTaskIds = computed(() => new Set(todayScheduledTasks.value.map((activity) => activity.task_id).filter((id): id is string => Boolean(id))));
 const overdueCount = computed(() => activeTasks.value.filter((task) => task.due_at && businessDateOf(task.due_at) < today && task.status !== "completed").length);
 const weekDoneCount = computed(() => {
   const now = new Date(`${today}T00:00:00+08:00`);
@@ -100,8 +105,8 @@ const filteredTasks = computed(() => {
     return task.title.toLowerCase().includes(query) || (task.description ?? "").toLowerCase().includes(query);
   });
 });
-const todayFiltered = computed(() => filteredTasks.value.filter((task) => task.due_at && businessDateOf(task.due_at) === today));
-const otherFiltered = computed(() => filteredTasks.value.filter((task) => !task.due_at || businessDateOf(task.due_at) !== today));
+const todayFiltered = computed(() => filteredTasks.value.filter((task) => todayTaskIds.value.has(task.id)));
+const otherFiltered = computed(() => filteredTasks.value.filter((task) => !todayTaskIds.value.has(task.id)));
 
 const kanbanColumns = computed(() => [
   {key: "todo", label: "待开始", statuses: ["todo", "blocked"] as TaskStatus[]},
@@ -115,6 +120,13 @@ const filterTabs: {value: TaskFilter; label: string}[] = [
   {value: "in_progress", label: "进行中"},
   {value: "completed", label: "已完成"},
 ];
+
+function scheduledTextOf(task: TaskItem): string {
+  const activity = todayScheduledTasks.value.find((item) => item.task_id === task.id);
+  if (!activity) return "";
+  const time = activity.starts_at ? activity.starts_at.slice(11, 16) : "未定时间";
+  return `今天 ${time} · ${activity.planned_minutes} 分钟`;
+}
 
 function openCreate(): void {
   editingTask.value = null;
@@ -215,18 +227,20 @@ async function load(): Promise<void> {
   loading.value = true;
   error.value = "";
   try {
-    const [projectData, taskData, roadmapData, contentData, contentList] = await Promise.all([
+    const [projectData, taskData, roadmapData, contentData, contentList, activityData] = await Promise.all([
       fetchProject(projectId.value),
       fetchTasks(projectId.value, {page: 1, page_size: 200}),
       fetchRoadmaps(projectId.value, 1, 20),
       fetchProjectContents({project_id: projectId.value, page: 1, page_size: 100}),
       fetchContents({page: 1, page_size: 100}),
+      fetchScheduledActivities({from: today, to: today, project_id: projectId.value}).catch(() => ({items: []})),
     ]);
     project.value = projectData;
     tasks.value = taskData.items;
     roadmaps.value = roadmapData.items;
     projectContents.value = contentData.items;
     contents.value = contentList.items;
+    todayActivities.value = activityData.items;
     if (activeRoadmap.value) {
       stages.value = (await fetchStages(projectId.value, activeRoadmap.value.id)).items;
     } else {
@@ -261,7 +275,7 @@ onMounted(load);
 
       <div class="task-stats">
         <LrStatCard label="未完成" :value="unfinishedCount" hint="不含已完成与已取消" tone="info"/>
-        <LrStatCard label="今日任务" :value="todayTasks.length" hint="今天截止的任务"/>
+        <LrStatCard label="今日安排" :value="todayScheduledTasks.length" hint="今天计划执行的任务"/>
         <LrStatCard label="已逾期" :value="overdueCount" hint="需要优先处理" :tone="overdueCount > 0 ? 'danger' : 'neutral'"/>
         <LrStatCard label="本周完成" :value="weekDoneCount" hint="本周已完成任务" tone="success"/>
       </div>
@@ -299,13 +313,13 @@ onMounted(load);
           <section v-if="todayFiltered.length > 0" class="task-group">
             <div class="task-group-head"><h3>今日任务</h3><span>{{ todayFiltered.length }}</span></div>
             <div class="task-stack">
-              <RebuildTaskCard v-for="task in todayFiltered" :key="task.id" :task="task" :stage-name="stageName.get(task.stage_id ?? '') ?? ''" @toggle="toggleTask" @edit="openEdit" @change-status="changeStatus"/>
+              <RebuildTaskCard v-for="task in todayFiltered" :key="task.id" :task="task" :stage-name="stageName.get(task.stage_id ?? '') ?? ''" :scheduled-text="scheduledTextOf(task)" @toggle="toggleTask" @edit="openEdit" @change-status="changeStatus"/>
             </div>
           </section>
           <section v-if="otherFiltered.length > 0" class="task-group">
             <div class="task-group-head"><h3>其他任务</h3><span>{{ otherFiltered.length }}</span></div>
             <div class="task-stack">
-              <RebuildTaskCard v-for="task in otherFiltered" :key="task.id" :task="task" :stage-name="stageName.get(task.stage_id ?? '') ?? ''" @toggle="toggleTask" @edit="openEdit" @change-status="changeStatus"/>
+              <RebuildTaskCard v-for="task in otherFiltered" :key="task.id" :task="task" :stage-name="stageName.get(task.stage_id ?? '') ?? ''" :scheduled-text="scheduledTextOf(task)" @toggle="toggleTask" @edit="openEdit" @change-status="changeStatus"/>
             </div>
           </section>
         </div>
@@ -350,6 +364,7 @@ onMounted(load);
           <LrInput id="task-due" v-model="form.due_date" label="截止日期" type="date"/>
           <LrInput id="task-minutes" v-model="form.estimated_minutes" label="预计耗时（分钟）" type="number"/>
         </div>
+        <p class="form-hint">截止日期表示最晚完成时间；具体执行日期请在项目执行页或今日计划中安排。</p>
         <div class="form-row">
           <LrSelect id="task-status" v-model="form.status" label="初始状态" :options="statusOptions" placeholder="选择状态"/>
           <LrSelect v-if="!editingTask" id="task-content" v-model="form.project_content_id" label="关联学习内容" :options="contentOptions" placeholder="暂不关联"/>

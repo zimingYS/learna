@@ -25,7 +25,7 @@ import RebuildProjectTabs from "../components/RebuildProjectTabs.vue";
 type Row = {
   link: ProjectContentItem;
   content: ContentItem | null;
-  level: number;
+  level: number | null;
   target: number | null;
   latest: MasteryAssessmentItem | null;
   assessments: MasteryAssessmentItem[];
@@ -72,10 +72,13 @@ const reviewByPc = computed(() => new Map(reviews.value.map((item) => [item.proj
 const rows = computed<Row[]>(() =>
   links.value.map((link) => {
     const items = assessmentByPc.value.get(link.id) ?? [];
-    const latest = currentRecognition(items) ?? items[0] ?? null;
-    const level = latest?.recognized_level ?? 0;
+    const confirmed = currentRecognition(items);
+    const latest = confirmed ?? items[0] ?? null;
+    const level = confirmed?.recognized_level ?? null;
     const previous = items.find((item) => item.id !== latest?.id && item.recognized_level !== null);
-    const trend = previous ? (level > (previous.recognized_level ?? 0) ? "up" : level < (previous.recognized_level ?? 0) ? "down" : "stable") : "stable";
+    const trend = level !== null && previous?.recognized_level !== null && previous?.recognized_level !== undefined
+      ? level > previous.recognized_level ? "up" : level < previous.recognized_level ? "down" : "stable"
+      : "stable";
     return {
       link,
       content: contentById.value.get(link.content_id) ?? null,
@@ -89,9 +92,16 @@ const rows = computed<Row[]>(() =>
   }),
 );
 
-const assessedCount = computed(() => rows.value.filter((row) => row.assessments.length > 0).length);
-const targetAchieved = computed(() => rows.value.filter((row) => row.target !== null && row.level >= row.target).length);
-const weakRows = computed(() => rows.value.filter((row) => row.target !== null && row.level < row.target));
+const assessedCount = computed(
+  () => rows.value.filter((row) => row.assessments.some((item) => item.confirmed_at !== null)).length,
+);
+const unassessedCount = computed(() => rows.value.filter((row) => row.level === null).length);
+const targetAchieved = computed(
+  () => rows.value.filter((row) => row.target !== null && row.level !== null && row.level >= row.target).length,
+);
+const weakRows = computed(
+  () => rows.value.filter((row) => row.target !== null && row.level !== null && row.level < row.target),
+);
 const distribution = computed(() =>
   [0, 1, 2, 3, 4].map((level) => ({level, count: rows.value.filter((row) => row.level === level).length})),
 );
@@ -127,11 +137,16 @@ function rowTitle(row: Row): string {
   return row.content?.title ?? "未命名内容";
 }
 
-function levelTone(level: number): "neutral" | "warning" | "info" | "success" {
+function levelTone(level: number | null): "neutral" | "warning" | "info" | "success" {
+  if (level === null) return "neutral";
   if (level >= 3) return "success";
   if (level === 2) return "info";
   if (level === 1) return "warning";
   return "neutral";
+}
+
+function displayLevel(level: number | null): string {
+  return level === null ? "尚未评价" : levelLabel(level);
 }
 
 function trendLabel(trend: Row["trend"]): string {
@@ -240,7 +255,7 @@ onMounted(load);
       </div>
 
       <LrCard padding="lg">
-        <div class="section-head"><div><h2>掌握度等级分布</h2><p>L0 独立统计，不混入正式掌握等级。</p></div><span class="lr-caption">评价覆盖率 {{ rows.length ? Math.round((assessedCount / rows.length) * 100) : 0 }}%</span></div>
+        <div class="section-head"><div><h2>掌握度等级分布</h2><p>L0 独立统计；尚未评价的内容不进入等级分布。</p></div><span class="lr-caption">尚未评价 {{ unassessedCount }} 项 · 评价覆盖率 {{ rows.length ? Math.round((assessedCount / rows.length) * 100) : 0 }}%</span></div>
         <div class="distribution">
           <div v-for="item in distribution" :key="item.level" class="distribution-row">
             <span class="distribution-label">{{ MASTERY_LEVEL_LABELS[item.level] }}</span>
@@ -272,7 +287,7 @@ onMounted(load);
                 <small>{{ row.content?.description || "暂无内容说明" }}<template v-if="row.latest"> · 最近评价 {{ formatAssessedAt(row.latest.assessed_at).slice(0, 10) }}</template></small>
               </span>
               <span class="mastery-row-meta">
-                <LrBadge :tone="levelTone(row.level)">{{ levelLabel(row.level) }}</LrBadge>
+                <LrBadge :tone="levelTone(row.level)">{{ displayLevel(row.level) }}</LrBadge>
                 <span class="lr-caption">目标 {{ row.target === null ? "未设置" : levelLabel(row.target) }}</span>
                 <span :class="['trend', `trend--${row.trend}`]">{{ trendLabel(row.trend) }}</span>
                 <span class="lr-caption">{{ reviewLabel(row) }}</span>
@@ -288,7 +303,7 @@ onMounted(load);
       <template v-if="selectedRow">
         <section class="detail-section">
           <div class="detail-basic">
-            <div><span class="lr-caption">当前等级</span><strong>{{ levelLabel(selectedRow.level) }}</strong></div>
+            <div><span class="lr-caption">当前等级</span><strong>{{ displayLevel(selectedRow.level) }}</strong></div>
             <div><span class="lr-caption">目标等级</span><strong>{{ selectedRow.target === null ? "未设置" : levelLabel(selectedRow.target) }}</strong></div>
             <div><span class="lr-caption">累计评价</span><strong>{{ selectedRow.assessments.length }} 次</strong></div>
             <div><span class="lr-caption">最近评价</span><strong>{{ selectedRow.latest ? formatAssessedAt(selectedRow.latest.assessed_at) : "暂无" }}</strong></div>
@@ -299,7 +314,7 @@ onMounted(load);
           <div class="evaluation-grid">
             <div><span class="lr-caption">自我评价</span><strong>{{ selectedRow.latest?.self_level !== null && selectedRow.latest?.self_level !== undefined ? levelLabel(selectedRow.latest.self_level) : "暂无" }}</strong></div>
             <div><span class="lr-caption">系统评价</span><strong>{{ selectedRow.latest?.system_level !== null && selectedRow.latest?.system_level !== undefined ? levelLabel(selectedRow.latest.system_level) : "暂无" }}</strong></div>
-            <div><span class="lr-caption">当前认定</span><strong>{{ levelLabel(selectedRow.level) }}</strong></div>
+            <div><span class="lr-caption">当前认定</span><strong>{{ displayLevel(selectedRow.level) }}</strong></div>
           </div>
           <p class="lr-caption">自我评价只是最终评价的输入之一，不会直接覆盖当前认定。</p>
         </section>

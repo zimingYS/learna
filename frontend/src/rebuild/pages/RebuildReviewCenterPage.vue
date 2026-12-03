@@ -130,8 +130,10 @@ const visibleRecords = computed(() => {
   });
 });
 const pendingCount = computed(() => pendingItems.value.length);
-const progressDone = computed(() => todayRecords.value.length);
-const progressTotal = computed(() => Math.max(todayItems.value.length + overdueItems.value.length, 1));
+const todayRecordedItemIds = computed(() => new Set(todayRecords.value.map((row) => row.item.id)));
+const progressDone = computed(() => todayRecordedItemIds.value.size);
+// 原始今日计划 = 当前仍待办 + 今天已完成（可能已被重新调度到未来）的复习项，避免完成后分母消失。
+const progressTotal = computed(() => Math.max(pendingItems.value.length + progressDone.value, 1));
 const progressPercent = computed(() => Math.min(100, Math.round((progressDone.value / progressTotal.value) * 100)));
 const projectDistribution = computed(() => {
   const map = new Map<string, number>();
