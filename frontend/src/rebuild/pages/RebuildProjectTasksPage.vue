@@ -1,0 +1,402 @@
+<script setup lang="ts">
+import {computed, onMounted, ref} from "vue";
+import {useRoute} from "vue-router";
+import {fetchContents, fetchProjectContents, type ContentItem, type ProjectContentItem} from "../../api/contents";
+import {addTaskContent} from "../../api/taskContents";
+import {createTask, deleteTask, fetchRoadmaps, fetchStages, fetchTasks, updateTask, type RoadmapItem, type StageItem, type TaskItem, type TaskStatus} from "../../api/planning";
+import {fetchProject, type ProjectItem} from "../../api/projects";
+import {describeError} from "../../api/http";
+import {businessDateOf, businessToday} from "../../lib/business-date";
+import {PRIORITY_LABELS} from "../../views/planning/planning-rules";
+import LrButton from "../components/LrButton.vue";
+import LrCard from "../components/LrCard.vue";
+import LrDialog from "../components/LrDialog.vue";
+import LrEmptyState from "../components/LrEmptyState.vue";
+import LrErrorState from "../components/LrErrorState.vue";
+import LrInput from "../components/LrInput.vue";
+import LrPageHeader from "../components/LrPageHeader.vue";
+import LrSelect from "../components/LrSelect.vue";
+import LrSkeleton from "../components/LrSkeleton.vue";
+import LrStatCard from "../components/LrStatCard.vue";
+import RebuildProjectTabs from "../components/RebuildProjectTabs.vue";
+import RebuildTaskCard from "../components/RebuildTaskCard.vue";
+
+type ViewMode = "list" | "kanban";
+type TaskFilter = "all" | TaskStatus;
+
+const route = useRoute();
+const projectId = computed(() => String(route.params.projectId ?? ""));
+const project = ref<ProjectItem | null>(null);
+const tasks = ref<TaskItem[]>([]);
+const roadmaps = ref<RoadmapItem[]>([]);
+const stages = ref<StageItem[]>([]);
+const projectContents = ref<ProjectContentItem[]>([]);
+const contents = ref<ContentItem[]>([]);
+const loading = ref(true);
+const error = ref("");
+const statusFilter = ref<TaskFilter>("all");
+const search = ref("");
+const viewMode = ref<ViewMode>("list");
+const dragTaskId = ref("");
+const taskDialogOpen = ref(false);
+const editingTask = ref<TaskItem | null>(null);
+const deleteTarget = ref<TaskItem | null>(null);
+const saving = ref(false);
+const form = ref({
+  title: "",
+  description: "",
+  stage_id: "",
+  priority: "3",
+  due_date: "",
+  estimated_minutes: "60",
+  status: "todo" as TaskStatus,
+  project_content_id: "",
+});
+
+const today = businessToday();
+const activeRoadmap = computed(() => roadmaps.value.find((item) => item.status === "active") ?? null);
+const stageOptions = computed(() => [
+  {value: "", label: "不指定阶段"},
+  ...stages.value.map((stage) => ({value: stage.id, label: stage.name})),
+]);
+const priorityOptions = Array.from({length: 5}, (_, index) => ({value: String(index + 1), label: PRIORITY_LABELS[index + 1] ?? `P${index + 1}`}));
+const statusOptions = [
+  {value: "todo", label: "待开始"},
+  {value: "in_progress", label: "进行中"},
+  {value: "blocked", label: "阻塞"},
+  {value: "completed", label: "已完成"},
+  {value: "cancelled", label: "已取消"},
+];
+const contentTitle = computed(() => new Map(contents.value.map((item) => [item.id, item.title])));
+const contentOptions = computed(() => [
+  {value: "", label: "暂不关联学习内容"},
+  ...projectContents.value.map((item) => ({
+    value: item.id,
+    label: contentTitle.value.get(item.content_id) ?? "未命名内容",
+  })),
+]);
+const stageName = computed(() => new Map(stages.value.map((stage) => [stage.id, stage.name])));
+
+const activeTasks = computed(() => tasks.value.filter((task) => task.status !== "cancelled"));
+const unfinishedCount = computed(() => activeTasks.value.filter((task) => task.status !== "completed").length);
+const todayTasks = computed(() => activeTasks.value.filter((task) => task.due_at && businessDateOf(task.due_at) === today));
+const overdueCount = computed(() => activeTasks.value.filter((task) => task.due_at && businessDateOf(task.due_at) < today && task.status !== "completed").length);
+const weekDoneCount = computed(() => {
+  const now = new Date(`${today}T00:00:00+08:00`);
+  const monday = new Date(now);
+  monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+  return tasks.value.filter((task) => {
+    if (task.status !== "completed" || !task.completed_at) return false;
+    const completedDate = businessDateOf(task.completed_at);
+    return completedDate >= monday.toISOString().slice(0, 10) && completedDate <= today;
+  }).length;
+});
+
+const filteredTasks = computed(() => {
+  const query = search.value.trim().toLowerCase();
+  return tasks.value.filter((task) => {
+    if (statusFilter.value !== "all" && task.status !== statusFilter.value) return false;
+    if (query === "") return true;
+    return task.title.toLowerCase().includes(query) || (task.description ?? "").toLowerCase().includes(query);
+  });
+});
+const todayFiltered = computed(() => filteredTasks.value.filter((task) => task.due_at && businessDateOf(task.due_at) === today));
+const otherFiltered = computed(() => filteredTasks.value.filter((task) => !task.due_at || businessDateOf(task.due_at) !== today));
+
+const kanbanColumns = computed(() => [
+  {key: "todo", label: "待开始", statuses: ["todo", "blocked"] as TaskStatus[]},
+  {key: "in_progress", label: "进行中", statuses: ["in_progress"] as TaskStatus[]},
+  {key: "completed", label: "已完成", statuses: ["completed"] as TaskStatus[]},
+].map((column) => ({...column, tasks: filteredTasks.value.filter((task) => column.statuses.includes(task.status))})));
+
+const filterTabs: {value: TaskFilter; label: string}[] = [
+  {value: "all", label: "全部"},
+  {value: "todo", label: "待开始"},
+  {value: "in_progress", label: "进行中"},
+  {value: "completed", label: "已完成"},
+];
+
+function openCreate(): void {
+  editingTask.value = null;
+  form.value = {title: "", description: "", stage_id: stages.value[0]?.id ?? "", priority: "3", due_date: today, estimated_minutes: "60", status: "todo", project_content_id: ""};
+  taskDialogOpen.value = true;
+}
+
+function openEdit(task: TaskItem): void {
+  editingTask.value = task;
+  form.value = {
+    title: task.title,
+    description: task.description ?? "",
+    stage_id: task.stage_id ?? "",
+    priority: String(task.priority),
+    due_date: task.due_at ? businessDateOf(task.due_at) : "",
+    estimated_minutes: task.estimated_minutes === null ? "" : String(task.estimated_minutes),
+    status: task.status,
+    project_content_id: "",
+  };
+  taskDialogOpen.value = true;
+}
+
+async function saveTask(): Promise<void> {
+  if (saving.value) return;
+  if (form.value.title.trim() === "") {
+    error.value = "请输入任务名称";
+    return;
+  }
+  saving.value = true;
+  error.value = "";
+  try {
+    const input = {
+      title: form.value.title.trim(),
+      description: form.value.description.trim() || undefined,
+      stage_id: form.value.stage_id || null,
+      priority: Number(form.value.priority),
+      due_at: form.value.due_date ? `${form.value.due_date}T23:59:00+08:00` : undefined,
+      estimated_minutes: form.value.estimated_minutes ? Number(form.value.estimated_minutes) : undefined,
+    };
+    const saved = editingTask.value
+      ? await updateTask(projectId.value, editingTask.value.id, {...input, status: form.value.status})
+      : await createTask(projectId.value, input);
+
+    if (!editingTask.value) {
+      if (form.value.status !== "todo") {
+        await updateTask(projectId.value, saved.id, {status: form.value.status});
+      }
+      if (form.value.project_content_id !== "") {
+        await addTaskContent(projectId.value, saved.id, {
+          project_content_id: form.value.project_content_id,
+          relation_type: "required",
+          sequence_no: 1,
+        });
+      }
+    }
+    taskDialogOpen.value = false;
+    await load();
+  } catch (cause: unknown) {
+    error.value = describeError(cause);
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function toggleTask(task: TaskItem): Promise<void> {
+  await changeStatus(task, task.status === "completed" ? "todo" : "completed");
+}
+
+async function changeStatus(task: TaskItem, status: TaskStatus): Promise<void> {
+  try {
+    await updateTask(projectId.value, task.id, {status});
+    await load();
+  } catch (cause: unknown) {
+    error.value = describeError(cause);
+  }
+}
+
+async function dropTask(status: TaskStatus): Promise<void> {
+  const task = tasks.value.find((item) => item.id === dragTaskId.value);
+  dragTaskId.value = "";
+  if (!task) return;
+  if (task.status === status) return;
+  await changeStatus(task, status);
+}
+
+async function confirmDelete(): Promise<void> {
+  if (!deleteTarget.value) return;
+  try {
+    await deleteTask(projectId.value, deleteTarget.value.id);
+    deleteTarget.value = null;
+    await load();
+  } catch (cause: unknown) {
+    error.value = describeError(cause);
+  }
+}
+
+async function load(): Promise<void> {
+  loading.value = true;
+  error.value = "";
+  try {
+    const [projectData, taskData, roadmapData, contentData, contentList] = await Promise.all([
+      fetchProject(projectId.value),
+      fetchTasks(projectId.value, {page: 1, page_size: 200}),
+      fetchRoadmaps(projectId.value, 1, 20),
+      fetchProjectContents({project_id: projectId.value, page: 1, page_size: 100}),
+      fetchContents({page: 1, page_size: 100}),
+    ]);
+    project.value = projectData;
+    tasks.value = taskData.items;
+    roadmaps.value = roadmapData.items;
+    projectContents.value = contentData.items;
+    contents.value = contentList.items;
+    if (activeRoadmap.value) {
+      stages.value = (await fetchStages(projectId.value, activeRoadmap.value.id)).items;
+    } else {
+      stages.value = [];
+    }
+  } catch (cause: unknown) {
+    error.value = describeError(cause);
+  } finally {
+    loading.value = false;
+  }
+}
+
+onMounted(load);
+</script>
+
+<template>
+  <div class="lr-page">
+    <div v-if="loading" class="task-loading">
+      <LrSkeleton :height="22" width="180px"/>
+      <LrSkeleton :height="100" width="100%"/>
+      <LrSkeleton :height="260" width="100%"/>
+    </div>
+    <LrErrorState v-else-if="error" :message="error" @retry="load"/>
+    <template v-else-if="project">
+      <LrPageHeader eyebrow="项目任务" title="任务" description="管理当前项目的学习任务与执行计划。">
+        <template #actions>
+          <LrButton variant="primary" @click="openCreate">+ 新建任务</LrButton>
+        </template>
+      </LrPageHeader>
+
+      <RebuildProjectTabs :project-id="project.id"/>
+
+      <div class="task-stats">
+        <LrStatCard label="未完成" :value="unfinishedCount" hint="不含已完成与已取消" tone="info"/>
+        <LrStatCard label="今日任务" :value="todayTasks.length" hint="今天截止的任务"/>
+        <LrStatCard label="已逾期" :value="overdueCount" hint="需要优先处理" :tone="overdueCount > 0 ? 'danger' : 'neutral'"/>
+        <LrStatCard label="本周完成" :value="weekDoneCount" hint="本周已完成任务" tone="success"/>
+      </div>
+
+      <LrCard padding="lg" class="task-panel">
+        <div class="task-toolbar">
+          <div class="filter-tabs" role="tablist" aria-label="任务状态筛选">
+            <button
+              v-for="tab in filterTabs"
+              :key="tab.value"
+              :class="['filter-tab', {'filter-tab--active': statusFilter === tab.value}]"
+              type="button"
+              role="tab"
+              :aria-selected="statusFilter === tab.value"
+              @click="statusFilter = tab.value"
+            >
+              {{ tab.label }}
+            </button>
+          </div>
+          <div class="toolbar-right">
+            <input v-model="search" class="task-search" type="search" placeholder="搜索任务名称" aria-label="搜索任务名称">
+            <div class="view-switch" role="group" aria-label="任务视图">
+              <button :class="{'view-switch__active': viewMode === 'list'}" type="button" @click="viewMode = 'list'">列表</button>
+              <button :class="{'view-switch__active': viewMode === 'kanban'}" type="button" @click="viewMode = 'kanban'">看板</button>
+            </div>
+          </div>
+        </div>
+
+        <LrEmptyState v-if="tasks.length === 0" title="还没有任务" description="创建任务并安排到阶段后开始学习。" compact>
+          <template #actions><LrButton variant="primary" @click="openCreate">新建任务</LrButton></template>
+        </LrEmptyState>
+        <LrEmptyState v-else-if="filteredTasks.length === 0" title="当前筛选下没有任务" description="换个状态或清除搜索条件。" compact/>
+
+        <div v-else-if="viewMode === 'list'" class="task-list-view">
+          <section v-if="todayFiltered.length > 0" class="task-group">
+            <div class="task-group-head"><h3>今日任务</h3><span>{{ todayFiltered.length }}</span></div>
+            <div class="task-stack">
+              <RebuildTaskCard v-for="task in todayFiltered" :key="task.id" :task="task" :stage-name="stageName.get(task.stage_id ?? '') ?? ''" @toggle="toggleTask" @edit="openEdit" @change-status="changeStatus"/>
+            </div>
+          </section>
+          <section v-if="otherFiltered.length > 0" class="task-group">
+            <div class="task-group-head"><h3>其他任务</h3><span>{{ otherFiltered.length }}</span></div>
+            <div class="task-stack">
+              <RebuildTaskCard v-for="task in otherFiltered" :key="task.id" :task="task" :stage-name="stageName.get(task.stage_id ?? '') ?? ''" @toggle="toggleTask" @edit="openEdit" @change-status="changeStatus"/>
+            </div>
+          </section>
+        </div>
+
+        <div v-else class="kanban-view">
+          <section
+            v-for="column in kanbanColumns"
+            :key="column.key"
+            class="kanban-column"
+            @dragover.prevent
+            @drop="dropTask(column.statuses[0])"
+          >
+            <header><h3>{{ column.label }}</h3><span>{{ column.tasks.length }}</span></header>
+            <div class="kanban-stack">
+              <RebuildTaskCard
+                v-for="task in column.tasks"
+                :key="task.id"
+                :task="task"
+                :stage-name="stageName.get(task.stage_id ?? '') ?? ''"
+                variant="kanban"
+                @dragstart="dragTaskId = $event"
+                @toggle="toggleTask"
+                @edit="openEdit"
+                @change-status="changeStatus"
+              />
+              <p v-if="column.tasks.length === 0" class="kanban-empty">拖拽任务到这里</p>
+            </div>
+          </section>
+        </div>
+      </LrCard>
+    </template>
+
+    <LrDialog :open="taskDialogOpen" :title="editingTask ? '编辑任务' : '新建任务'" description="任务归属于当前项目，可按阶段组织并关联学习内容。" width="760px" confirm-label="保存任务" :prevent-close="saving" @close="taskDialogOpen = false" @confirm="saveTask">
+      <div class="task-form">
+        <LrInput id="task-name" v-model="form.title" label="任务名称" required placeholder="例如：学习 Tokio Runtime 运行机制"/>
+        <label class="lr-field"><span class="lr-field__label">任务描述</span><textarea v-model="form.description" class="task-textarea" rows="3" placeholder="填写本次任务需要完成的具体内容"/></label>
+        <div class="form-row">
+          <LrSelect id="task-stage" v-model="form.stage_id" label="所属阶段" :options="stageOptions" placeholder="不指定阶段"/>
+          <LrSelect id="task-priority" v-model="form.priority" label="优先级" :options="priorityOptions" placeholder="选择优先级"/>
+        </div>
+        <div class="form-row">
+          <LrInput id="task-due" v-model="form.due_date" label="截止日期" type="date"/>
+          <LrInput id="task-minutes" v-model="form.estimated_minutes" label="预计耗时（分钟）" type="number"/>
+        </div>
+        <div class="form-row">
+          <LrSelect id="task-status" v-model="form.status" label="初始状态" :options="statusOptions" placeholder="选择状态"/>
+          <LrSelect v-if="!editingTask" id="task-content" v-model="form.project_content_id" label="关联学习内容" :options="contentOptions" placeholder="暂不关联"/>
+        </div>
+        <div v-if="editingTask" class="task-edit-footer">
+          <LrButton size="sm" variant="danger" @click="deleteTarget = editingTask; taskDialogOpen = false">删除任务</LrButton>
+        </div>
+      </div>
+    </LrDialog>
+
+    <LrDialog :open="deleteTarget !== null" title="确认删除任务" :description="deleteTarget ? `删除「${deleteTarget.title}」后无法恢复。` : ''" confirm-label="删除" danger @close="deleteTarget = null" @confirm="confirmDelete"/>
+  </div>
+</template>
+
+<style scoped>
+.task-loading { display: flex; flex-direction: column; gap: 14px; }
+.task-stats { display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.task-panel { margin-top: 2px; }
+.task-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.filter-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; border: 1px solid var(--lr-border-soft); border-radius: var(--lr-radius-sm); background: var(--lr-surface); }
+.filter-tab { min-height: 31px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--lr-ink-secondary); font-size: 12px; cursor: pointer; }
+.filter-tab--active { background: var(--lr-brand-soft); color: var(--lr-brand-strong); font-weight: 500; }
+.toolbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.task-search { width: 210px; min-height: 36px; padding: 0 10px; border: 1px solid var(--lr-border-soft); border-radius: var(--lr-radius-sm); background: var(--lr-surface); color: var(--lr-ink); font-size: 12px; }
+.task-search:focus { border-color: var(--lr-brand); outline: none; box-shadow: 0 0 0 3px var(--lr-focus); }
+.view-switch { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--lr-border-soft); border-radius: var(--lr-radius-sm); background: var(--lr-surface); }
+.view-switch button { min-height: 29px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: var(--lr-ink-secondary); font-size: 11.5px; cursor: pointer; }
+.view-switch__active { background: var(--lr-surface-muted); color: var(--lr-ink) !important; font-weight: 500; }
+.task-list-view { display: flex; flex-direction: column; gap: 18px; margin-top: 16px; }
+.task-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--lr-border-soft); }
+.task-group-head h3 { margin: 0; color: var(--lr-ink); font-size: 12.5px; font-weight: 500; }
+.task-group-head span { color: var(--lr-ink-tertiary); font-size: 11px; }
+.task-stack { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.kanban-view { display: grid; align-items: start; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 16px; }
+.kanban-column { min-height: 180px; padding: 10px; border-radius: var(--lr-radius-sm); background: var(--lr-surface-muted); }
+.kanban-column > header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 2px 2px 8px; }
+.kanban-column h3 { margin: 0; color: var(--lr-ink); font-size: 12px; font-weight: 500; }
+.kanban-column header span { color: var(--lr-ink-tertiary); font-size: 10.5px; }
+.kanban-stack { display: flex; flex-direction: column; gap: 8px; }
+.kanban-empty { padding: 12px 8px; margin: 0; color: var(--lr-ink-tertiary); font-size: 11px; text-align: center; }
+.task-form { display: flex; flex-direction: column; gap: 13px; }
+.form-row { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.lr-field { display: flex; flex-direction: column; gap: 5px; }
+.lr-field__label { color: var(--lr-ink-secondary); font-size: 11.5px; }
+.task-textarea { width: 100%; padding: 9px 10px; border: 1px solid var(--lr-border); border-radius: var(--lr-radius-sm); background: var(--lr-surface); color: var(--lr-ink); font: inherit; font-size: 13px; resize: vertical; }
+.task-textarea:focus { border-color: var(--lr-brand); outline: none; box-shadow: 0 0 0 3px var(--lr-focus); }
+.task-edit-footer { display: flex; justify-content: flex-start; padding-top: 4px; }
+@media (max-width: 1000px) { .task-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kanban-view { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .task-toolbar { align-items: stretch; flex-direction: column; } .toolbar-right { align-items: stretch; flex-direction: column; } .task-search { width: 100%; } .form-row { grid-template-columns: 1fr; } }
+</style>
