@@ -1,297 +1,112 @@
 <script setup lang="ts">
-import {computed, ref} from "vue";
-import {RouterLink} from "vue-router";
-import type {ProjectItem} from "../api/projects";
+import {computed} from "vue";
+import {useRoute} from "vue-router";
 import {useProjectContext} from "../composables/useProjectContext";
-import ProjectFormDialog from "../components/projects/ProjectFormDialog.vue";
-import ProjectNextStepCard from "../components/projects/ProjectNextStepCard.vue";
-import ProjectOverviewCard from "../components/projects/ProjectOverviewCard.vue";
-import ProjectOverviewMetrics from "../components/projects/ProjectOverviewMetrics.vue";
-import ProjectStatusBadge from "../components/projects/ProjectStatusBadge.vue";
-import {useProjectsStore} from "../stores/projects";
-import {
-  IMPORTANCE_LABELS,
-  PROJECT_STATUS_HINTS,
-  PROJECT_TYPE_ICONS,
-  PROJECT_TYPE_LABELS,
-} from "./projects/project-rules";
+import ProjectCurrentStage from "./projects/overview/components/ProjectCurrentStage.vue";
+import ProjectNextAction from "./projects/overview/components/ProjectNextAction.vue";
+import ProjectProgressSummary from "./projects/overview/components/ProjectProgressSummary.vue";
+import ProjectRecentActivity from "./projects/overview/components/ProjectRecentActivity.vue";
+import ProjectReviewReminder from "./projects/overview/components/ProjectReviewReminder.vue";
+import ProjectTodayTasks from "./projects/overview/components/ProjectTodayTasks.vue";
+import {useProjectOverview} from "./projects/overview/useProjectOverview";
 
-const store = useProjectsStore();
+const route = useRoute();
+const {project} = useProjectContext();
+const projectId = computed(() => String(route.params.projectId ?? ""));
 
-const {project, loading, error: loadError, reload} = useProjectContext();
-const notice = ref("");
-const showEdit = ref(false);
+const {
+  loading,
+  error,
+  sessions,
+  todayActivities,
+  roadmap,
+  nextTask,
+  nextTaskContents,
+  currentStage,
+  nextStage,
+  stageDone,
+  stageTotal,
+  weakCount,
+  reviewCounts,
+  metrics,
+} = useProjectOverview(projectId.value);
 
-const iconPaths = computed(() =>
-  project.value ? PROJECT_TYPE_ICONS[project.value.project_type] : [],
-);
-
-function showNotice(message: string): void {
-  notice.value = message;
-}
-
-function handleSaved(updated: ProjectItem): void {
-  project.value = updated;
-  showNotice("项目已保存");
-}
-
+const theoryEnabled = computed(() => project.value?.theory_enabled ?? true);
+const practiceEnabled = computed(() => project.value?.practice_enabled ?? true);
 </script>
 
 <template>
-  <main class="detail-page">
-    <div class="detail-container">
-      <RouterLink class="back-link" to="/projects">
-        <span aria-hidden="true">←</span>
-        返回项目列表
-      </RouterLink>
+  <main class="overview-page">
+    <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
 
-      <p v-if="loading" class="state-block">正在加载项目…</p>
+    <ProjectProgressSummary
+      :metrics="metrics"
+      :theory-enabled="theoryEnabled"
+      :practice-enabled="practiceEnabled"
+      :loading="loading"
+    />
 
-      <section v-else-if="loadError" class="state-block state-block--error" role="alert">
-        <p>{{ loadError }}</p>
-        <button class="ghost-btn" type="button" @click="reload">重试</button>
-      </section>
+    <ProjectCurrentStage
+      :project-id="projectId"
+      :roadmap="roadmap"
+      :stage="currentStage"
+      :next-stage="nextStage"
+      :stage-done="stageDone"
+      :stage-total="stageTotal"
+      :loading="loading"
+    />
 
-      <template v-else-if="project">
-        <header class="detail-header">
-          <div class="title-row">
-            <div class="type-icon">
-              <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
-                   stroke-linejoin="round" stroke-width="1.7" viewBox="0 0 24 24">
-                <path v-for="path in iconPaths" :key="path" :d="path"/>
-              </svg>
-            </div>
+    <ProjectNextAction
+      :project-id="projectId"
+      :task="nextTask"
+      :contents="nextTaskContents"
+      :loading="loading"
+    />
 
-            <div class="title-block">
-              <div class="name-row">
-                <h1>{{ project.name }}</h1>
-                <ProjectStatusBadge :status="project.status"/>
-              </div>
-
-              <p class="subtitle">
-                {{ PROJECT_TYPE_LABELS[project.project_type] }}
-                <span class="dot">·</span>
-                {{ IMPORTANCE_LABELS[project.importance_level] }}
-                <span class="dot">·</span>
-                {{ PROJECT_STATUS_HINTS[project.status] }}
-              </p>
-            </div>
-
-            <div class="header-actions">
-              <RouterLink class="ghost-btn" :to="`/projects/${project.id}/settings`">项目设置</RouterLink>
-              <button class="ghost-btn" type="button" @click="showEdit = true">编辑项目</button>
-            </div>
-          </div>
-        </header>
-
-        <p v-if="notice" class="notice" role="status">{{ notice }}</p>
-
-        <p v-if="store.error" class="error-banner" role="alert">{{ store.error }}</p>
-
-        <ProjectNextStepCard :project-id="project.id"/>
-
-        <ProjectOverviewMetrics :project-id="project.id"/>
-
-        <div class="detail-grid">
-          <ProjectOverviewCard :project="project"/>
-        </div>
-
-        <ProjectFormDialog
-          :open="showEdit"
-          :project="project"
-          @close="showEdit = false"
-          @saved="handleSaved"
-        />
-
-      </template>
+    <div class="overview-bottom">
+      <ProjectTodayTasks
+        :project-id="projectId"
+        :activities="todayActivities"
+        :loading="loading"
+      />
+      <ProjectReviewReminder
+        v-if="theoryEnabled"
+        :project-id="projectId"
+        :due-today="reviewCounts.dueToday"
+        :overdue="reviewCounts.overdue"
+        :weak="weakCount"
+        :loading="loading"
+      />
     </div>
+
+    <ProjectRecentActivity
+      :project-id="projectId"
+      :sessions="sessions"
+      :loading="loading"
+    />
   </main>
 </template>
 
 <style scoped>
-.detail-page {
-  min-height: 100%;
-  color: var(--ink-1);
-}
+.overview-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
 
-.detail-container {
   width: 100%;
   max-width: var(--page-width-m);
   margin: 0 auto;
 }
 
-.back-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-
-  margin-bottom: 18px;
-
-  color: var(--ink-3);
-  font-size: 13px;
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.back-link:hover {
-  color: var(--brand);
-}
-
-.back-link:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 3px;
-}
-
-.state-block {
-  padding: 28px;
-
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-
-  background: var(--surface);
-  color: var(--ink-3);
-  font-size: 14px;
-}
-
-.state-block--error {
-  border-color: var(--rose-line);
-  background: var(--rose-soft);
-  color: var(--rose-ink);
-}
-
-.state-block p {
-  margin: 0 0 14px;
-}
-
-/* ==================== 头部 ==================== */
-
-.detail-header {
-  margin-bottom: 20px;
-}
-
-.title-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-}
-
-.type-icon {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-
-  width: 46px;
-  height: 46px;
-
-  border-radius: 13px;
-
-  background: var(--brand-soft);
-  color: var(--brand);
-}
-
-.type-icon svg {
-  width: 22px;
-  height: 22px;
-}
-
-.title-block {
-  min-width: 0;
-  flex: 1;
-}
-
-.name-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.name-row h1 {
-  margin: 0;
-
-  color: var(--ink-1);
-  font-size: 25px;
-  font-weight: 700;
-  letter-spacing: -0.4px;
-  overflow-wrap: anywhere;
-}
-
-.subtitle {
-  margin: 7px 0 0;
-  color: var(--ink-3);
-  font-size: 13px;
-}
-
-.dot {
-  margin: 0 4px;
-  color: #c3cad6;
-}
-
-.header-actions {
-  display: flex;
-  flex-shrink: 0;
-  gap: 9px;
-}
-
-.ghost-btn,
-.primary-btn {
-  min-height: 38px;
-  padding: 0 16px;
-
-  border-radius: var(--radius-pill);
-
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-
-  transition: background-color 0.2s ease, border-color 0.2s ease;
-}
-
-.ghost-btn {
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  color: var(--ink-2);
-}
-
-.ghost-btn:hover {
-  background: var(--surface-muted);
-}
-
-.primary-btn {
-  border: 1px solid transparent;
-  background: var(--brand);
-  color: #fff;
-}
-
-.primary-btn:hover {
-  background: var(--brand-strong);
-}
-
-.ghost-btn:focus-visible,
-.primary-btn:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
-}
-
-/* ==================== 提示 ==================== */
-
-.notice {
-  padding: 10px 14px;
-  margin: 0 0 16px;
-
-  border: 1px solid var(--success-line);
-  border-radius: 10px;
-
-  background: var(--success-soft);
-  color: var(--success-ink);
-
-  font-size: 13px;
+.overview-bottom {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .error-banner {
   padding: 10px 14px;
-  margin: 0 0 16px;
+  margin: 0;
 
   border: 1px solid var(--rose-line);
   border-radius: 10px;
@@ -302,48 +117,9 @@ function handleSaved(updated: ProjectItem): void {
   font-size: 13px;
 }
 
-/* ==================== 布局 ==================== */
-
-.detail-grid {
-  display: grid;
-  align-items: start;
-  gap: 18px;
-  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
-}
-
-.side-column {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-/* ==================== 模块入口 ==================== */
-
 @media (max-width: 900px) {
-  .detail-grid {
+  .overview-bottom {
     grid-template-columns: 1fr;
-  }
-
-  .title-row {
-    flex-wrap: wrap;
-  }
-
-  .header-actions {
-    width: 100%;
-  }
-
-  .header-actions > button {
-    flex: 1;
-  }
-}
-
-@media (max-width: 600px) {
-  .detail-page {
-    padding: 20px 16px 36px;
-  }
-
-  .card {
-    padding: 18px;
   }
 }
 </style>

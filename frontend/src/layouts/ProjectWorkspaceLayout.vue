@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed} from "vue";
 import {RouterLink, RouterView, useRoute} from "vue-router";
+import type {ProjectItem} from "../api/projects";
 import ProjectNavigation from "../components/navigation/ProjectNavigation.vue";
 import ProjectWorkspaceHeader from "../components/projects/ProjectWorkspaceHeader.vue";
 import {provideProjectContext} from "../composables/useProjectContext";
@@ -10,6 +11,10 @@ const route = useRoute();
 const projectId = computed(() => String(route.params.projectId ?? ""));
 const context = createProjectContext(projectId);
 provideProjectContext(context);
+
+function handleProjectUpdated(updated: ProjectItem): void {
+  context.project.value = updated;
+}
 </script>
 
 <template>
@@ -29,9 +34,9 @@ provideProjectContext(context);
 
     <template v-else-if="context.project.value">
       <ProjectWorkspaceHeader
-        v-if="route.name !== 'project-overview' && route.name !== 'project-settings'"
         :project="context.project.value"
         :loading="context.loading.value"
+        @updated="handleProjectUpdated"
       />
       <ProjectNavigation :project="context.project.value"/>
       <RouterView :key="`${projectId}:${route.path}`"/>

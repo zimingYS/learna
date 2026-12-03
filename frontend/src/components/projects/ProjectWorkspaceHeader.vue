@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import {computed} from "vue";
-import {RouterLink} from "vue-router";
+import {computed, ref} from "vue";
+import {RouterLink, useRoute} from "vue-router";
 import type {ProjectItem} from "../../api/projects";
 import PageHeader from "../ui/PageHeader.vue";
+import ProjectFormDialog from "./ProjectFormDialog.vue";
 import {
   daysUntil,
+  IMPORTANCE_LABELS,
   PROJECT_STATUS_LABELS,
   PROJECT_TYPE_LABELS,
 } from "../../views/projects/project-rules";
@@ -13,6 +15,13 @@ const props = defineProps<{
   project: ProjectItem;
   loading: boolean;
 }>();
+
+const emit = defineEmits<{updated: [project: ProjectItem]}>();
+
+const route = useRoute();
+const showEdit = ref(false);
+
+const showSettings = computed(() => route.name !== "project-settings");
 
 const deadlineText = computed(() => {
   if (props.project.deadline_at === null) {
@@ -28,11 +37,10 @@ const deadlineText = computed(() => {
   return days === 0 ? "今天截止" : `距截止 ${days} 天`;
 });
 
-const moduleText = computed(() => {
-  const theory = props.project.theory_enabled ? "理论开启" : "理论关闭";
-  const practice = props.project.practice_enabled ? "实践开启" : "实践关闭";
-  return `${theory} · ${practice}`;
-});
+function handleSaved(updated: ProjectItem): void {
+  showEdit.value = false;
+  emit("updated", updated);
+}
 </script>
 
 <template>
@@ -50,20 +58,33 @@ const moduleText = computed(() => {
       <span aria-hidden="true">·</span>
       {{ PROJECT_STATUS_LABELS[project.status] }}
       <span aria-hidden="true">·</span>
-      {{ deadlineText }}
+      {{ IMPORTANCE_LABELS[project.importance_level] }}
       <span aria-hidden="true">·</span>
-      {{ moduleText }}
+      {{ deadlineText }}
     </p>
 
     <template #actions>
-      <RouterLink
-        class="pf-btn pf-btn--ghost settings-link"
-        :to="`/projects/${project.id}/settings`"
-      >
-        项目设置
-      </RouterLink>
+      <div class="header-actions">
+        <button class="pf-btn pf-btn--ghost" type="button" @click="showEdit = true">
+          编辑项目
+        </button>
+        <RouterLink
+          v-if="showSettings"
+          class="pf-btn pf-btn--ghost settings-link"
+          :to="`/projects/${project.id}/settings`"
+        >
+          项目设置
+        </RouterLink>
+      </div>
     </template>
   </PageHeader>
+
+  <ProjectFormDialog
+    :open="showEdit"
+    :project="project"
+    @close="showEdit = false"
+    @saved="handleSaved"
+  />
 </template>
 
 <style scoped>
@@ -97,6 +118,12 @@ const moduleText = computed(() => {
   margin: 8px 0 0;
   color: var(--ink-3);
   font-size: var(--text-micro);
+}
+
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .settings-link {

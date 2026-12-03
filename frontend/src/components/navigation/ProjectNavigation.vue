@@ -16,23 +16,22 @@ interface NavItem {
 
 const items = computed<NavItem[]>(() => [
   {label: "概览", segment: "", enabled: true},
-  {label: "规划推进", segment: "planning", enabled: true},
-  {label: "学习内容", segment: "contents", enabled: props.project.theory_enabled},
-  {label: "学习执行", segment: "execution", enabled: true},
+  {label: "规划", segment: "planning", enabled: true},
+  {label: "内容", segment: "contents", enabled: props.project.theory_enabled},
+  {label: "执行", segment: "execution", enabled: true},
   {
-    label: "掌握与复习",
+    label: "反馈",
     segment: "mastery",
     aliases: ["reviews"],
     enabled: props.project.theory_enabled,
   },
   {
-    label: "练习与成果",
+    label: "练习成果",
     segment: "practice",
     aliases: ["artifacts"],
     enabled: props.project.practice_enabled,
   },
-  {label: "项目分析", segment: "analytics", enabled: true},
-  {label: "项目设置", segment: "settings", enabled: true},
+  {label: "分析", segment: "analytics", enabled: true},
 ]);
 
 function path(segment: string): string {

@@ -9,7 +9,7 @@ import {
   PROJECT_TYPE_LABELS,
 } from "../../views/projects/project-rules";
 
-const props = defineProps<{ project: ProjectItem }>();
+const props = defineProps<{project: ProjectItem; title?: string}>();
 
 const deadlineText = computed(() => {
   if (props.project.deadline_type === "none") {
@@ -32,7 +32,7 @@ const deadlineText = computed(() => {
 
 <template>
   <section class="card" aria-labelledby="overview-title">
-    <h2 id="overview-title">项目概览</h2>
+    <h2 id="overview-title">{{ title ?? "项目概览" }}</h2>
 
     <p v-if="project.description" class="description">{{ project.description }}</p>
     <p v-else class="description description--empty">还没有填写项目描述。</p>

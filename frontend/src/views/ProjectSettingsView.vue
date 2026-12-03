@@ -1,19 +1,18 @@
 <script setup lang="ts">
-import {computed, ref} from "vue";
-import {RouterLink, useRoute, useRouter} from "vue-router";
+import {ref} from "vue";
+import {useRouter} from "vue-router";
 import type {ProjectAction, ProjectItem} from "../api/projects";
 import {useProjectContext} from "../composables/useProjectContext";
 import ExtendDeadlineDialog from "../components/projects/ExtendDeadlineDialog.vue";
 import ProjectFormDialog from "../components/projects/ProjectFormDialog.vue";
 import ProjectDangerCard from "../components/projects/ProjectDangerCard.vue";
 import ProjectLifecycleCard from "../components/projects/ProjectLifecycleCard.vue";
+import ProjectOverviewCard from "../components/projects/ProjectOverviewCard.vue";
 import ProjectSchedulingPanel from "../components/projects/ProjectSchedulingPanel.vue";
-import ProjectStatusBadge from "../components/projects/ProjectStatusBadge.vue";
 import PurgeProjectDialog from "../components/projects/PurgeProjectDialog.vue";
 import {useProjectsStore} from "../stores/projects";
-import {PROJECT_ACTION_LABELS, PROJECT_TYPE_LABELS} from "./projects/project-rules";
+import {PROJECT_ACTION_LABELS} from "./projects/project-rules";
 
-const route = useRoute();
 const router = useRouter();
 const store = useProjectsStore();
 const {project, loading, error, reload} = useProjectContext();
@@ -23,8 +22,6 @@ const showExtend = ref(false);
 const showPurge = ref(false);
 const actionPending = ref<ProjectAction | null>(null);
 const notice = ref("");
-
-const projectId = computed(() => String(route.params.projectId ?? ""));
 
 async function handleAction(action: ProjectAction): Promise<void> {
   if (!project.value || actionPending.value !== null) {
@@ -75,7 +72,6 @@ function handleSaved(updated: ProjectItem): void {
 
 <template>
   <main class="settings-page">
-    <RouterLink class="back-link" :to="`/projects/${projectId}`">← 返回项目概览</RouterLink>
 
     <p v-if="loading" class="state">正在加载项目…</p>
     <section v-else-if="error" class="error" role="alert">
@@ -86,10 +82,9 @@ function handleSaved(updated: ProjectItem): void {
     <template v-else-if="project">
       <header class="settings-header">
         <div>
-          <h1>项目设置</h1>
-          <p>{{ project.name }} · {{ PROJECT_TYPE_LABELS[project.project_type] }}</p>
+          <h1 class="page-title--compact">项目设置</h1>
+          <p>生命周期、调度策略与只读项目资料。</p>
         </div>
-        <ProjectStatusBadge :status="project.status"/>
       </header>
 
       <p v-if="notice" class="notice" role="status">{{ notice }}</p>
@@ -103,6 +98,8 @@ function handleSaved(updated: ProjectItem): void {
           <button class="pf-btn pf-btn--ghost" type="button" @click="showExtend = true">修改截止日期</button>
         </div>
       </section>
+
+      <ProjectOverviewCard :project="project" title="项目信息与只读元数据"/>
 
       <ProjectLifecycleCard
         :pending-action="actionPending"
@@ -140,16 +137,8 @@ function handleSaved(updated: ProjectItem): void {
 <style scoped>
 .settings-page {
   width: 100%;
-  max-width: 980px;
+  max-width: var(--page-width-m);
   margin: 0 auto;
-}
-
-.back-link {
-  display: inline-flex;
-  margin-bottom: 18px;
-  color: var(--ink-3);
-  font-size: 13px;
-  text-decoration: none;
 }
 
 .settings-header {
@@ -165,6 +154,10 @@ function handleSaved(updated: ProjectItem): void {
   color: var(--ink-1);
   font-size: 27px;
   font-weight: 720;
+}
+
+.settings-header h1.page-title--compact {
+  font-size: 20px;
 }
 
 .settings-header p {
