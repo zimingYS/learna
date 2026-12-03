@@ -33,6 +33,7 @@ const preset = ref<SessionPreset | null>(null);
 const startContext = ref<SessionStartContext | null>(null);
 const notice = ref("");
 const linkError = ref("");
+const restoredTimerDraft = ref(false);
 
 function openCreate(): void {
   editing.value = null;
@@ -64,6 +65,23 @@ function openFromTimer(snapshot: TimerSnapshot): void {
 
 async function openItem(id: string): Promise<void> {
   await store.select(id);
+}
+
+function keepTimerDraft(): void {
+  restoredTimerDraft.value = false;
+}
+
+function finishTimerDraft(): void {
+  const snapshot = store.timerSnapshot();
+  if (snapshot) {
+    openFromTimer(snapshot);
+  }
+  restoredTimerDraft.value = false;
+}
+
+function discardTimerDraft(): void {
+  store.resetTimer();
+  restoredTimerDraft.value = false;
 }
 
 async function onSaved(id: string): Promise<void> {
@@ -99,6 +117,7 @@ async function remove(id: string): Promise<void> {
 
 onMounted(async () => {
   startContext.value = parseSessionStartQuery(route.query);
+  restoredTimerDraft.value = store.timerStarted && route.query.create !== "1";
   const scopedProject = startContext.value.projectId || projectId;
 
   if (scopedProject !== "") {
@@ -132,6 +151,26 @@ onMounted(async () => {
           </p>
         </div>
       </header>
+
+      <section v-if="restoredTimerDraft" class="draft-banner" role="status">
+        <div>
+          <strong>检测到未提交的计时草稿</strong>
+          <p>
+            草稿只保存在本机。若页面曾关闭，当前时长会包含离开期间的时间，请核对后再保存。
+          </p>
+        </div>
+        <div class="draft-actions">
+          <button class="pf-btn pf-btn--ghost" type="button" @click="keepTimerDraft">
+            继续计时
+          </button>
+          <button class="pf-btn pf-btn--primary" type="button" @click="finishTimerDraft">
+            结束并核对
+          </button>
+          <button class="pf-btn pf-btn--ghost" type="button" @click="discardTimerDraft">
+            丢弃草稿
+          </button>
+        </div>
+      </section>
 
       <p v-if="store.error" class="error-banner" role="alert">{{ store.error }}</p>
       <p v-if="linkError" class="error-banner" role="alert">{{ linkError }}</p>
@@ -234,6 +273,46 @@ onMounted(async () => {
 
   font-size: 13px;
   line-height: 1.6;
+}
+
+.draft-banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+
+  padding: 14px 16px;
+  margin: 0 0 16px;
+
+  border: 1px solid var(--amber-line);
+  border-radius: var(--radius-md);
+
+  background: var(--amber-soft);
+  color: var(--amber-ink);
+}
+
+.draft-banner strong {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.draft-banner p {
+  margin: 5px 0 0;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.draft-actions {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 760px) {
+  .draft-banner {
+    flex-direction: column;
+  }
 }
 
 .sessions-body {

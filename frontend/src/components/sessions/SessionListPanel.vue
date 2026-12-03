@@ -115,7 +115,9 @@ function clearRange(): void {
             </span>
 
             <span class="card-foot">
-              <span class="card-duration">{{ formatMinutes(item.duration_minutes) }}</span>
+              <span class="card-duration">
+                {{ item.duration_minutes === 0 ? "0 分钟 · 未计有效时长" : formatMinutes(item.duration_minutes) }}
+              </span>
               <span class="card-project">{{ store.projectName(item.primary_project_id) }}</span>
               <span class="card-created">{{ formatDateTime(item.created_at) }} 录入</span>
             </span>
