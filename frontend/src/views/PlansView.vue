@@ -19,7 +19,14 @@ import {
 import ActivityFormDialog from "../components/schedule/ActivityFormDialog.vue";
 import ActivityListPanel from "../components/schedule/ActivityListPanel.vue";
 import DailyGoalPanel from "../components/schedule/DailyGoalPanel.vue";
-import {formatDateLabel, todayShanghai} from "./schedule/schedule-rules";
+import {
+  ACTIVITY_TYPE_LABELS,
+  formatDateLabel,
+  formatMinutes,
+  formatTimeRange,
+  STATUS_LABELS,
+  todayShanghai,
+} from "./schedule/schedule-rules";
 import {activityStartContext, sessionStartPath} from "./sessions/session-start";
 import {useRefreshStore} from "../stores/refresh";
 
@@ -49,6 +56,14 @@ const plannedMinutes = computed(() =>
 );
 const completedCount = computed(
   () => activities.value.filter((item) => item.status === "completed").length,
+);
+
+const timelineActivities = computed(() =>
+  [...activities.value]
+    .filter((item) => item.status !== "cancelled")
+    .sort((left, right) =>
+      (left.starts_at ?? "9999").localeCompare(right.starts_at ?? "9999"),
+    ),
 );
 
 const projectNames = computed<Record<string, string>>(() =>
@@ -236,6 +251,29 @@ async function onSaved(): Promise<void> {
         <span>待安排 <strong>{{ unscheduledTasks.length }}</strong> 项</span>
       </section>
 
+      <section v-if="timelineActivities.length > 0" class="timeline-panel">
+        <header>
+          <h2>今日时间轴</h2>
+          <p>按开始时间排序；未填写时间的活动排在最后。</p>
+        </header>
+        <ol class="timeline">
+          <li v-for="item in timelineActivities" :key="item.id">
+            <span class="timeline-time">{{ formatTimeRange(item.starts_at, item.ends_at) }}</span>
+            <span class="timeline-axis" aria-hidden="true"><span class="timeline-dot"/></span>
+            <div class="timeline-body">
+              <span class="timeline-title">
+                {{ item.title ?? ACTIVITY_TYPE_LABELS[item.activity_type] }}
+              </span>
+              <span class="timeline-meta">
+                {{ item.project_id ? projectNames[item.project_id] ?? "未知项目" : "未归属项目" }}
+                · {{ formatMinutes(item.planned_minutes) }}
+                · {{ STATUS_LABELS[item.status] }}
+              </span>
+            </div>
+          </li>
+        </ol>
+      </section>
+
       <section v-if="hasUnscheduled" class="queue-panel">
         <h2>待安排任务</h2>
         <p>尚未进入计划的待开始任务，可直接安排到所选日期。</p>
@@ -356,5 +394,111 @@ async function onSaved(): Promise<void> {
   color: var(--ink-2);
   font-size: 13px;
   font-weight: 600;
+}
+
+.timeline-panel {
+  padding: 20px 22px;
+
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+
+  background: var(--surface);
+}
+
+.timeline-panel header h2 {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.timeline-panel header p {
+  margin: 5px 0 0;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.timeline {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline li {
+  display: flex;
+  gap: 12px;
+  padding-bottom: 16px;
+}
+
+.timeline li:last-child {
+  padding-bottom: 0;
+}
+
+.timeline-time {
+  width: 120px;
+  flex-shrink: 0;
+  text-align: right;
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+.timeline-axis {
+  position: relative;
+  display: flex;
+  width: 12px;
+  flex-shrink: 0;
+  justify-content: center;
+}
+
+.timeline-axis::before {
+  position: absolute;
+  top: 4px;
+  bottom: -16px;
+
+  width: 2px;
+
+  background: var(--line);
+  content: "";
+}
+
+.timeline li:last-child .timeline-axis::before {
+  bottom: 4px;
+}
+
+.timeline-dot {
+  z-index: 1;
+
+  width: 9px;
+  height: 9px;
+  margin-top: 5px;
+
+  border-radius: 50%;
+
+  background: var(--brand);
+}
+
+.timeline-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.timeline-title {
+  display: block;
+  color: var(--ink-1);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.timeline-meta {
+  display: block;
+  margin-top: 3px;
+  color: var(--ink-4);
+  font-size: 11.5px;
+}
+
+@media (max-width: 760px) {
+  .timeline-time {
+    width: 88px;
+  }
 }
 </style>

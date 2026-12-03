@@ -4,6 +4,7 @@ import {useRoute} from "vue-router";
 
 import AssessmentHistory from "../components/mastery/AssessmentHistory.vue";
 import LevelBadge from "../components/mastery/LevelBadge.vue";
+import ProjectSectionTabs from "../components/projects/ProjectSectionTabs.vue";
 import {useMasteryStore} from "../stores/mastery";
 import {CONTENT_TYPE_LABELS, PROJECT_STATUS_LABELS} from "./contents/contents-rules";
 import {
@@ -17,6 +18,11 @@ const route = useRoute();
 const store = useMasteryStore();
 const projectId =
   typeof route.params.projectId === "string" ? route.params.projectId : "";
+
+const sectionTabs = [
+  {label: "掌握", to: `/projects/${projectId}/mastery`},
+  {label: "复习", to: `/projects/${projectId}/reviews`},
+];
 
 const formLevel = ref<number | null>(null);
 const formReason = ref("");
@@ -168,6 +174,7 @@ async function onReject(id: string): Promise<void> {
 <template>
   <main class="mastery-page">
     <div class="mastery-container">
+      <ProjectSectionTabs v-if="projectId" :items="sectionTabs"/>
       <header class="page-header">
         <div>
           <h1 :class="{'page-title--compact': projectId !== ''}">掌握度评价</h1>

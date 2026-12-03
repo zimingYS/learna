@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import {onMounted, ref} from "vue";
-import {useRoute} from "vue-router";
+import {computed, onMounted, ref} from "vue";
+import {RouterLink, useRoute} from "vue-router";
 import type {ContentDetailItem} from "../api/contents";
 import ContentDetailPanel from "../components/contents/ContentDetailPanel.vue";
 import ContentFormDialog from "../components/contents/ContentFormDialog.vue";
@@ -16,6 +16,8 @@ const store = useContentsStore();
 
 const formOpen = ref(false);
 const editing = ref<ContentDetailItem | null>(null);
+const isEmpty = computed(() => !store.loading && store.items.length === 0);
+const hasKeyword = computed(() => store.keyword.trim() !== "");
 
 function openCreate(): void {
   editing.value = null;
@@ -74,7 +76,20 @@ onMounted(async () => {
         <button class="hint-close" type="button" @click="store.clearHints()">知道了</button>
       </section>
 
-      <div class="contents-body">
+      <section v-if="isEmpty" class="empty-library">
+        <h2>{{ hasKeyword ? "没有找到匹配的内容" : "知识库还是空的" }}</h2>
+        <p v-if="hasKeyword">换一个关键词，或直接新建一份内容。</p>
+        <p v-else>
+          先创建一份内容，或从题库导入题目作为知识资产。项目引用内容后，各自维护学习状态。
+        </p>
+        <div class="empty-actions">
+          <button class="pf-btn pf-btn--primary" type="button" @click="openCreate">新建内容</button>
+          <RouterLink class="pf-btn pf-btn--ghost" to="/questions">去题库</RouterLink>
+          <RouterLink class="pf-btn pf-btn--ghost" to="/projects">去我的项目</RouterLink>
+        </div>
+      </section>
+
+      <div v-else class="contents-body">
         <article class="column-card">
           <ContentTreePanel @create="openCreate" @open="openItem"/>
         </article>
@@ -222,6 +237,43 @@ onMounted(async () => {
   font-family: inherit;
   font-size: 12px;
   cursor: pointer;
+}
+
+.empty-library {
+  padding: 44px 28px;
+
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+
+  background: var(--surface);
+  text-align: center;
+}
+
+.empty-library h2 {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.empty-library p {
+  max-width: 58ch;
+  margin: 9px auto 0;
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.empty-library .empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.empty-library .empty-actions .pf-btn {
+  text-decoration: none;
 }
 
 .contents-body {

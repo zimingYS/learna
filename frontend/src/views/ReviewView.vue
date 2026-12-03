@@ -3,6 +3,7 @@ import {computed, onMounted, ref, watch} from "vue";
 import {useRoute} from "vue-router";
 
 import ReviewToolsPanel from "../components/review/ReviewToolsPanel.vue";
+import ProjectSectionTabs from "../components/projects/ProjectSectionTabs.vue";
 import {useRefreshStore} from "../stores/refresh";
 import {useReviewStore} from "../stores/review";
 import {
@@ -23,7 +24,12 @@ const route = useRoute();
 const store = useReviewStore();
 const projectId =
   typeof route.params.projectId === "string" ? route.params.projectId : "";
+const sectionTabs = [
+  {label: "掌握", to: `/projects/${projectId}/mastery`},
+  {label: "复习", to: `/projects/${projectId}/reviews`},
+];
 const refresh = useRefreshStore();
+const tools = ref<InstanceType<typeof ReviewToolsPanel> | null>(null);
 
 // 反馈表单
 const formPerformance = ref<ReviewPerformance | null>(null);
@@ -144,6 +150,7 @@ const filteredItems = computed(() => {
 <template>
   <main class="review-page">
     <div class="review-container">
+      <ProjectSectionTabs v-if="projectId" :items="sectionTabs"/>
       <header class="page-header">
         <div>
           <h1 :class="{'page-title--compact': projectId !== ''}">{{ projectId ? "项目复习" : "复习中心" }}</h1>
@@ -151,6 +158,7 @@ const filteredItems = computed(() => {
           <p v-else>间隔重复复习队列。完成复习后提交反馈，系统自动计算下次复习时间。</p>
         </div>
         <ReviewToolsPanel
+          ref="tools"
           :selected="store.selected"
           :records="store.records"
           :project-id="projectId || undefined"
@@ -376,8 +384,31 @@ const filteredItems = computed(() => {
           </section>
         </section>
 
-        <section v-else class="panel detail-panel panel-state">
-          左侧选择一个复习项，查看调度状态并提交反馈。
+        <section v-else class="panel detail-panel empty-detail">
+          <template v-if="store.items.length === 0">
+            <h2>还没有复习项</h2>
+            <p v-if="projectId">
+              当前项目还没有复习项。可以手动新建，或先在项目内容中把内容加入复习队列。
+            </p>
+            <p v-else>
+              复习项需要手动新建，或在项目内容中把内容加入复习队列后产生。
+            </p>
+            <div class="empty-actions">
+              <button class="pf-btn pf-btn--primary" type="button" @click="tools?.openCreate()">
+                新建复习项
+              </button>
+              <RouterLink
+                class="pf-btn pf-btn--ghost"
+                :to="projectId ? `/projects/${projectId}/contents` : '/knowledge'"
+              >
+                去添加内容
+              </RouterLink>
+            </div>
+          </template>
+          <template v-else>
+            <h2>选择复习项</h2>
+            <p>从左侧选择一项，查看调度状态并提交反馈。</p>
+          </template>
         </section>
       </div>
     </div>
@@ -490,6 +521,39 @@ const filteredItems = computed(() => {
   margin: 16px 0 0;
   color: var(--ink-3);
   font-size: 13px;
+}
+
+.empty-detail {
+  margin: 0;
+  padding: 34px 24px;
+  text-align: center;
+}
+
+.empty-detail h2 {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.empty-detail p {
+  max-width: 52ch;
+  margin: 8px auto 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.empty-actions .pf-btn {
+  text-decoration: none;
 }
 
 .content-link {

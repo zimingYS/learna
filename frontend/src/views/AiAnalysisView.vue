@@ -141,6 +141,24 @@ onMounted(async () => {
 
         <AnalysisResultPanel v-if="store.result" :result="store.result"/>
 
+        <div
+          v-else-if="store.status && !store.status.available"
+          class="empty-card empty-card--blocked"
+        >
+          <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
+               stroke-linejoin="round" stroke-width="1.5" viewBox="0 0 24 24">
+            <path d="M12 9v4M12 17h.01"/>
+            <path d="M10.3 3.9 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>
+          </svg>
+
+          <p class="empty-title">AI 服务尚未配置</p>
+          <p class="empty-desc">
+            {{ store.status.reason }}
+            AI 不可用不影响学习记录、项目、复习与练习。
+          </p>
+          <RouterLink class="empty-action" to="/settings">前往设置查看</RouterLink>
+        </div>
+
         <div v-else class="empty-card">
           <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
                stroke-linejoin="round" stroke-width="1.5" viewBox="0 0 24 24">
@@ -474,6 +492,37 @@ onMounted(async () => {
   height: 34px;
 
   color: var(--ink-4);
+}
+
+.empty-card--blocked {
+  border-color: #f0d9b8;
+  background: var(--amber-soft);
+}
+
+.empty-card--blocked svg {
+  color: #8a5f08;
+}
+
+.empty-card--blocked .empty-title {
+  color: #8a5f08;
+}
+
+.empty-card--blocked .empty-desc {
+  color: #8a5f08;
+}
+
+.empty-action {
+  margin-top: 4px;
+  padding: 7px 15px;
+
+  border-radius: var(--radius-pill);
+
+  background: #fff;
+  color: var(--brand-strong);
+
+  font-size: 12.5px;
+  font-weight: 650;
+  text-decoration: none;
 }
 
 .empty-title {

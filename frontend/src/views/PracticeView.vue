@@ -14,6 +14,7 @@ import PracticeResultPanel from "../components/practice/PracticeResult.vue";
 import PracticeRunner from "../components/practice/PracticeRunner.vue";
 import PracticeSetup from "../components/practice/PracticeSetup.vue";
 import WrongQuestionPanel from "../components/practice/WrongQuestionPanel.vue";
+import ProjectSectionTabs from "../components/projects/ProjectSectionTabs.vue";
 import {
   PRACTICE_MODE_LABELS,
   SESSION_STATUS_LABELS,
@@ -24,6 +25,10 @@ type Phase = "setup" | "running" | "result";
 const route = useRoute();
 const projectId =
   typeof route.params.projectId === "string" ? route.params.projectId : "";
+const sectionTabs = [
+  {label: "练习", to: `/projects/${projectId}/practice`},
+  {label: "成果", to: `/projects/${projectId}/artifacts`},
+];
 const refresh = useRefreshStore();
 const phase = ref<Phase>("setup");
 const startData = ref<PracticeStartData | null>(null);
@@ -95,6 +100,7 @@ function formatDate(value: string | null): string {
 <template>
   <main class="practice-page">
     <div class="practice-container">
+      <ProjectSectionTabs v-if="projectId" :items="sectionTabs"/>
       <header class="page-header">
         <div>
           <h1 :class="{'page-title--compact': projectId !== ''}">练习</h1>

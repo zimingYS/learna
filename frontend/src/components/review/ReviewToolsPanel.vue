@@ -97,6 +97,12 @@ function open(kind: DialogKind): void {
   dialog.value = kind;
 }
 
+function openCreate(): void {
+  open("create");
+}
+
+defineExpose({openCreate});
+
 watch(dialog, async (kind) => {
   error.value = "";
   notice.value = "";

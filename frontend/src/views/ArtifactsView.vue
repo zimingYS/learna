@@ -14,11 +14,16 @@ import ArtifactContentsDialog from "../components/artifact/ArtifactContentsDialo
 import ArtifactDetailPanel from "../components/artifact/ArtifactDetailPanel.vue";
 import ArtifactFormDialog from "../components/artifact/ArtifactFormDialog.vue";
 import ArtifactListPanel from "../components/artifact/ArtifactListPanel.vue";
+import ProjectSectionTabs from "../components/projects/ProjectSectionTabs.vue";
 import {ARTIFACT_TYPE_OPTIONS} from "./artifact/artifact-rules";
 
 const route = useRoute();
 const projectId =
   typeof route.params.projectId === "string" ? route.params.projectId : "";
+const sectionTabs = [
+  {label: "练习", to: `/projects/${projectId}/practice`},
+  {label: "成果", to: `/projects/${projectId}/artifacts`},
+];
 const items = ref<ArtifactSummary[]>([]);
 const total = ref(0);
 const loading = ref(false);
@@ -141,6 +146,7 @@ function clearFilters(): void {
 <template>
   <main class="artifacts-page">
     <div class="artifacts-container">
+      <ProjectSectionTabs v-if="projectId" :items="sectionTabs"/>
       <header class="page-header">
         <div>
           <h1 :class="{'page-title--compact': projectId !== ''}">{{ projectId ? "项目成果" : "全部成果" }}</h1>

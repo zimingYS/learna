@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, onMounted, ref} from "vue";
+import {RouterLink} from "vue-router";
 import {
   acceptProposal,
   fetchProposals,
@@ -185,9 +186,24 @@ async function decide(id: string, action: () => Promise<void>): Promise<void> {
       </section>
 
       <p v-if="loading" class="panel-state">加载中…</p>
-      <p v-else-if="items.length === 0" class="panel-state">
-        暂无提案。建议先记录计划与任务，再点击「生成建议」。
-      </p>
+      <section v-else-if="items.length === 0" class="panel-state empty-proposals">
+        <h2>{{ statusFilter === "pending" ? "当前没有待处理提案" : "还没有提案" }}</h2>
+        <p>
+          没有提案可能是还没有可调整的计划/任务，也可能只是尚未生成。
+          先确认计划与任务，再点击右上角「生成建议」。
+        </p>
+        <div class="empty-actions">
+          <RouterLink class="pf-btn pf-btn--ghost" to="/today">去今日计划</RouterLink>
+          <button
+            class="pf-btn pf-btn--primary"
+            type="button"
+            :disabled="generating"
+            @click="generate"
+          >
+            {{ generating ? "生成中…" : "生成建议" }}
+          </button>
+        </div>
+      </section>
 
       <section v-else class="proposal-list">
         <article v-for="item in items" :key="item.id" class="proposal-card">
@@ -347,6 +363,31 @@ async function decide(id: string, action: () => Promise<void>): Promise<void> {
   color: var(--ink-3);
   font-size: 13px;
   text-align: center;
+}
+
+.empty-proposals h2 {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.empty-proposals p {
+  max-width: 56ch;
+  margin: 8px auto 0;
+  line-height: 1.7;
+}
+
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.empty-actions .pf-btn {
+  text-decoration: none;
 }
 
 .proposal-list {

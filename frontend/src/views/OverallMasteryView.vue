@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, onMounted, ref, watch} from "vue";
+import {RouterLink} from "vue-router";
 import {fetchContents, type ContentItem} from "../api/contents";
 import {describeError} from "../api/http";
 import {
@@ -139,9 +140,10 @@ onMounted(() => {
           </header>
 
           <p v-if="loading" class="panel-state">加载中…</p>
-          <p v-else-if="items.length === 0" class="panel-state">
-            还没有总体掌握快照。先在项目掌握度页完成项目级评价，再在这里执行评估。
-          </p>
+          <div v-else-if="items.length === 0" class="panel-state empty-mastery">
+            <p>还没有总体掌握快照。先在项目掌握度页完成项目级评价，再在这里执行评估。</p>
+            <RouterLink class="pf-btn pf-btn--ghost" to="/projects">去项目掌握度</RouterLink>
+          </div>
 
           <ul v-else class="overall-list">
             <li v-for="item in items" :key="item.content_id">
@@ -346,6 +348,15 @@ onMounted(() => {
   color: var(--ink-3);
   font-size: 12.5px;
   line-height: 1.7;
+}
+
+.empty-mastery p {
+  margin: 0;
+}
+
+.empty-mastery .pf-btn {
+  margin-top: 10px;
+  text-decoration: none;
 }
 
 .overall-list {
