@@ -20,7 +20,7 @@ import LrSkeleton from "../components/LrSkeleton.vue";
 const route = useRoute();
 const projectId = computed(() => String(route.params.projectId ?? ""));
 const section = computed(() => {
-  const value = String(route.name ?? "").replace("rebuild-project-", "");
+  const value = String(route.name ?? "").replace(/^rebuild-project-/, "").replace(/^project-/, "");
   return value === "task-detail" ? "tasks" : value;
 });
 const project = ref<ProjectItem | null>(null);
