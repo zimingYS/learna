@@ -88,6 +88,11 @@ const secondaryNavItems: { to: string; label: string; paths: string[] }[] = [
     paths: ["M5 4h14v16H5Z", "M8 8h8M8 12h8M8 16h5"],
   },
   {
+    to: "/practice",
+    label: "练习中心",
+    paths: ["M4 19.5V5a2 2 0 0 1 2-2h13.5", "M4 19.5A1.5 1.5 0 0 0 5.5 21H20", "M8 7h8M8 11h6"],
+  },
+  {
     to: "/artifacts",
     label: "全部成果",
     paths: ["M3 7l9-4 9 4-9 4-9-4Z", "M3 7v10l9 4 9-4V7", "M12 11v10"],
