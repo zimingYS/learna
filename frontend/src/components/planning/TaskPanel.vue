@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import {computed, ref} from "vue";
+import {computed, ref, watch} from "vue";
 import type {TaskItem, TaskStatus} from "../../api/planning";
+import {fetchTaskContents} from "../../api/taskContents";
 import {usePlanningStore} from "../../stores/planning";
 import {formatDateTime} from "../../lib/datetime";
 import ModalDialog from "../ui/ModalDialog.vue";
@@ -26,6 +27,34 @@ const editing = ref<TaskItem | null>(null);
 const dependencyTask = ref<TaskItem | null>(null);
 const dependenciesOpen = ref(false);
 const pendingDelete = ref<TaskItem | null>(null);
+const contentCounts = ref<Record<string, number>>({});
+
+// 只对当前页任务各取一次计数，避免为整个项目拉取全部任务-内容关系。
+async function loadContentCounts(): Promise<void> {
+  const projectId = store.projectId;
+  if (!projectId) {
+    return;
+  }
+
+  const pending = store.tasks.filter((task) => contentCounts.value[task.id] === undefined);
+  await Promise.allSettled(
+    pending.map(async (task) => {
+      try {
+        contentCounts.value[task.id] = (await fetchTaskContents(projectId, task.id)).total;
+      } catch {
+        contentCounts.value[task.id] = 0;
+      }
+    }),
+  );
+}
+
+watch(
+  () => [store.projectId, store.tasks] as const,
+  () => {
+    void loadContentCounts();
+  },
+  {immediate: true},
+);
 
 const stageNames = computed(() => {
   const map = new Map<string, string>();
@@ -197,7 +226,7 @@ function ownerLabel(task: TaskItem): string {
             type="button"
             @click="emit('openContents', task)"
           >
-            关联内容
+            关联内容{{ contentCounts[task.id] === undefined ? "" : `（${contentCounts[task.id]}）` }}
           </button>
           <button class="link-btn" type="button" @click="openDependencies(task)">依赖</button>
           <button class="link-btn" type="button" @click="openEdit(task)">编辑</button>
