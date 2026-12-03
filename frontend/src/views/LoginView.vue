@@ -112,7 +112,7 @@ async function handleSubmit(): Promise<void> {
       });
     }
 
-    await router.push("/dashboard");
+    await router.push("/app/dashboard");
   } catch (e: unknown) {
     errorMessage.value = e instanceof ApiError ? e.message : "请求失败";
   } finally {
@@ -131,7 +131,7 @@ function toggleMode(): void {
 /// 已登录用户自动跳转
 onMounted(() => {
   if (authStore.isLoggedIn) {
-    void router.push("/dashboard")
+    void router.push("/app/dashboard")
   }
 })
 </script>

@@ -11,7 +11,7 @@ import {TOKEN_KEY, USER_KEY} from "../api/http";
 const routes: RouteRecordRaw[] = [
   {
     path: "/",
-    redirect: "/dashboard",
+    redirect: "/app/dashboard",
   },
   {
     path: "/login",
