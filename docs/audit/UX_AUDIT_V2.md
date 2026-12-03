@@ -694,3 +694,17 @@ Session → 证据/掌握/复习（项目执行缺编辑器；复习创建/过�
 | 剩余 P2 | — | 共享 `EmptyState/ConfirmDialog/PageSection` 等基础组件；Dashboard 进一步拆分趋势/掌握/项目面板；局部样式继续迁移 Token |
 
 本地验收：`vue-tsc` 0 error、`eslint src tests` 0 问题、`vitest` 48 文件 / 295 用例通过、`vite build` 通过；后端 `task_flow` 8 tests 通过。CI 结果以推送 run 为准。
+## 14. 2026-12-03 项目工作台重构
+
+| 项 | 提交 | 结果 |
+|---|---|---|
+| 工作空间外壳一致 | `c44a0e8` | 所有项目子页统一 Header → Navigation → 工作区；概览不再自绘标题/返回；设置入口移到 Header |
+| 项目概览六区域 | `c44a0e8` | 进展、当前阶段、下一步行动、今日任务、复习提醒、近期活动；旧指标/下一步组件删除 |
+| 数据编排 | `c44a0e8` | 新增 `useProjectOverview`，复用分析/内容/复习/记录/日程/路线/任务 API，按 projectId 一次编排 |
+| 导航职责 | `c44a0e8` | 导航收敛为概览/规划/内容/执行/反馈/练习成果/分析；设置退出主导航 |
+| 多内容下一步 | `c44a0e8` | 任务关联多内容时提供“本次涉及内容”选择；新增组件测试 |
+| 设置页 | `c44a0e8` | 只读管理元数据移入设置，概览不再展示创建/归档/优先级覆盖等元数据 |
+
+本地验收：`vue-tsc` 0 error、`eslint src tests` 0 问题、`vitest` 49 文件 / 297 用例通过、`vite build` 通过。
+
+未做/下一轮：概览“设为当前重点”需要任务优先级的显式接口；近期活动暂未展示关联内容标题；共享 EmptyState/ConfirmDialog/PageSection 与 Dashboard 进一步拆分仍在待办；运行时 320/760/1024/1440 视口回归需浏览器验证。
