@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import {computed, onMounted, ref} from "vue";
 import {RouterLink} from "vue-router";
+import TodayActionCard from "./dashboard/components/TodayActionCard.vue";
+import DashboardMetricGrid from "./dashboard/components/DashboardMetricGrid.vue";
 import {fetchDashboard, type DashboardData} from "../api/analytics";
 import {describeError} from "../api/http";
 import {fetchOverallMastery, type OverallMasteryItem} from "../api/mastery";
@@ -15,7 +17,7 @@ import {
 import {fetchSessions, type SessionItem} from "../api/sessions";
 import {fetchReviewItems, type ReviewItem} from "../api/review";
 import {
-  hasDailyGoal as goalConfigured,
+
   hasLearningTrend,
   todayActivitySummary,
 } from "./dashboard/dashboard-rules";
@@ -135,6 +137,22 @@ const projectRate = computed(() =>
     : 0,
 );
 
+const dashboardMetrics = computed(() => ({
+  todayGoal: todayGoal.value,
+  todayMinutes: todayMinutes.value,
+  todayRatio: todayRatio.value,
+  weekMinutes: weekMinutes.value,
+  weekPoints: weekPoints.value,
+  weekActiveDays: weekActiveDays.value,
+  weekMax: weekMax.value,
+  masteryPercent: masteryPercent.value,
+  masteryTotal: masteryTotal.value,
+  donutLegend: donutLegend.value,
+  projectRate: projectRate.value,
+  completedCount: completedCount.value,
+  liveProjectCount: liveProjects.value.length,
+}));
+
 const dueSoonCount = computed(
   () =>
     liveProjects.value.filter((item) => {
@@ -178,6 +196,19 @@ const todayActivities = computed(() =>
 );
 const primaryActivity = computed(
   () => todayActivities.value.find((item) => item.status !== "completed") ?? todayActivities.value[0] ?? null,
+);
+const primaryActivityLabel = computed(() => {
+  const activity = primaryActivity.value;
+  if (!activity) {
+    return "";
+  }
+  return activity.title?.trim() || ACTIVITY_TYPE_TEXT[activity.activity_type];
+});
+const primaryActivityProject = computed(() =>
+  primaryActivity.value ? activityProjectName(primaryActivity.value) : "",
+);
+const primaryActivityAction = computed(() =>
+  primaryActivity.value ? activityAction(primaryActivity.value) : null,
 );
 const nextProject = computed(() => featuredProjects.value[0] ?? null);
 const todayPlan = computed(() => todayActivitySummary(activities.value));
@@ -473,148 +504,17 @@ onMounted(() => {
 
     <p v-if="error" class="notice" role="alert">{{ error }}</p>
 
-    <section class="today-action" aria-labelledby="today-action-title">
-      <p class="action-kicker">今天先做这件事</p>
+    <TodayActionCard
+      :activity="primaryActivity"
+      :activity-label="primaryActivityLabel"
+      :project-name="primaryActivityProject"
+      :action-label="primaryActivityAction?.label ?? ''"
+      :action-to="primaryActivityAction?.to ?? ''"
+      :due-review-count="dueReviewCount"
+      :next-project="nextProject"
+    />
 
-      <template v-if="primaryActivity">
-        <h2 id="today-action-title">
-          {{ primaryActivity.title?.trim() || ACTIVITY_TYPE_TEXT[primaryActivity.activity_type] }}
-        </h2>
-        <p class="action-reason">
-          来自今日计划 · {{ activityProjectName(primaryActivity) }} ·
-          预计 {{ primaryActivity.planned_minutes }} 分钟
-        </p>
-        <div class="action-actions">
-          <RouterLink class="action-btn action-btn--primary" :to="activityAction(primaryActivity).to">
-            {{ activityAction(primaryActivity).label }}
-          </RouterLink>
-          <RouterLink class="action-btn" to="/today">调整今日计划</RouterLink>
-        </div>
-      </template>
-
-      <template v-else-if="dueReviewCount > 0">
-        <h2 id="today-action-title">先复习 {{ dueReviewCount }} 项到期内容</h2>
-        <p class="action-reason">复习优先于新内容；完成后系统自动计算下次复习时间。</p>
-        <div class="action-actions">
-          <RouterLink class="action-btn action-btn--primary" to="/reviews">去复习</RouterLink>
-          <RouterLink class="action-btn" to="/today">安排今天</RouterLink>
-        </div>
-      </template>
-
-      <template v-else-if="nextProject">
-        <h2 id="today-action-title">为「{{ nextProject.name }}」安排下一步</h2>
-        <p class="action-reason">今天还没有计划活动。进入项目查看下一任务，或去今日计划添加。</p>
-        <div class="action-actions">
-          <RouterLink
-            class="action-btn action-btn--primary"
-            :to="`/projects/${nextProject.id}`"
-          >
-            进入项目
-          </RouterLink>
-          <RouterLink class="action-btn" to="/today">安排今天</RouterLink>
-        </div>
-      </template>
-
-      <template v-else>
-        <h2 id="today-action-title">先创建一个学习项目</h2>
-        <p class="action-reason">项目会把规划、内容、学习记录、掌握与复习串起来。</p>
-        <div class="action-actions">
-          <RouterLink class="action-btn action-btn--primary" to="/projects">去创建项目</RouterLink>
-        </div>
-      </template>
-    </section>
-
-    <section class="stat-grid" aria-label="学习概览">
-      <article class="stat-card">
-        <div class="stat-head">
-          <span class="stat-icon stat-icon--brand">
-            <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
-                 stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="9"/>
-              <path d="M12 7v5l3 2"/>
-            </svg>
-          </span>
-          <span class="stat-label">今日学习</span>
-        </div>
-        <p v-if="goalConfigured(todayGoal)" class="stat-value">
-          {{ todayMinutes }}<span class="stat-unit">/ {{ todayGoal }} 分钟</span>
-        </p>
-        <p v-else class="stat-value stat-value--unset">尚未设置今日目标</p>
-        <div v-if="goalConfigured(todayGoal)" class="stat-bar">
-          <span :style="{width: `${todayRatio}%`}"/>
-        </div>
-        <p class="stat-caption">
-          {{ todayGoal > 0 ? `已完成 ${todayRatio}% 的今日目标` : "可在今日计划中设置目标" }}
-        </p>
-      </article>
-
-      <article class="stat-card">
-        <div class="stat-head">
-          <span class="stat-icon stat-icon--green">
-            <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
-                 stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
-              <path d="m20 6-11 11-5-5"/>
-            </svg>
-          </span>
-          <span class="stat-label">本周学习</span>
-        </div>
-        <p class="stat-value">{{ weekMinutes }}<span class="stat-unit">分钟</span></p>
-        <div class="mini-bars" aria-hidden="true">
-          <span
-            v-for="point in weekPoints"
-            :key="point.date"
-            :class="['mini-bar', {'mini-bar--empty': point.minutes === 0}]"
-            :style="{height: `${Math.max(12, Math.round((point.minutes / weekMax) * 100))}%`}"
-          />
-        </div>
-        <p class="stat-caption">近 7 天 · 活跃 {{ weekActiveDays }} 天</p>
-      </article>
-
-      <article class="stat-card">
-        <div class="stat-head">
-          <span class="stat-icon stat-icon--amber">
-            <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
-                 stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
-              <path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.4l6.1-.9Z"/>
-            </svg>
-          </span>
-          <span class="stat-label">掌握度参考</span>
-        </div>
-        <p v-if="masteryPercent !== null" class="stat-value">
-          {{ masteryPercent }}<span class="stat-unit">%</span>
-        </p>
-        <p v-else class="stat-value stat-value--unset">尚未形成掌握度数据</p>
-        <div class="mastery-strip">
-          <span
-            v-for="item in donutLegend"
-            :key="item.level"
-            :style="{width: `${(item.count / (masteryTotal || 1)) * 100}%`, background: item.color}"
-          />
-        </div>
-        <p class="stat-caption">
-          基于 {{ masteryTotal }} 份总体快照的均值
-          <RouterLink class="caption-link" to="/overall-mastery">查看</RouterLink>
-        </p>
-      </article>
-
-      <article class="stat-card">
-        <div class="stat-head">
-          <span class="stat-icon stat-icon--violet">
-            <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
-                 stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
-              <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0Z"/>
-              <path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/>
-            </svg>
-          </span>
-          <span class="stat-label">已完成项目占比</span>
-        </div>
-        <p class="stat-value">{{ projectRate }}<span class="stat-unit">%</span></p>
-        <div class="stat-bar stat-bar--violet">
-          <span :style="{width: `${projectRate}%`}"/>
-        </div>
-        <p class="stat-caption">已完成 {{ completedCount }} / {{ liveProjects.length }} 个项目</p>
-      </article>
-    </section>
+    <DashboardMetricGrid :metrics="dashboardMetrics"/>
 
     <div class="dashboard-grid">
       <div class="main-col">
@@ -1035,274 +935,9 @@ onMounted(() => {
 }
 
 /* ==============================
-   今日行动
-============================== */
-
-.today-action {
-  padding: 22px 24px;
-  margin-bottom: 16px;
-
-  border: 1px solid var(--brand-line);
-  border-radius: var(--radius-lg);
-
-  background: linear-gradient(135deg, #f5f9ff 0%, #ffffff 64%);
-  box-shadow: var(--shadow-sm);
-}
-
-.action-kicker {
-  margin: 0 0 6px;
-  color: var(--brand-strong);
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.4px;
-}
-
-.today-action h2 {
-  margin: 0;
-  color: var(--ink-1);
-  font-size: 21px;
-  font-weight: 700;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.action-reason {
-  margin: 7px 0 0;
-  color: var(--ink-3);
-  font-size: 12.5px;
-  line-height: 1.7;
-}
-
-.action-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 14px;
-}
-
-.action-btn {
-  display: inline-flex;
-  align-items: center;
-
-  min-height: 36px;
-  padding: 0 15px;
-
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
-
-  background: var(--surface);
-  color: var(--ink-2);
-
-  font-size: 12.5px;
-  font-weight: 650;
-  text-decoration: none;
-}
-
-.action-btn--primary {
-  border-color: transparent;
-  background: var(--brand-strong);
-  color: #fff;
-}
-
-.action-btn:hover {
-  border-color: var(--brand);
-  color: var(--brand-strong);
-}
-
-.action-btn--primary:hover {
-  color: #fff;
-  filter: brightness(1.04);
-}
-
-.caption-link {
-  margin-left: 4px;
-  color: var(--brand-strong);
-  font-weight: 650;
-  text-decoration: none;
-}
-
-.caption-link:hover {
-  text-decoration: underline;
-}
-
-/* ==============================
    指标卡
 ============================== */
 
-.stat-grid {
-  display: grid;
-  gap: 16px;
-  grid-template-columns: repeat(4, 1fr);
-
-  margin-bottom: 16px;
-}
-
-.stat-card {
-  position: relative;
-  display: flex;
-  overflow: hidden;
-  flex-direction: column;
-
-  padding: 20px 22px 17px;
-
-  border-radius: var(--radius-lg);
-
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-}
-
-.stat-card::after {
-  position: absolute;
-  top: -34px;
-  right: -26px;
-
-  width: 96px;
-  height: 96px;
-
-  border-radius: 50%;
-
-  background: radial-gradient(circle, rgb(59 130 246 / 7%), transparent 68%);
-  content: "";
-}
-
-.stat-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.stat-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  width: 30px;
-  height: 30px;
-
-  border-radius: 10px;
-}
-
-.stat-icon svg {
-  width: 17px;
-  height: 17px;
-}
-
-.stat-icon--brand {
-  background: var(--brand-soft);
-  color: var(--brand);
-}
-
-.stat-icon--green {
-  background: var(--green-soft);
-  color: var(--green);
-}
-
-.stat-icon--amber {
-  background: var(--amber-soft);
-  color: var(--amber);
-}
-
-.stat-icon--violet {
-  background: var(--violet-soft);
-  color: var(--violet);
-}
-
-.stat-label {
-  color: var(--ink-3);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.stat-value {
-  margin: 16px 0 11px;
-
-  color: var(--ink-1);
-  font-size: 34px;
-  font-weight: 760;
-  letter-spacing: -1px;
-  line-height: 1;
-}
-
-.stat-unit {
-  margin-left: 5px;
-
-  color: var(--ink-4);
-  font-size: 12.5px;
-  font-weight: 500;
-  letter-spacing: 0;
-}
-
-.stat-bar {
-  overflow: hidden;
-
-  height: 7px;
-  margin-bottom: 10px;
-
-  border-radius: var(--radius-pill);
-
-  background: var(--surface-sunken);
-}
-
-.stat-bar span {
-  display: block;
-  height: 100%;
-
-  border-radius: var(--radius-pill);
-
-  background: var(--brand-grad);
-}
-
-.stat-bar--violet span {
-  background: linear-gradient(90deg, #a78bfa, var(--violet));
-}
-
-.mini-bars {
-  display: flex;
-  align-items: flex-end;
-  gap: 5px;
-
-  height: 34px;
-  margin-bottom: 10px;
-}
-
-.mini-bar {
-  flex: 1;
-
-  min-height: 4px;
-
-  border-radius: 4px 4px 2px 2px;
-
-  background: linear-gradient(180deg, #7ce0a8, #22a95a);
-}
-
-.mini-bar--empty {
-  min-height: 4px;
-  height: 4px !important;
-  background: var(--surface-sunken);
-}
-
-.mastery-strip {
-  display: flex;
-  overflow: hidden;
-
-  height: 7px;
-  margin-bottom: 10px;
-
-  border-radius: var(--radius-pill);
-
-  background: var(--surface-sunken);
-}
-
-.mastery-strip span {
-  height: 100%;
-}
-
-.stat-caption {
-  margin: auto 0 0;
-  padding-top: 8px;
-  color: var(--ink-4);
-  font-size: 11.5px;
-}
 
 /* ==============================
    主网格
@@ -2211,10 +1846,6 @@ onMounted(() => {
 }
 
 @media (max-width: 980px) {
-  .stat-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
   .trend-grid {
     grid-template-columns: 1fr;
   }
@@ -2231,10 +1862,6 @@ onMounted(() => {
 
   .date-card {
     display: none;
-  }
-
-  .stat-grid {
-    grid-template-columns: 1fr;
   }
 
   .side-col {
