@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, onBeforeUnmount, onMounted, ref} from "vue";
-import {RouterLink, RouterView, useRouter} from "vue-router";
+import {RouterLink, RouterView, useRoute, useRouter} from "vue-router";
 import {useAuthStore} from "../../stores/auth";
 import {useAiStore} from "../../stores/ai";
 import LrSearchField from "../components/LrSearchField.vue";
@@ -9,6 +9,8 @@ import LrToastHost from "../components/LrToastHost.vue";
 const authStore = useAuthStore();
 const aiStore = useAiStore();
 const router = useRouter();
+const route = useRoute();
+const focusMode = computed(() => route.meta.focus === true);
 
 const search = ref("");
 const userMenuOpen = ref(false);
@@ -97,7 +99,7 @@ function handleEscape(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <div class="lr-root lr-shell">
+  <div :class="['lr-root', 'lr-shell', {'lr-shell--focus': focusMode}]">
     <aside class="lr-sidebar">
       <RouterLink class="lr-brand" to="/app/dashboard" aria-label="Learna 工作台">
         <span class="lr-brand__mark">
@@ -181,6 +183,17 @@ function handleEscape(event: KeyboardEvent): void {
 .lr-shell {
   display: flex;
   min-height: 100vh;
+}
+
+.lr-shell--focus .lr-sidebar,
+.lr-shell--focus .lr-topbar,
+.lr-shell--focus .lr-mobile-nav {
+  display: none;
+}
+
+.lr-shell--focus .lr-content {
+  max-width: 1120px;
+  padding-top: 28px;
 }
 
 .lr-sidebar {
