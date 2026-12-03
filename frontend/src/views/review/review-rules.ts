@@ -1,10 +1,10 @@
 import type {ReviewItem, ReviewPerformance} from "../../api/review";
 
 export const REVIEW_PERFORMANCE_OPTIONS: {value: ReviewPerformance; label: string; hint: string}[] = [
-  {value: "again", label: "Again", hint: "完全忘了"},
-  {value: "hard", label: "Hard", hint: "想起来了但很吃力"},
-  {value: "good", label: "Good", hint: "正常回忆起来"},
-  {value: "easy", label: "Easy", hint: "非常轻松"},
+  {value: "again", label: "没想起来", hint: "Again：完全忘了，间隔会明显缩短"},
+  {value: "hard", label: "有点难", hint: "Hard：想起来但很吃力，间隔缩短"},
+  {value: "good", label: "正常", hint: "Good：正常回忆，按计划推进"},
+  {value: "easy", label: "很容易", hint: "Easy：非常轻松，间隔延长"},
 ];
 
 export const REVIEW_STATUS_LABELS: Record<string, string> = {

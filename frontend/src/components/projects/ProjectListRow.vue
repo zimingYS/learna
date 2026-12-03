@@ -67,10 +67,10 @@ const overdue = computed(() => isProjectOverdue(props.project));
 .project-row {
   display: grid;
   align-items: center;
-  gap: 14px;
-  grid-template-columns: minmax(220px, 1.5fr) 120px minmax(180px, 1.3fr) 140px auto;
+  gap: 10px 12px;
+  grid-template-columns: minmax(220px, 1.5fr) 110px minmax(180px, 1.3fr) 140px auto;
 
-  padding: 14px 16px;
+  padding: 10px 14px;
 
   border-bottom: 1px solid var(--line);
 
@@ -118,9 +118,9 @@ const overdue = computed(() => isProjectOverdue(props.project));
 
 .row-desc {
   overflow: hidden;
-  margin: 4px 0 0;
+  margin: 2px 0 0;
   color: var(--ink-3);
-  font-size: 12px;
+  font-size: 11.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

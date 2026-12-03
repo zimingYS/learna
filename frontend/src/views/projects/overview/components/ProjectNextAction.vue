@@ -17,15 +17,17 @@ const props = defineProps<{
 
 const emit = defineEmits<{ focused: [] }>();
 
-const selectedContentId = ref("");
+const selectedContentIds = ref<string[]>([]);
 const focusing = ref(false);
 const focusError = ref("");
 
 watch(
   () => props.contents,
   (contents) => {
-    if (!contents.some((item) => item.content_id === selectedContentId.value)) {
-      selectedContentId.value = contents[0]?.content_id ?? "";
+    const available = contents.map((item) => item.content_id);
+    selectedContentIds.value = selectedContentIds.value.filter((id) => available.includes(id));
+    if (selectedContentIds.value.length === 0 && contents[0]) {
+      selectedContentIds.value = [contents[0].content_id];
     }
   },
   {immediate: true},
@@ -38,7 +40,7 @@ const startTo = computed(() => {
   return sessionStartPath({
     projectId: props.projectId,
     taskId: task.id,
-    contentId: selectedContentId.value || undefined,
+    contentIds: selectedContentIds.value,
     activityType: "mixed",
     title: task.title,
     plannedMinutes: task.estimated_minutes ?? undefined,
@@ -94,12 +96,16 @@ async function focusTask(): Promise<void> {
       </dl>
 
       <div v-if="contents.length > 1" class="content-picker">
-        <label for="next-action-content">本次涉及内容</label>
-        <select id="next-action-content" v-model="selectedContentId" class="pf-input">
-          <option v-for="item in contents" :key="item.project_content_id" :value="item.content_id">
-            {{ item.title }}
-          </option>
-        </select>
+        <span class="content-picker-label">
+          本次涉及内容
+          <small>可多选，已选 {{ selectedContentIds.length }} 项</small>
+        </span>
+        <div class="content-checklist">
+          <label v-for="item in contents" :key="item.project_content_id" class="content-check">
+            <input v-model="selectedContentIds" type="checkbox" :value="item.content_id">
+            <span>{{ item.title }}</span>
+          </label>
+        </div>
       </div>
       <div v-else-if="contents.length === 1" class="content-single">
         关联内容：{{ contents[0].title }}
@@ -214,19 +220,44 @@ async function focusTask(): Promise<void> {
 
 .content-picker {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 9px;
+  flex-direction: column;
+  gap: 8px;
   margin-top: 13px;
 }
 
-.content-picker label {
+.content-picker-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+
   color: var(--ink-4);
   font-size: 11.5px;
 }
 
-.content-picker .pf-input {
-  width: min(360px, 100%);
+.content-picker-label small {
+  color: var(--ink-4);
+  font-size: 10.5px;
+}
+
+.content-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 14px;
+}
+
+.content-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  color: var(--ink-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.content-check input {
+  accent-color: var(--brand);
 }
 
 .content-single,

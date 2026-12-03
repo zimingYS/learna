@@ -8,10 +8,8 @@ defineProps<{
     contentTotal: number;
     totalMinutes: number;
     pendingReviews: number;
-    artifactTotal: number;
   };
   theoryEnabled: boolean;
-  practiceEnabled: boolean;
   loading: boolean;
 }>();
 </script>
@@ -51,11 +49,6 @@ defineProps<{
         <p>今日到期与逾期</p>
       </article>
 
-      <article v-if="practiceEnabled" class="metric-card">
-        <span class="metric-label">实践成果</span>
-        <strong>{{ metrics.artifactTotal }}</strong>
-        <p>已登记成果</p>
-      </article>
     </div>
 
   </section>

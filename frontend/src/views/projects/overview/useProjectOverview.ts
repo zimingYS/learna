@@ -5,7 +5,7 @@ import {
   type ContentAnalysisData,
   type ProjectAnalysisData,
 } from "../../../api/analytics";
-import {fetchArtifacts} from "../../../api/artifact";
+import {fetchArtifacts, type ArtifactSummary} from "../../../api/artifact";
 import {fetchReviewItems, type ReviewItem} from "../../../api/review";
 import {
   fetchRoadmaps,
@@ -74,6 +74,7 @@ export function useProjectOverview(projectId: string) {
   const tasks = ref<TaskItem[]>([]);
   const nextTaskContents = ref<TaskContentItem[]>([]);
   const artifactTotal = ref(0);
+  const artifacts = ref<ArtifactSummary[]>([]);
   const sessionContentTitles = ref<Record<string, string[]>>({});
 
   async function load(): Promise<void> {
@@ -88,7 +89,7 @@ export function useProjectOverview(projectId: string) {
       fetchScheduledActivities({from: today, to: today, project_id: projectId}),
       fetchRoadmaps(projectId, 1, 50),
       fetchTasks(projectId, {page: 1, page_size: 100}),
-      fetchArtifacts({page: 1, page_size: 1, project_id: projectId}),
+      fetchArtifacts({page: 1, page_size: 3, project_id: projectId}),
     ]);
 
     const [analysisResult, contentResult, reviewResult, sessionResult, activityResult, roadmapResult, taskResult, artifactResult] = results;
@@ -99,7 +100,10 @@ export function useProjectOverview(projectId: string) {
     if (sessionResult?.status === "fulfilled") sessions.value = sessionResult.value.items;
     if (activityResult?.status === "fulfilled") todayActivities.value = activityResult.value.items;
     if (taskResult?.status === "fulfilled") tasks.value = taskResult.value.items;
-    if (artifactResult?.status === "fulfilled") artifactTotal.value = artifactResult.value.total;
+    if (artifactResult?.status === "fulfilled") {
+      artifactTotal.value = artifactResult.value.total;
+      artifacts.value = artifactResult.value.items;
+    }
     if (roadmapResult?.status === "fulfilled") roadmap.value = activeRoadmap(roadmapResult.value.items);
 
     const failed = results.find((result) => result.status === "rejected");
@@ -165,12 +169,7 @@ export function useProjectOverview(projectId: string) {
   );
   const nextTask = computed(() => pickTask(tasks.value));
   const currentStage = computed(() => stageForTask(orderedStages.value, nextTask.value));
-  const nextStage = computed(() => {
-    const current = currentStage.value;
-    if (!current) return null;
-    const index = orderedStages.value.findIndex((item) => item.id === current.id);
-    return orderedStages.value[index + 1] ?? null;
-  });
+
 
   const stageTasks = computed(() => {
     const stage = currentStage.value;
@@ -220,8 +219,20 @@ export function useProjectOverview(projectId: string) {
     contentTotal: contentTotal.value,
     totalMinutes: totalMinutes.value,
     pendingReviews: reviewCounts.value.dueToday + reviewCounts.value.overdue,
-    artifactTotal: artifactTotal.value,
   }));
+
+  const unscheduledCount = computed(() => {
+    const scheduledTaskIds = new Set(
+      todayActivities.value
+        .map((item) => item.task_id)
+        .filter((id): id is string => Boolean(id)),
+    );
+    return tasks.value.filter(
+      (task) =>
+        (task.status === "todo" || task.status === "in_progress" || task.status === "blocked") &&
+        !scheduledTaskIds.has(task.id),
+    ).length;
+  });
 
   return {
     loading,
@@ -235,11 +246,13 @@ export function useProjectOverview(projectId: string) {
     nextTask,
     nextTaskContents,
     currentStage,
-    nextStage,
     stageDone,
     stageTotal,
     weakCount,
     metrics,
+    artifacts,
+    artifactTotal,
+    unscheduledCount,
     reload: load,
   };
 }

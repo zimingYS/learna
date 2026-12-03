@@ -69,6 +69,24 @@ describe("项目列表排序与分组", () => {
     ]);
   });
 
+  it("支持最近活跃与截止日期排序", () => {
+    const recentA = project("recent-a", "active", 2, null);
+    recentA.updated_at = "2026-12-03T00:00:00Z";
+    const recentB = project("recent-b", "active", 5, null);
+    recentB.updated_at = "2026-12-01T00:00:00Z";
+    const deadlineA = project("deadline-a", "active", 1, "2026-12-08T00:00:00Z");
+    const deadlineB = project("deadline-b", "active", 5, "2026-12-20T00:00:00Z");
+
+    expect(sortProjects([recentB, recentA], "recent").map((item) => item.id)).toEqual([
+      "recent-a",
+      "recent-b",
+    ]);
+    expect(sortProjects([deadlineB, deadlineA], "deadline").map((item) => item.id)).toEqual([
+      "deadline-a",
+      "deadline-b",
+    ]);
+  });
+
   it("按状态顺序分组并跳过空分组", () => {
     const groups = groupProjects([
       project("active", "active", 3),

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {computed} from "vue";
 import type {MasteryAssessmentItem} from "../../api/mastery";
 import {
   adequacyLabel,
@@ -11,20 +12,27 @@ import {
 } from "../../views/mastery/mastery-rules";
 import LevelBadge from "./LevelBadge.vue";
 
-defineProps<{items: MasteryAssessmentItem[]; loading: boolean}>();
+const props = defineProps<{items: MasteryAssessmentItem[]; loading: boolean}>();
 
 const emit = defineEmits<{
   confirm: [id: string];
   reject: [id: string];
 }>();
+
+const hasPending = computed(() =>
+  props.items.some((item) => item.confirmed_at === null && item.rejected_at === null),
+);
 </script>
 
 <template>
-  <section class="history">
-    <header class="history-head">
-      <h3>评价历史</h3>
-      <p>只追加不覆盖：每次自评、系统评价、AI 建议与确认/拒绝都留一条，最新的排在最上面。</p>
-    </header>
+  <details class="history" :open="hasPending">
+    <summary class="history-head">
+      <div>
+        <h3>评价历史 <span class="history-count">{{ items.length }}</span></h3>
+        <p>只追加不覆盖：每次自评、系统评价、AI 建议与确认/拒绝都留一条，最新的排在最上面。</p>
+      </div>
+      <span class="history-toggle">{{ hasPending ? "有草案待确认" : "展开 / 收起" }}</span>
+    </summary>
 
     <p v-if="loading" class="history-state">加载中…</p>
     <p v-else-if="items.length === 0" class="history-state">
@@ -123,10 +131,47 @@ const emit = defineEmits<{
         </ul>
       </li>
     </ol>
-  </section>
+  </details>
 </template>
 
 <style scoped>
+.history {
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.history > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.history > summary::-webkit-details-marker {
+  display: none;
+}
+
+.history-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.history-count {
+  margin-left: 5px;
+  color: var(--ink-4);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.history-toggle {
+  flex-shrink: 0;
+  color: var(--brand-strong);
+  font-size: 11px;
+  font-weight: 600;
+}
+
 .history-head h3 {
   margin: 0;
   color: var(--ink-1);

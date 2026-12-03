@@ -12,6 +12,7 @@ import {
 const props = defineProps<{
   projectId: string;
   activities: ScheduledActivity[];
+  unscheduledCount: number;
   loading: boolean;
 }>();
 
@@ -26,7 +27,13 @@ const items = computed(() =>
   <section class="today-card" aria-labelledby="today-tasks-title">
     <div class="section-head">
       <h2 id="today-tasks-title">今日任务</h2>
-      <RouterLink :to="`/projects/${projectId}/execution`">查看执行 →</RouterLink>
+      <div class="section-actions">
+        <RouterLink :to="`/projects/${projectId}/execution?create=1`">添加到今日计划</RouterLink>
+        <RouterLink :to="`/projects/${projectId}/planning`">
+          查看未安排{{ unscheduledCount > 0 ? `（${unscheduledCount}）` : "" }}
+        </RouterLink>
+        <RouterLink :to="`/projects/${projectId}/execution`">查看执行 →</RouterLink>
+      </div>
     </div>
 
     <p v-if="loading" class="state">正在读取今日计划…</p>
@@ -79,11 +86,22 @@ const items = computed(() =>
   font-weight: 680;
 }
 
+.section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
 .section-head a {
   color: var(--brand-strong);
   font-size: 11.5px;
   font-weight: 600;
   text-decoration: none;
+}
+
+.section-head a:hover {
+  text-decoration: underline;
 }
 
 .task-list {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {confirmAction} from "../../lib/confirm";
 import {computed, onMounted, reactive, ref} from "vue";
-import {useRoute} from "vue-router";
+import {useRoute, useRouter} from "vue-router";
 import {describeError} from "../../api/http";
 import {
   deleteScheduledActivity,
@@ -16,13 +16,16 @@ import {
 } from "../../api/schedule";
 import {fetchSessions, type SessionDetailItem, type SessionItem} from "../../api/sessions";
 import ActivityFormDialog from "../../components/schedule/ActivityFormDialog.vue";
-import ActivityListPanel from "../../components/schedule/ActivityListPanel.vue";
+import StatusPill from "../../components/ui/StatusPill.vue";
 import SessionDetailPanel from "../../components/sessions/SessionDetailPanel.vue";
 import SessionFormDialog from "../../components/sessions/SessionFormDialog.vue";
 import SessionListPanel from "../../components/sessions/SessionListPanel.vue";
 import {useProjectContext} from "../../composables/useProjectContext";
 import {useSessionsStore} from "../../stores/sessions";
 import {
+  ACTIVITY_TYPE_LABELS,
+  STATUS_LABELS,
+  STATUS_TONES,
   formatDateLabel,
   formatMinutes,
   formatTimeRange,
@@ -34,6 +37,7 @@ import {
 } from "../sessions/session-start";
 
 const route = useRoute();
+const router = useRouter();
 const projectId =
   typeof route.params.projectId === "string" ? route.params.projectId : "";
 const {project} = useProjectContext();
@@ -71,9 +75,7 @@ const startPreset = ref<SessionPreset | null>(null);
 const sessionNotice = ref("");
 
 const projectList = computed(() => (project.value ? [project.value] : []));
-const projectNames = computed<Record<string, string>>(() =>
-  project.value ? {[project.value.id]: project.value.name} : {},
-);
+
 
 onMounted(async () => {
   if (projectId === "") {
@@ -88,6 +90,13 @@ onMounted(async () => {
     loadPlans(),
     loadRecentSessions(),
   ]);
+
+  if (route.query.create === "1") {
+    openCreate();
+    const query = {...route.query};
+    delete query.create;
+    await router.replace({query});
+  }
 });
 
 async function loadPlans(): Promise<void> {
@@ -110,7 +119,7 @@ async function loadPlans(): Promise<void> {
       project_id: projectId,
     });
     activities.value = data.items;
-    await refreshExpandedLinks();
+    await Promise.all(activities.value.map((item) => loadLinksFor(item.id)));
   } catch (err: unknown) {
     plansError.value = describeError(err);
   } finally {
@@ -170,6 +179,30 @@ function availableSessions(activityId: string): SessionItem[] {
     (linksByActivity[activityId] ?? []).map((item) => item.learning_session_id),
   );
   return recentSessions.value.filter((item) => !linked.has(item.id));
+}
+
+function linkedCount(activityId: string): number {
+  return linksByActivity[activityId]?.length ?? 0;
+}
+
+function linkedMinutes(activityId: string): number {
+  return (linksByActivity[activityId] ?? []).reduce(
+    (sum, item) => sum + item.duration_minutes,
+    0,
+  );
+}
+
+function isStartable(item: ScheduledActivity): boolean {
+  return item.status === "scheduled" || item.status === "proposed";
+}
+
+function statusTone(status: ScheduleActivityStatus): "neutral" | "primary" | "success" | "warning" | "danger" {
+  return STATUS_TONES[status];
+}
+
+async function rescheduleActivity(item: ScheduledActivity): Promise<void> {
+  await changeStatus(item.id, "scheduled");
+  openEdit(item);
 }
 
 function sessionLabel(item: SessionItem): string {
@@ -343,96 +376,176 @@ async function onSessionSaved(id: string): Promise<void> {
       </section>
 
       <div class="execution-grid">
-        <ActivityListPanel
-          :items="activities"
-          :loading="plansLoading"
-          :project-names="projectNames"
-          :show-project="true"
-          :show-start="true"
-          @create="openCreate"
-          @start="startActivity"
-          @edit="openEdit"
-          @status="changeStatus"
-          @delete="removeActivity"
-        >
-          <template #row-extra="{ item }">
-            <button
-              v-if="!expandedLinks[item.id]"
-              class="pf-btn pf-btn--ghost link-toggle"
-              type="button"
-              @click="toggleLinks(item)"
-            >
-              查看关联学习记录
-              <span v-if="linksByActivity[item.id] !== undefined">
-                （{{ linksByActivity[item.id].length }}）
-              </span>
-            </button>
-
-            <div v-else class="link-block">
-              <div class="link-head">
-                <span class="link-title">已关联学习记录</span>
-                <span class="link-hint">关联不等于完成计划</span>
-                <button
-                  class="pf-btn pf-btn--ghost link-collapse"
-                  type="button"
-                  @click="expandedLinks[item.id] = false"
-                >
-                  收起
-                </button>
-              </div>
-
-              <p v-if="linksLoading[item.id]" class="link-state">加载中…</p>
-              <p v-else-if="(linksByActivity[item.id] ?? []).length === 0" class="link-state">
-                尚无关联的学习记录。
-              </p>
-              <ul v-else class="linked-list">
-                <li
-                  v-for="linked in linksByActivity[item.id]"
-                  :key="linked.learning_session_id"
-                  class="linked-row"
-                >
-                  <span class="linked-title">{{ linked.title || "未命名活动" }}</span>
-                  <span class="linked-meta">
-                    {{ formatTimeRange(linked.started_at, linked.ended_at) }} ·
-                    {{ formatMinutes(linked.duration_minutes) }}
-                  </span>
-                  <button
-                    class="pf-btn pf-btn--ghost linked-unlink"
-                    type="button"
-                    @click="unlinkSession(item.id, linked.learning_session_id)"
-                  >
-                    解除
-                  </button>
-                </li>
-              </ul>
-
-              <div class="link-control">
-                <select v-model="linkChoice[item.id]" class="pf-input link-select">
-                  <option value="">选择本项目最近学习记录</option>
-                  <option
-                    v-for="session in availableSessions(item.id)"
-                    :key="session.id"
-                    :value="session.id"
-                  >
-                    {{ sessionLabel(session) }}
-                  </option>
-                </select>
-                <button
-                  class="pf-btn pf-btn--ghost"
-                  type="button"
-                  :disabled="!linkChoice[item.id] || linkLoading[item.id]"
-                  @click="linkSession(item.id)"
-                >
-                  {{ linkLoading[item.id] ? "关联中…" : "关联" }}
-                </button>
-              </div>
-
-              <p v-if="linkError[item.id]" class="link-error" role="alert">
-                {{ linkError[item.id] }}
-              </p>
+        <section class="plan-panel">
+          <header class="plan-panel-head">
+            <div>
+              <h2>计划活动</h2>
+              <p>计划与实际学习分开保存；完成计划不会自动生成学习记录。</p>
             </div>
-          </template>
-        </ActivityListPanel>
+            <button class="pf-btn pf-btn--primary" type="button" @click="openCreate">添加计划</button>
+          </header>
+
+          <p v-if="plansLoading" class="plan-state">加载中…</p>
+          <p v-else-if="activities.length === 0" class="plan-state">这段时间还没有计划活动。</p>
+
+          <ul v-else class="plan-list">
+            <li v-for="item in activities" :key="item.id" class="plan-card">
+              <div class="plan-card-top">
+                <div class="plan-title-wrap">
+                  <span class="plan-title">{{ item.title ?? ACTIVITY_TYPE_LABELS[item.activity_type] }}</span>
+                  <StatusPill :label="STATUS_LABELS[item.status]" :tone="statusTone(item.status)"/>
+                </div>
+
+                <div class="plan-actions">
+                  <button
+                    v-if="isStartable(item)"
+                    class="pf-btn pf-btn--primary plan-primary"
+                    type="button"
+                    @click="startActivity(item)"
+                  >
+                    开始学习
+                  </button>
+                  <button
+                    v-else-if="item.status === 'completed'"
+                    class="pf-btn pf-btn--primary plan-primary"
+                    type="button"
+                    @click="toggleLinks(item)"
+                  >
+                    查看学习记录
+                  </button>
+                  <button
+                    v-else-if="item.status === 'skipped'"
+                    class="pf-btn pf-btn--primary plan-primary"
+                    type="button"
+                    @click="rescheduleActivity(item)"
+                  >
+                    重新安排
+                  </button>
+                  <button
+                    v-else-if="item.status === 'cancelled'"
+                    class="pf-btn pf-btn--primary plan-primary"
+                    type="button"
+                    @click="changeStatus(item.id, 'scheduled')"
+                  >
+                    恢复计划
+                  </button>
+
+                  <button
+                    v-if="isStartable(item)"
+                    class="pf-btn pf-btn--ghost"
+                    type="button"
+                    @click="openEdit(item)"
+                  >
+                    编辑
+                  </button>
+
+                  <details class="plan-more">
+                    <summary>更多</summary>
+                    <div class="plan-more-pop">
+                      <button v-if="isStartable(item)" type="button" @click="changeStatus(item.id, 'completed')">
+                        标记完成
+                      </button>
+                      <button v-if="isStartable(item)" type="button" @click="changeStatus(item.id, 'skipped')">
+                        跳过
+                      </button>
+                      <button v-if="isStartable(item)" type="button" @click="changeStatus(item.id, 'cancelled')">
+                        取消计划
+                      </button>
+                      <button v-if="item.status === 'completed'" type="button" @click="rescheduleActivity(item)">
+                        重新安排
+                      </button>
+                      <button class="danger" type="button" @click="removeActivity(item.id)">删除</button>
+                    </div>
+                  </details>
+                </div>
+              </div>
+
+              <div class="plan-meta">
+                <span>{{ ACTIVITY_TYPE_LABELS[item.activity_type] }}</span>
+                <span aria-hidden="true">·</span>
+                <span>{{ formatTimeRange(item.starts_at, item.ends_at) }}</span>
+                <span aria-hidden="true">·</span>
+                <span>计划 {{ formatMinutes(item.planned_minutes) }}</span>
+              </div>
+
+              <div class="plan-link-summary">
+                <span v-if="linksLoading[item.id]" class="plan-link-hint">正在读取关联记录…</span>
+                <span v-else-if="linkedCount(item.id) > 0" class="plan-link-ok">
+                  已执行 {{ linkedCount(item.id) }} 次 · 实际 {{ formatMinutes(linkedMinutes(item.id)) }}
+                </span>
+                <span v-else class="plan-link-hint">尚未关联学习记录</span>
+
+                <span class="plan-compare">
+                  {{ linkedCount(item.id) > 0
+                    ? `计划 ${formatMinutes(item.planned_minutes)} / 实际 ${formatMinutes(linkedMinutes(item.id))}`
+                    : "关联学习记录后显示计划完成情况" }}
+                </span>
+
+                <button class="pf-btn pf-btn--ghost plan-link-toggle" type="button" @click="toggleLinks(item)">
+                  {{ expandedLinks[item.id] ? "收起记录" : "查看记录" }}
+                </button>
+              </div>
+
+              <div v-if="expandedLinks[item.id]" class="link-block">
+                <div class="link-head">
+                  <span class="link-title">已关联学习记录</span>
+                  <span class="link-hint">关联不等于完成计划</span>
+                  <button class="pf-btn pf-btn--ghost link-collapse" type="button" @click="expandedLinks[item.id] = false">
+                    收起
+                  </button>
+                </div>
+
+                <p v-if="linksLoading[item.id]" class="link-state">加载中…</p>
+                <p v-else-if="(linksByActivity[item.id] ?? []).length === 0" class="link-state">
+                  尚无关联的学习记录。
+                </p>
+                <ul v-else class="linked-list">
+                  <li
+                    v-for="linked in linksByActivity[item.id]"
+                    :key="linked.learning_session_id"
+                    class="linked-row"
+                  >
+                    <span class="linked-title">{{ linked.title || "未命名活动" }}</span>
+                    <span class="linked-meta">
+                      {{ formatTimeRange(linked.started_at, linked.ended_at) }} ·
+                      {{ formatMinutes(linked.duration_minutes) }}
+                    </span>
+                    <button
+                      class="pf-btn pf-btn--ghost linked-unlink"
+                      type="button"
+                      @click="unlinkSession(item.id, linked.learning_session_id)"
+                    >
+                      解除
+                    </button>
+                  </li>
+                </ul>
+
+                <div class="link-control">
+                  <select v-model="linkChoice[item.id]" class="pf-input link-select">
+                    <option value="">选择本项目最近学习记录</option>
+                    <option
+                      v-for="session in availableSessions(item.id)"
+                      :key="session.id"
+                      :value="session.id"
+                    >
+                      {{ sessionLabel(session) }}
+                    </option>
+                  </select>
+                  <button
+                    class="pf-btn pf-btn--ghost"
+                    type="button"
+                    :disabled="!linkChoice[item.id] || linkLoading[item.id]"
+                    @click="linkSession(item.id)"
+                  >
+                    {{ linkLoading[item.id] ? "关联中…" : "关联" }}
+                  </button>
+                </div>
+
+                <p v-if="linkError[item.id]" class="link-error" role="alert">{{ linkError[item.id] }}</p>
+              </div>
+            </li>
+          </ul>
+        </section>
 
         <div class="sessions-column">
           <article class="sessions-card">
@@ -591,6 +704,248 @@ async function onSessionSaved(id: string): Promise<void> {
   border-radius: var(--radius-lg);
 
   background: var(--surface);
+}
+
+.plan-panel {
+  padding: 20px 22px;
+
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+
+  background: var(--surface);
+}
+
+.plan-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.plan-panel-head h2 {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.plan-panel-head p {
+  margin: 5px 0 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.plan-state {
+  margin: 0;
+  padding: 24px 0 4px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.plan-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  padding: 13px 15px;
+
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+
+  background: var(--surface);
+}
+
+.plan-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.plan-title-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.plan-title {
+  overflow: hidden;
+  color: var(--ink-1);
+  font-size: 13.5px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-actions {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.plan-primary {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.plan-actions > .pf-btn--ghost {
+  min-height: 32px;
+  padding: 0 11px;
+  font-size: 11.5px;
+}
+
+.plan-more {
+  position: relative;
+}
+
+.plan-more summary {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  padding: 0 11px;
+
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+
+  background: var(--surface);
+  color: var(--ink-2);
+
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.plan-more summary::-webkit-details-marker {
+  display: none;
+}
+
+.plan-more[open] summary {
+  border-color: var(--brand);
+  color: var(--brand-strong);
+}
+
+.plan-more-pop {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 5px);
+  right: 0;
+
+  display: flex;
+  min-width: 148px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px;
+
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+.plan-more-pop button {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+
+  background: transparent;
+  color: var(--ink-2);
+
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.plan-more-pop button:hover {
+  background: var(--surface-muted);
+}
+
+.plan-more-pop button.danger {
+  color: var(--rose-ink);
+}
+
+.plan-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+
+  color: var(--ink-4);
+  font-size: 11.5px;
+}
+
+.plan-link-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+
+  padding-top: 8px;
+
+  border-top: 1px dashed var(--line);
+
+  font-size: 11.5px;
+}
+
+.plan-link-ok {
+  color: var(--green-ink);
+  font-weight: 650;
+}
+
+.plan-link-hint {
+  color: var(--ink-4);
+}
+
+.plan-compare {
+  margin-left: auto;
+  color: var(--ink-4);
+}
+
+.plan-link-toggle {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+
+@media (max-width: 760px) {
+  .plan-panel {
+    padding: 16px;
+  }
+
+  .plan-panel-head {
+    flex-direction: column;
+  }
+
+  .plan-card-top {
+    flex-direction: column;
+  }
+
+  .plan-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .plan-compare {
+    width: 100%;
+    margin-left: 0;
+  }
 }
 
 .link-block {

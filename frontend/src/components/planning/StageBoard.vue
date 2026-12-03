@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, ref} from "vue";
-import type {MilestoneItem, MilestoneStatus, StageItem} from "../../api/planning";
+import type {MilestoneItem, MilestoneStatus, StageItem, TaskItem} from "../../api/planning";
 import {usePlanningStore} from "../../stores/planning";
 import {formatDateTime} from "../../lib/datetime";
 import ModalDialog from "../ui/ModalDialog.vue";
@@ -14,10 +14,12 @@ import {
   canEditStructure,
   MILESTONE_STATUS_LABELS,
   milestoneStatusTargets,
+  PRIORITY_LABELS,
   ROADMAP_STATUS_LABELS,
   STAGE_STATUS_LABELS,
   stageActions,
   TASK_ACTION_LABELS,
+  TASK_STATUS_LABELS,
 } from "../../views/planning/planning-rules";
 
 const store = usePlanningStore();
@@ -117,6 +119,14 @@ async function changeMilestoneStatus(milestone: MilestoneItem, event: Event): Pr
 function milestonesOf(stageId: string): MilestoneItem[] {
   return store.milestonesByStage.get(stageId) ?? [];
 }
+
+function tasksOf(stageId: string): TaskItem[] {
+  return store.tasks.filter((task) => task.stage_id === stageId);
+}
+
+function doneTasksOf(stageId: string): number {
+  return tasksOf(stageId).filter((task) => task.status === "completed").length;
+}
 </script>
 
 <template>
@@ -206,28 +216,43 @@ function milestonesOf(stageId: string): MilestoneItem[] {
             </span>
           </div>
 
-          <div class="milestone-block">
+          <div class="stage-task-summary">
+            <span class="stage-task-count">
+              任务 {{ tasksOf(stage.id).length }} 个 · 完成 {{ doneTasksOf(stage.id) }} 个
+            </span>
+            <button
+              v-if="milestoneEditable"
+              class="link-btn"
+              type="button"
+              @click="openCreateMilestone(stage.id)"
+            >
+              + 添加里程碑
+            </button>
+          </div>
+
+          <ul v-if="tasksOf(stage.id).length > 0" class="stage-task-list">
+            <li v-for="task in tasksOf(stage.id)" :key="task.id" class="stage-task-row">
+              <span :class="['stage-task-dot', `stage-task-dot--${task.status}`]" aria-hidden="true"/>
+              <span class="stage-task-title">{{ task.title }}</span>
+              <span class="stage-task-meta">
+                {{ TASK_STATUS_LABELS[task.status] }} · {{ PRIORITY_LABELS[task.priority] }}
+                <template v-if="task.estimated_minutes"> · {{ task.estimated_minutes }} 分钟</template>
+              </span>
+            </li>
+          </ul>
+          <p v-else class="stage-task-empty">
+            还没有任务。切到「全部任务」为这一阶段补充可执行步骤。
+          </p>
+
+          <div v-if="milestonesOf(stage.id).length > 0" class="milestone-block">
             <header class="milestone-head">
               <span class="milestone-label">
                 里程碑
                 <span class="count">{{ milestonesOf(stage.id).length }}</span>
               </span>
-
-              <button
-                v-if="milestoneEditable"
-                class="link-btn"
-                type="button"
-                @click="openCreateMilestone(stage.id)"
-              >
-                + 添加里程碑
-              </button>
             </header>
 
-            <p v-if="milestonesOf(stage.id).length === 0" class="milestone-empty">
-              暂无里程碑，用来标记阶段内的关键节点。
-            </p>
-
-            <ul v-else class="milestone-list">
+            <ul class="milestone-list">
               <li
                 v-for="milestone in milestonesOf(stage.id)"
                 :key="milestone.id"
@@ -567,6 +592,90 @@ function milestonesOf(stageId: string): MilestoneItem[] {
 .meta-text {
   color: var(--ink-4);
   font-size: 12px;
+}
+
+.stage-task-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+
+  padding-top: 10px;
+  border-top: 1px solid #f1f4f9;
+}
+
+.stage-task-count {
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.stage-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.stage-task-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+
+  padding: 7px 9px;
+
+  border-radius: var(--radius-control);
+
+  background: var(--surface-muted);
+}
+
+.stage-task-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+
+.stage-task-dot--completed {
+  background: var(--green);
+}
+
+.stage-task-dot--in_progress {
+  background: var(--brand);
+}
+
+.stage-task-dot--blocked {
+  background: var(--amber);
+}
+
+.stage-task-dot--cancelled {
+  background: var(--ink-4);
+}
+
+.stage-task-title {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stage-task-meta {
+  color: var(--ink-4);
+  font-size: 10.5px;
+}
+
+.stage-task-empty {
+  margin: 0;
+  color: var(--ink-4);
+  font-size: 11.5px;
 }
 
 .milestone-block {

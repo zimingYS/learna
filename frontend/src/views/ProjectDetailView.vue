@@ -6,6 +6,7 @@ import ProjectCurrentStage from "./projects/overview/components/ProjectCurrentSt
 import ProjectNextAction from "./projects/overview/components/ProjectNextAction.vue";
 import ProjectProgressSummary from "./projects/overview/components/ProjectProgressSummary.vue";
 import ProjectRecentActivity from "./projects/overview/components/ProjectRecentActivity.vue";
+import ProjectRecentArtifacts from "./projects/overview/components/ProjectRecentArtifacts.vue";
 import ProjectReviewReminder from "./projects/overview/components/ProjectReviewReminder.vue";
 import ProjectTodayTasks from "./projects/overview/components/ProjectTodayTasks.vue";
 import {useProjectOverview} from "./projects/overview/useProjectOverview";
@@ -24,12 +25,13 @@ const {
   nextTask,
   nextTaskContents,
   currentStage,
-  nextStage,
   stageDone,
   stageTotal,
   weakCount,
   reviewCounts,
   metrics,
+  artifacts,
+  unscheduledCount,
   reload,
 } = useProjectOverview(projectId.value);
 
@@ -44,7 +46,6 @@ const practiceEnabled = computed(() => project.value?.practice_enabled ?? true);
     <ProjectProgressSummary
       :metrics="metrics"
       :theory-enabled="theoryEnabled"
-      :practice-enabled="practiceEnabled"
       :loading="loading"
     />
 
@@ -52,7 +53,6 @@ const practiceEnabled = computed(() => project.value?.practice_enabled ?? true);
       :project-id="projectId"
       :roadmap="roadmap"
       :stage="currentStage"
-      :next-stage="nextStage"
       :stage-done="stageDone"
       :stage-total="stageTotal"
       :loading="loading"
@@ -70,6 +70,7 @@ const practiceEnabled = computed(() => project.value?.practice_enabled ?? true);
       <ProjectTodayTasks
         :project-id="projectId"
         :activities="todayActivities"
+        :unscheduled-count="unscheduledCount"
         :loading="loading"
       />
       <ProjectReviewReminder
@@ -86,6 +87,13 @@ const practiceEnabled = computed(() => project.value?.practice_enabled ?? true);
       :project-id="projectId"
       :sessions="sessions"
       :content-titles="sessionContentTitles"
+      :loading="loading"
+    />
+
+    <ProjectRecentArtifacts
+      v-if="practiceEnabled"
+      :project-id="projectId"
+      :artifacts="artifacts"
       :loading="loading"
     />
   </main>

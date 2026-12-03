@@ -281,54 +281,57 @@ const filteredItems = computed(() => {
             </div>
           </div>
 
-          <!-- 管理操作 -->
-          <div class="actions-row">
-            <button
-              v-if="store.selected.status === 'active'"
-              class="action-btn"
-              type="button"
-              @click="onPause(store.selected.id)"
-            >
-              暂停
-            </button>
-            <button
-              v-if="store.selected.status === 'paused'"
-              class="action-btn"
-              type="button"
-              @click="onResume(store.selected.id)"
-            >
-              恢复
-            </button>
-            <button
-              v-if="store.selected.status !== 'disabled'"
-              class="action-btn action-btn--danger"
-              type="button"
-              @click="onArchive(store.selected.id)"
-            >
-              归档
-            </button>
-            <button
-              v-if="store.selected.status === 'active'"
-              class="action-btn"
-              type="button"
-              @click="showReschedule = !showReschedule"
-            >
-              延期
-            </button>
-          </div>
+          <!-- 管理操作收进低频区，避免与复习结果按钮争夺注意力 -->
+          <details class="manage-block">
+            <summary>管理复习项（暂停 / 归档 / 延期）</summary>
+            <div class="actions-row">
+              <button
+                v-if="store.selected.status === 'active'"
+                class="action-btn"
+                type="button"
+                @click="onPause(store.selected.id)"
+              >
+                暂停
+              </button>
+              <button
+                v-if="store.selected.status === 'paused'"
+                class="action-btn"
+                type="button"
+                @click="onResume(store.selected.id)"
+              >
+                恢复
+              </button>
+              <button
+                v-if="store.selected.status !== 'disabled'"
+                class="action-btn action-btn--danger"
+                type="button"
+                @click="onArchive(store.selected.id)"
+              >
+                归档
+              </button>
+              <button
+                v-if="store.selected.status === 'active'"
+                class="action-btn"
+                type="button"
+                @click="showReschedule = !showReschedule"
+              >
+                延期
+              </button>
+            </div>
 
-          <!-- 延期表单 -->
-          <form v-if="showReschedule" class="reschedule-form" @submit.prevent="onReschedule">
-            <label class="field">
-              <span>新日期</span>
-              <input v-model="rescheduleDate" type="datetime-local" />
-            </label>
-            <label class="field">
-              <span>原因（可选）</span>
-              <input v-model="rescheduleReason" maxlength="200" placeholder="例如：最近太忙" />
-            </label>
-            <button class="submit-btn" type="submit">确认延期</button>
-          </form>
+            <!-- 延期表单 -->
+            <form v-if="showReschedule" class="reschedule-form" @submit.prevent="onReschedule">
+              <label class="field">
+                <span>新日期</span>
+                <input v-model="rescheduleDate" type="datetime-local" />
+              </label>
+              <label class="field">
+                <span>原因（可选）</span>
+                <input v-model="rescheduleReason" maxlength="200" placeholder="例如：最近太忙" />
+              </label>
+              <button class="submit-btn" type="submit">确认延期</button>
+            </form>
+          </details>
 
           <!-- 反馈表单 -->
           <form
@@ -703,6 +706,33 @@ const filteredItems = computed(() => {
   color: var(--ink-1);
   font-size: 15px;
   font-weight: 700;
+}
+
+.manage-block {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.manage-block > summary {
+  color: var(--ink-3);
+  font-size: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.manage-block > summary::-webkit-details-marker {
+  display: none;
+}
+
+.manage-block > summary::before {
+  content: "▸";
+  margin-right: 6px;
+  color: var(--ink-4);
+}
+
+.manage-block[open] > summary::before {
+  content: "▾";
 }
 
 .actions-row {

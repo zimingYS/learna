@@ -5,8 +5,10 @@ import GlobalConfirmHost from "./components/ui/GlobalConfirmHost.vue";
 import GlobalSearch from "./components/ui/GlobalSearch.vue";
 import NotificationBell from "./components/ui/NotificationBell.vue";
 import {useAuthStore} from "./stores/auth.ts";
+import {useAiStore} from "./stores/ai.ts";
 
 const authStore = useAuthStore();
+const aiStore = useAiStore();
 
 const route = useRoute();
 const router = useRouter();
@@ -107,6 +109,25 @@ const secondaryNavItems: { to: string; label: string; paths: string[] }[] = [
 
 const displayName = computed(() => authStore.user?.display_name ?? "");
 
+// 移动端底部主导航：工作台 / 项目 / 复习 / AI / 设置
+const mobileNavItems = [
+  {...navItems[0], label: "工作台"},
+  navItems[1],
+  navItems[3],
+  {...navItems[8], label: "AI"},
+  navItems[10],
+];
+
+const aiStatusLabel = computed(() => {
+  if (aiStore.statusLoading && aiStore.status === null) return "AI 检测中";
+  if (aiStore.status === null) return "AI 未检测";
+  return aiStore.status.available ? "AI 在线" : "AI 离线";
+});
+
+const aiStatusTone = computed(() =>
+  aiStore.status?.available === true ? "online" : aiStore.status === null ? "unknown" : "offline",
+);
+
 const initial = computed(() => displayName.value.trim().slice(0, 1).toUpperCase() || "L");
 
 const navigationOpen = ref(false);
@@ -137,6 +158,7 @@ watch(
 onMounted(() => {
   document.addEventListener("click", handleDocumentClick);
   window.addEventListener("keydown", handleDocumentKeydown);
+  void aiStore.loadStatus();
 });
 
 onBeforeUnmount(() => {
@@ -238,6 +260,10 @@ async function handleLogout(): Promise<void> {
           <GlobalSearch/>
 
           <div class="top-actions">
+            <RouterLink class="ai-status-chip" :class="`ai-status-chip--${aiStatusTone}`" to="/ai">
+              <span class="ai-status-dot" aria-hidden="true"/>
+              <span class="ai-status-label">{{ aiStatusLabel }}</span>
+            </RouterLink>
             <NotificationBell/>
             <div ref="accountRef" class="account">
               <button
@@ -279,6 +305,16 @@ async function handleLogout(): Promise<void> {
     </div>
 
     <GlobalConfirmHost/>
+
+    <nav v-if="!route.meta.blank" class="mobile-bottom-nav" aria-label="移动端主导航">
+      <RouterLink v-for="item in mobileNavItems" :key="item.to" :to="item.to">
+        <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
+             stroke-linejoin="round" stroke-width="1.7" viewBox="0 0 24 24">
+          <path v-for="path in item.paths" :key="path" :d="path"/>
+        </svg>
+        <span>{{ item.label }}</span>
+      </RouterLink>
+    </nav>
   </div>
 </template>
 
@@ -521,6 +557,47 @@ async function handleLogout(): Promise<void> {
   gap: 10px;
 }
 
+.ai-status-chip {
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+
+  background: var(--surface);
+  color: var(--ink-3);
+
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ai-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-4);
+}
+
+.ai-status-chip--online .ai-status-dot {
+  background: var(--green);
+}
+
+.ai-status-chip--offline .ai-status-dot {
+  background: var(--rose);
+}
+
+.ai-status-chip--unknown .ai-status-dot {
+  background: var(--amber);
+}
+
+.mobile-bottom-nav {
+  display: none;
+}
+
 .account {
   position: relative;
 }
@@ -683,6 +760,63 @@ async function handleLogout(): Promise<void> {
 }
 
 @media (max-width: 760px) {
+  .mobile-bottom-nav {
+    position: fixed;
+    z-index: 80;
+    right: 0;
+    bottom: 0;
+    left: 0;
+
+    display: flex;
+    height: 58px;
+    align-items: stretch;
+
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
+
+    border-top: 1px solid var(--line);
+
+    background: rgb(255 255 255 / 96%);
+    box-shadow: 0 -8px 24px rgb(15 23 42 / 6%);
+    backdrop-filter: blur(12px);
+  }
+
+  .mobile-bottom-nav a {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+
+    color: var(--ink-4);
+
+    font-size: 10px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .mobile-bottom-nav a.router-link-active {
+    color: var(--brand-strong);
+  }
+
+  .mobile-bottom-nav svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .content {
+    padding-bottom: 86px;
+  }
+
+  .ai-status-label {
+    display: none;
+  }
+
+  .ai-status-chip {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
   .layout {
     flex-direction: column;
   }

@@ -7,7 +7,7 @@ defineProps<{
   projectId: string;
   roadmap: RoadmapItem | null;
   stage: StageItem | null;
-  nextStage: StageItem | null;
+
   stageDone: number;
   stageTotal: number;
   loading: boolean;
@@ -37,8 +37,8 @@ defineProps<{
         </div>
         <p class="stage-meta">
           阶段任务完成情况 {{ stageDone }} / {{ stageTotal }}
-          <span v-if="nextStage" class="next-stage">下一阶段：{{ nextStage.name }}</span>
         </p>
+        <p v-if="stage.description" class="stage-desc">{{ stage.description }}</p>
       </div>
 
       <RouterLink class="stage-link" :to="`/projects/${projectId}/planning`">
@@ -139,6 +139,13 @@ defineProps<{
 
 .next-stage {
   color: var(--ink-4);
+}
+
+.stage-desc {
+  margin: 8px 0 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.6;
 }
 
 .stage-link {

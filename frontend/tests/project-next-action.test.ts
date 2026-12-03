@@ -56,17 +56,18 @@ describe("项目下一步行动", () => {
       global,
     });
 
-    const select = wrapper.find("select");
-    expect(select.exists()).toBe(true);
+    const checkboxes = wrapper.findAll('input[type="checkbox"]');
+    expect(checkboxes).toHaveLength(2);
     expect(wrapper.html()).toContain("所有权");
     expect(wrapper.html()).toContain("借用");
 
-    await select.setValue("c-2");
+    await checkboxes[1].setValue(true);
 
     const start = wrapper
       .findAll("a")
       .find((link) => link.text() === "开始学习");
-    expect(start?.attributes("href")).toContain("content_id=c-2");
+    const href = decodeURIComponent(start?.attributes("href") ?? "");
+    expect(href).toContain("content_ids=c-1,c-2");
   });
 
   it("没有任务时引导去规划或添加内容", () => {

@@ -86,6 +86,17 @@ describe("开始学习上下文", () => {
     expect(context.projectId).toBeUndefined();
   });
 
+  it("支持一次带入多个学习内容", () => {
+    const path = sessionStartPath({
+      projectId: "project-1",
+      contentIds: ["content-1", "content-2", "content-1"],
+    });
+    const query = Object.fromEntries(new URLSearchParams(path.split("?")[1] ?? ""));
+
+    expect(query.content_ids).toBe("content-1,content-2");
+    expect(parseSessionStartQuery(query).contentIds).toEqual(["content-1", "content-2"]);
+  });
+
   it("查询参数只保留已填写的字段", () => {
     expect(sessionStartQuery({projectId: "p-1"})).toEqual({
       create: "1",

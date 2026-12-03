@@ -1,8 +1,16 @@
 import type {ProjectItem, ProjectStatus} from "../../api/projects";
 
 export type ProjectViewMode = "card" | "list";
+export type ProjectSortMode = "importance" | "recent" | "deadline";
 
 export const PROJECT_VIEW_STORAGE_KEY = "learna.projects.view";
+export const PROJECT_SORT_STORAGE_KEY = "learna.projects.sort";
+
+export const PROJECT_SORT_OPTIONS: {value: ProjectSortMode; label: string}[] = [
+  {value: "importance", label: "重要程度"},
+  {value: "recent", label: "最近活跃"},
+  {value: "deadline", label: "截止日期"},
+];
 
 export const PROJECT_STATUS_ORDER: ProjectStatus[] = [
   "active",
@@ -25,15 +33,34 @@ function deadlineValue(project: ProjectItem): number {
   return Number.isNaN(time) ? Number.POSITIVE_INFINITY : time;
 }
 
-/** 项目列表排序：状态优先（进行中→草稿→暂停→完成→归档），同状态按重要程度/截止/名称。 */
-export function sortProjects(items: ProjectItem[]): ProjectItem[] {
-  return [...items].sort(
-    (left, right) =>
-      statusRank(left.status) - statusRank(right.status) ||
+/** 项目列表排序：状态优先（进行中→草稿→暂停→完成→归档），同状态按所选排序方式。 */
+export function sortProjects(items: ProjectItem[], mode: ProjectSortMode = "importance"): ProjectItem[] {
+  return [...items].sort((left, right) => {
+    const statusDiff = statusRank(left.status) - statusRank(right.status);
+    if (statusDiff !== 0) return statusDiff;
+
+    if (mode === "recent") {
+      return (
+        right.updated_at.localeCompare(left.updated_at) ||
+        right.importance_level - left.importance_level ||
+        left.name.localeCompare(right.name, "zh-CN")
+      );
+    }
+
+    if (mode === "deadline") {
+      return (
+        deadlineValue(left) - deadlineValue(right) ||
+        right.importance_level - left.importance_level ||
+        left.name.localeCompare(right.name, "zh-CN")
+      );
+    }
+
+    return (
       right.importance_level - left.importance_level ||
       deadlineValue(left) - deadlineValue(right) ||
-      left.name.localeCompare(right.name, "zh-CN"),
-  );
+      left.name.localeCompare(right.name, "zh-CN")
+    );
+  });
 }
 
 export function groupProjects(
@@ -73,5 +100,30 @@ export function saveProjectViewMode(
     storage?.setItem(PROJECT_VIEW_STORAGE_KEY, mode);
   } catch {
     // 隐私模式/存储禁用时保持默认卡片视图，不影响列表使用
+  }
+}
+export function readProjectSortMode(
+  storage: Pick<Storage, "getItem"> | null = typeof localStorage === "undefined"
+    ? null
+    : localStorage,
+): ProjectSortMode {
+  try {
+    const value = storage?.getItem(PROJECT_SORT_STORAGE_KEY);
+    return value === "recent" || value === "deadline" ? value : "importance";
+  } catch {
+    return "importance";
+  }
+}
+
+export function saveProjectSortMode(
+  mode: ProjectSortMode,
+  storage: Pick<Storage, "setItem"> | null = typeof localStorage === "undefined"
+    ? null
+    : localStorage,
+): void {
+  try {
+    storage?.setItem(PROJECT_SORT_STORAGE_KEY, mode);
+  } catch {
+    // 排序偏好保存失败不阻断浏览
   }
 }

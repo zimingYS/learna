@@ -121,6 +121,7 @@ async function submit(): Promise<void> {
     projectId: props.projectId ?? props.preset?.projectId,
     taskId: props.preset?.taskId,
     contentId: props.preset?.contentId,
+    contentIds: props.preset?.contentIds,
     createdSource: props.preset?.source === "timer" ? "timer" : "user",
   });
 

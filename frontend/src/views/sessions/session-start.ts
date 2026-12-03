@@ -7,6 +7,7 @@ export interface SessionStartContext {
   projectId?: string;
   taskId?: string;
   contentId?: string;
+  contentIds?: string[];
   scheduledActivityId?: string;
   activityType?: ActivityType;
   title?: string;
@@ -62,6 +63,9 @@ export function sessionStartQuery(context: SessionStartContext): Record<string, 
   if (context.projectId) query.project_id = context.projectId;
   if (context.taskId) query.task_id = context.taskId;
   if (context.contentId) query.content_id = context.contentId;
+  if (context.contentIds && context.contentIds.length > 0) {
+    query.content_ids = [...new Set(context.contentIds)].join(",");
+  }
   if (context.scheduledActivityId) query.scheduled_activity_id = context.scheduledActivityId;
   if (context.activityType) query.activity_type = context.activityType;
   if (context.title) query.title = context.title;
@@ -79,11 +83,16 @@ const ACTIVITY_TYPES: readonly ActivityType[] = ["theory", "practice", "review",
 
 export function parseSessionStartQuery(query: LocationQuery): SessionStartContext {
   const activityType = text(query.activity_type);
+  const contentIdsText = text(query.content_ids);
 
   return {
     projectId: text(query.project_id),
     taskId: text(query.task_id),
     contentId: text(query.content_id),
+    contentIds: contentIdsText
+      ?.split(",")
+      .map((item) => item.trim())
+      .filter((item) => item !== ""),
     scheduledActivityId: text(query.scheduled_activity_id),
     activityType:
       activityType && (ACTIVITY_TYPES as readonly string[]).includes(activityType)

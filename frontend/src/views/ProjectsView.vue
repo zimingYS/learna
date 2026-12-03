@@ -11,9 +11,13 @@ import {describeError} from "../api/http";
 import {useProjectsStore} from "../stores/projects";
 import {
   groupProjects,
+  PROJECT_SORT_OPTIONS,
+  readProjectSortMode,
   readProjectViewMode,
+  saveProjectSortMode,
   saveProjectViewMode,
   sortProjects,
+  type ProjectSortMode,
   type ProjectViewMode,
 } from "./projects/project-list-rules";
 import {PROJECT_STATUS_LABELS, PROJECT_STATUS_OPTIONS} from "./projects/project-rules";
@@ -29,6 +33,7 @@ interface CardContext {
 const store = useProjectsStore();
 const keyword = ref("");
 const viewMode = ref<ProjectViewMode>(readProjectViewMode());
+const sortMode = ref<ProjectSortMode>(readProjectSortMode());
 
 const visibleItems = computed(() => {
   const query = keyword.value.trim().toLowerCase();
@@ -40,7 +45,7 @@ const visibleItems = computed(() => {
   });
 });
 
-const sortedItems = computed(() => sortProjects(visibleItems.value));
+const sortedItems = computed(() => sortProjects(visibleItems.value, sortMode.value));
 const groups = computed(() => groupProjects(sortedItems.value));
 
 const statusCounts = ref<Record<ProjectStatus, number | null>>({
@@ -75,6 +80,10 @@ async function loadStatusCounts(): Promise<void> {
 
 watch(viewMode, (mode) => {
   saveProjectViewMode(mode);
+});
+
+watch(sortMode, (mode) => {
+  saveProjectSortMode(mode);
 });
 
 const showCreate = ref(false);
@@ -243,6 +252,15 @@ onMounted(() => {
           placeholder="搜索项目名称或描述"
           aria-label="搜索项目"
         >
+
+        <label class="sort-field">
+          <span>排序</span>
+          <select v-model="sortMode" class="sort-select" aria-label="项目排序">
+            <option v-for="option in PROJECT_SORT_OPTIONS" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
 
         <label v-if="store.status === 'all'" class="archive-toggle">
           <input
@@ -541,6 +559,33 @@ onMounted(() => {
   outline: none;
 }
 
+.sort-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-4);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.sort-select {
+  height: 38px;
+  padding: 0 30px 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.sort-select:focus {
+  border-color: var(--brand);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--brand-ring);
+}
+
 .search-empty {
   padding: 60px 20px;
   border: 1px dashed var(--line-strong);
@@ -695,7 +740,13 @@ onMounted(() => {
 .project-grid {
   display: grid;
   gap: 16px;
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 1080px) {
+  .project-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .project-list {

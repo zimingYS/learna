@@ -131,6 +131,7 @@ export interface SessionCreateOptions {
   projectId?: string;
   taskId?: string;
   contentId?: string;
+  contentIds?: string[];
   createdSource?: "user" | "timer";
 }
 
@@ -184,10 +185,23 @@ export function buildSessionCreatePayload(
     payload.created_source = options.createdSource;
   }
 
-  if (options.contentId) {
-    payload.contents = [
-      {content_id: options.contentId, contribution_type: "covered", note: null},
-    ];
+  const contentIds = [
+    ...new Set(
+      (options.contentIds && options.contentIds.length > 0
+        ? options.contentIds
+        : options.contentId
+          ? [options.contentId]
+          : []
+      ).filter((item) => item !== ""),
+    ),
+  ];
+
+  if (contentIds.length > 0) {
+    payload.contents = contentIds.map((contentId) => ({
+      content_id: contentId,
+      contribution_type: "covered",
+      note: null,
+    }));
   }
 
   // 任务分摊只在项目仍与来源一致时带入；用户改了主要项目就交回详情页手动关联。

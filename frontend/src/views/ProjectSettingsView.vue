@@ -89,27 +89,69 @@ function handleSaved(updated: ProjectItem): void {
       <p v-if="notice" class="notice" role="status">{{ notice }}</p>
       <p v-if="store.error" class="error-banner" role="alert">{{ store.error }}</p>
 
-      <section class="settings-card">
-        <h2>基本信息与截止日期</h2>
-        <p>修改项目名称、类型、重要程度、描述，或调整非固定事件的截止日期。</p>
-        <div class="settings-actions">
-          <button class="pf-btn pf-btn--ghost" type="button" @click="showEdit = true">编辑项目</button>
-          <button class="pf-btn pf-btn--ghost" type="button" @click="showExtend = true">修改截止日期</button>
+      <details class="settings-group" open>
+        <summary>
+          <div>
+            <h2>基本信息</h2>
+            <p>名称、目标、类型、重要程度、截止日期与只读项目资料。</p>
+          </div>
+          <span class="settings-group-toggle">展开 / 收起</span>
+        </summary>
+        <div class="settings-group-body">
+          <section class="settings-card">
+            <div class="settings-actions">
+              <button class="pf-btn pf-btn--ghost" type="button" @click="showEdit = true">编辑项目</button>
+              <button class="pf-btn pf-btn--ghost" type="button" @click="showExtend = true">修改截止日期</button>
+            </div>
+          </section>
+
+          <ProjectOverviewCard :project="project" title="项目信息与只读元数据"/>
         </div>
-      </section>
+      </details>
 
-      <ProjectOverviewCard :project="project" title="项目信息与只读元数据"/>
+      <details class="settings-group" open>
+        <summary>
+          <div>
+            <h2>项目生命周期</h2>
+            <p>暂停、恢复、完成与归档；状态变更通过动作完成。</p>
+          </div>
+          <span class="settings-group-toggle">展开 / 收起</span>
+        </summary>
+        <div class="settings-group-body">
+          <ProjectLifecycleCard
+            :pending-action="actionPending"
+            :project="project"
+            @action="handleAction"
+            @delete-draft="handleDeleteDraft"
+          />
+        </div>
+      </details>
 
-      <ProjectLifecycleCard
-        :pending-action="actionPending"
-        :project="project"
-        @action="handleAction"
-        @delete-draft="handleDeleteDraft"
-      />
+      <details class="settings-group settings-group--advanced">
+        <summary>
+          <div>
+            <h2>高级调度配置</h2>
+            <p>临时重要程度标记、投入保障规则与项目事件；普通使用无需修改。</p>
+          </div>
+          <span class="settings-group-toggle">展开配置</span>
+        </summary>
+        <div class="settings-group-body">
+          <ProjectSchedulingPanel :project-id="project.id"/>
+        </div>
+      </details>
 
-      <ProjectSchedulingPanel :project-id="project.id"/>
-
-      <ProjectDangerCard @purge="showPurge = true"/>
+      <details class="settings-group settings-group--danger">
+        <summary>
+          <div>
+            <h2>危险操作</h2>
+            <p>彻底删除项目及其规划数据，无法恢复。</p>
+          </div>
+          <span class="settings-group-toggle">展开危险区</span>
+        </summary>
+        <div class="settings-group-body">
+          <ProjectDangerCard @purge="showPurge = true"/>
+        </div>
+      </details>
 
       <ProjectFormDialog
         :open="showEdit"
@@ -190,6 +232,73 @@ function handleSaved(updated: ProjectItem): void {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+}
+
+.settings-group {
+  margin-bottom: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+}
+
+.settings-group > summary {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+
+  padding: 16px 20px;
+
+  cursor: pointer;
+  list-style: none;
+}
+
+.settings-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.settings-group > summary h2 {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: 16px;
+  font-weight: 680;
+}
+
+.settings-group > summary p {
+  margin: 4px 0 0;
+  color: var(--ink-4);
+  font-size: 12px;
+}
+
+.settings-group-toggle {
+  flex-shrink: 0;
+  color: var(--brand-strong);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.settings-group-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 20px 20px;
+}
+
+.settings-group-body .settings-card,
+.settings-group-body :deep(.overview-card),
+.settings-group-body :deep(.lifecycle-card),
+.settings-group-body :deep(.danger-card) {
+  margin-bottom: 0;
+  box-shadow: none;
+}
+
+.settings-group--advanced {
+  background: var(--surface-muted);
+}
+
+.settings-group--danger > summary h2 {
+  color: var(--rose-ink);
 }
 
 .notice {
