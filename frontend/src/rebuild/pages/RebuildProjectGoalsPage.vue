@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, onMounted, ref, watch} from "vue";
 import {RouterLink, useRoute} from "vue-router";
-import {fetchMilestones, fetchGoals, fetchRoadmaps, fetchStages, fetchTasks, createGoal, updateGoal, deleteGoal, createStage, updateStage, deleteStage, applyStageAction, createMilestone, updateMilestone, deleteMilestone, confirmRoadmap, createRoadmap, type GoalItem, type GoalType, type MilestoneItem, type MilestoneStatus, type RoadmapItem, type StageItem, type TaskAction} from "../../api/planning";
+import {fetchMilestones, fetchGoalStages, fetchGoals, fetchRoadmaps, fetchStages, fetchTasks, createGoal, updateGoal, deleteGoal, replaceGoalStages, createStage, updateStage, deleteStage, applyStageAction, createMilestone, updateMilestone, deleteMilestone, confirmRoadmap, createRoadmap, type GoalItem, type GoalType, type MilestoneItem, type MilestoneStatus, type RoadmapItem, type StageItem, type TaskAction} from "../../api/planning";
 import {fetchProject, type ProjectItem} from "../../api/projects";
 import {describeError} from "../../api/http";
 import {GOAL_STATUS_LABELS, GOAL_TYPE_LABELS, MILESTONE_STATUS_LABELS, ROADMAP_SOURCE_LABELS, ROADMAP_STATUS_LABELS, STAGE_STATUS_LABELS, TASK_STATUS_LABELS, stageActions} from "../../views/planning/planning-rules";
@@ -13,6 +13,7 @@ import LrEmptyState from "../components/LrEmptyState.vue";
 import LrErrorState from "../components/LrErrorState.vue";
 import LrInput from "../components/LrInput.vue";
 import LrPageHeader from "../components/LrPageHeader.vue";
+import LrStatCard from "../components/LrStatCard.vue";
 
 type EditTarget =
   | {kind: "goal"; item: GoalItem | null}
@@ -23,6 +24,7 @@ const route = useRoute();
 const projectId = computed(() => String(route.params.projectId ?? ""));
 const project = ref<ProjectItem | null>(null);
 const goals = ref<GoalItem[]>([]);
+const goalStageIds = ref<Record<string, string[]>>({});
 const roadmaps = ref<RoadmapItem[]>([]);
 const stages = ref<StageItem[]>([]);
 const milestones = ref<MilestoneItem[]>([]);
@@ -33,7 +35,7 @@ const error = ref("");
 const actionId = ref("");
 const editTarget = ref<EditTarget | null>(null);
 const deleteTarget = ref<{kind: "goal" | "stage" | "milestone"; id: string; name: string} | null>(null);
-const goalForm = ref({title: "", description: "", goal_type: "outcome" as GoalType, target_at: ""});
+const goalForm = ref({title: "", description: "", goal_type: "outcome" as GoalType, target_at: "", stage_ids: [] as string[]});
 const stageForm = ref({name: "", description: ""});
 const milestoneForm = ref({title: "", description: "", status: "pending" as MilestoneStatus});
 
@@ -43,6 +45,22 @@ const goalTypeOptions = Object.entries(GOAL_TYPE_LABELS).map(([value, label]) =>
 const goalStatusOptions = Object.entries(GOAL_STATUS_LABELS).map(([value, label]) => ({value, label}));
 const milestoneStatusOptions = Object.entries(MILESTONE_STATUS_LABELS).map(([value, label]) => ({value, label}));
 const roadmapOptions = computed(() => roadmaps.value.map((item) => ({value: item.id, label: `v${item.version} · ${ROADMAP_STATUS_LABELS[item.status]}`})));
+const activeGoals = computed(() => goals.value.filter((goal) => goal.status === "active"));
+const achievedGoals = computed(() => goals.value.filter((goal) => goal.status === "achieved"));
+const cancelledGoals = computed(() => goals.value.filter((goal) => goal.status === "cancelled"));
+const pendingStageCount = computed(() => stages.value.filter((stage) => stage.status === "pending").length);
+const goalGroups = computed(() => [
+  {key: "active", label: "进行中目标", items: activeGoals.value},
+  {key: "achieved", label: "完成目标", items: achievedGoals.value},
+  ...(cancelledGoals.value.length > 0
+    ? [{key: "cancelled", label: "已取消目标", items: cancelledGoals.value}]
+    : []),
+]);
+
+function stagesOfGoal(goalId: string): StageItem[] {
+  const ids = new Set(goalStageIds.value[goalId] ?? []);
+  return stages.value.filter((stage) => ids.has(stage.id));
+}
 
 const editTitle = computed(() => {
   if (!editTarget.value) return "";
@@ -75,6 +93,7 @@ function openGoalDialog(item: GoalItem | null): void {
     description: item?.description ?? "",
     goal_type: item?.goal_type ?? "outcome",
     target_at: item?.target_at?.slice(0, 10) ?? "",
+    stage_ids: item ? [...(goalStageIds.value[item.id] ?? [])] : [],
   };
 }
 
@@ -110,6 +129,15 @@ async function load(): Promise<void> {
     roadmaps.value = roadmapData.items;
     tasks.value = taskData.items;
     milestones.value = milestoneData.items;
+    const goalLinks = await Promise.all(
+      goalData.items.map((goal) => fetchGoalStages(projectId.value, goal.id).catch(() => ({items: []}))),
+    );
+    goalStageIds.value = Object.fromEntries(
+      goalData.items.map((goal, index) => [
+        goal.id,
+        goalLinks[index].items.map((link) => link.stage_id),
+      ]),
+    );
     if (!selectedRoadmapId.value) {
       selectedRoadmapId.value = (roadmapData.items.find((item) => item.status === "active") ?? roadmapData.items[0])?.id ?? "";
     }
@@ -145,8 +173,15 @@ async function saveEdit(): Promise<void> {
         goal_type: goalForm.value.goal_type,
         target_at: goalForm.value.target_at ? `${goalForm.value.target_at}T23:59:00+08:00` : undefined,
       };
-      if (target.item) await updateGoal(projectId.value, target.item.id, input);
-      else await createGoal(projectId.value, input);
+
+      const savedGoal = target.item
+        ? await updateGoal(projectId.value, target.item.id, input)
+        : await createGoal(projectId.value, input);
+      await replaceGoalStages(
+        projectId.value,
+        savedGoal.id,
+        goalForm.value.stage_ids.map((stageId) => ({stage_id: stageId, contribution: "primary" as const})),
+      );
     } else if (target.kind === "stage" && selectedRoadmap.value) {
       const input = {name: stageForm.value.name.trim(), description: stageForm.value.description.trim() || undefined};
       if (target.item) await updateStage(projectId.value, selectedRoadmap.value.id, target.item.id, input);
@@ -264,6 +299,12 @@ onMounted(load);
         <RouterLink :to="`/projects/${project.id}/ai-drafts`">AI 建议</RouterLink>
       </nav>
 
+      <div class="goal-stats">
+        <LrStatCard label="目标总数" :value="goals.length" hint="当前项目全部目标"/>
+        <LrStatCard label="进行中目标" :value="activeGoals.length" hint="正在推进的目标" tone="info"/>
+        <LrStatCard label="待开始阶段" :value="pendingStageCount" hint="当前路线尚未开始的阶段" tone="warning"/>
+      </div>
+
       <div class="goals-columns">
         <LrCard padding="lg" class="goal-panel">
           <div class="section-head">
@@ -271,22 +312,41 @@ onMounted(load);
             <LrButton size="sm" variant="primary" @click="openGoalDialog(null)">+ 新建目标</LrButton>
           </div>
           <LrEmptyState v-if="goals.length === 0" title="还没有目标" description="先写下一个你想达成的结果。" compact/>
-          <ul v-else class="goal-list">
-            <li v-for="goal in goals" :key="goal.id" class="goal-item">
-              <div class="goal-main">
-                <div class="goal-title-row"><strong>{{ goal.title }}</strong><LrBadge :tone="goal.status === 'active' ? 'success' : goal.status === 'achieved' ? 'info' : 'neutral'">{{ GOAL_STATUS_LABELS[goal.status] }}</LrBadge></div>
-                <p v-if="goal.description">{{ goal.description }}</p>
-                <span class="lr-caption">{{ GOAL_TYPE_LABELS[goal.goal_type] }}<template v-if="goal.target_at"> · 目标日期 {{ goal.target_at.slice(0, 10) }}</template></span>
+          <div v-else class="goal-groups">
+            <section v-for="group in goalGroups" :key="group.key" class="goal-group">
+              <div class="goal-group-head">
+                <h3>{{ group.label }}</h3>
+                <span>{{ group.items.length }}</span>
               </div>
-              <div class="goal-actions">
-                <select :value="goal.status" class="mini-select" aria-label="目标状态" @change="updateGoalStatus(goal, ($event.target as HTMLSelectElement).value)">
-                  <option v-for="option in goalStatusOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-                </select>
-                <LrButton size="sm" variant="ghost" @click="openGoalDialog(goal)">编辑</LrButton>
-                <LrButton size="sm" variant="ghost" @click="requestDelete('goal', goal.id, goal.title)">删除</LrButton>
-              </div>
-            </li>
-          </ul>
+              <p v-if="group.items.length === 0" class="goal-group-empty">
+                {{ group.key === "active" ? "暂无进行中目标。" : "暂无完成目标。" }}
+              </p>
+              <article v-for="goal in group.items" :key="goal.id" class="goal-item">
+                <div class="goal-main">
+                  <div class="goal-title-row"><strong>{{ goal.title }}</strong><LrBadge :tone="goal.status === 'active' ? 'success' : goal.status === 'achieved' ? 'info' : 'neutral'">{{ GOAL_STATUS_LABELS[goal.status] }}</LrBadge></div>
+                  <p>{{ goal.description || "暂无目标描述" }}</p>
+                  <span class="lr-caption">{{ GOAL_TYPE_LABELS[goal.goal_type] }}<template v-if="goal.target_at"> · 目标日期 {{ goal.target_at.slice(0, 10) }}</template></span>
+                  <div class="goal-stage-plan">
+                    <span class="goal-stage-label">阶段规划</span>
+                    <div v-if="stagesOfGoal(goal.id).length > 0" class="goal-stage-chips">
+                      <span v-for="stage in stagesOfGoal(goal.id)" :key="stage.id" class="goal-stage-chip">
+                        {{ stage.name }} <em>{{ STAGE_STATUS_LABELS[stage.status] }}</em>
+                      </span>
+                    </div>
+                    <span v-else class="lr-caption">尚未关联阶段</span>
+                    <button class="text-action" type="button" @click="openGoalDialog(goal)">调整阶段</button>
+                  </div>
+                </div>
+                <div class="goal-actions">
+                  <select :value="goal.status" class="mini-select" aria-label="目标状态" @change="updateGoalStatus(goal, ($event.target as HTMLSelectElement).value)">
+                    <option v-for="option in goalStatusOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+                  </select>
+                  <LrButton size="sm" variant="ghost" @click="openGoalDialog(goal)">编辑</LrButton>
+                  <LrButton size="sm" variant="ghost" @click="requestDelete('goal', goal.id, goal.title)">删除</LrButton>
+                </div>
+              </article>
+            </section>
+          </div>
         </LrCard>
 
         <LrCard padding="lg" class="roadmap-panel">
@@ -377,6 +437,17 @@ onMounted(load);
         <label class="lr-field"><span class="lr-field__label">目标说明</span><textarea v-model="goalForm.description" class="dialog-textarea" rows="3" placeholder="描述目标的衡量标准"/></label>
         <label class="lr-field"><span class="lr-field__label">目标类型</span><select v-model="goalForm.goal_type" class="dialog-select"><option v-for="option in goalTypeOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select></label>
         <LrInput id="goal-target" v-model="goalForm.target_at" label="目标日期（可选）" type="date"/>
+        <div class="goal-stage-options">
+          <span class="lr-field__label">阶段规划（可多选）</span>
+          <div v-if="stages.length > 0" class="goal-stage-option-list">
+            <label v-for="stage in stages" :key="stage.id" class="goal-stage-option">
+              <input v-model="goalForm.stage_ids" type="checkbox" :value="stage.id">
+              <span>{{ stage.name }}</span>
+              <em>{{ STAGE_STATUS_LABELS[stage.status] }}</em>
+            </label>
+          </div>
+          <p v-else class="lr-caption">当前路线还没有阶段，请先在下方创建阶段。</p>
+        </div>
       </div>
       <div v-else-if="editTarget?.kind === 'stage'" class="dialog-form">
         <LrInput id="stage-name" v-model="stageForm.name" label="阶段名称" required placeholder="例如：基础阶段"/>
@@ -400,6 +471,22 @@ onMounted(load);
 .goals-tabs a:hover { background: var(--lr-surface-muted); }
 .goals-tabs a.router-link-active { background: var(--lr-brand-soft); color: var(--lr-brand-strong); font-weight: 500; }
 .goals-columns { display: grid; align-items: start; gap: 16px; grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.8fr); }
+.goal-stats { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.goal-groups { display: flex; flex-direction: column; gap: 16px; margin-top: 14px; }
+.goal-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--lr-border-soft); }
+.goal-group-head h3 { margin: 0; color: var(--lr-ink); font-size: 12.5px; font-weight: 500; }
+.goal-group-head span { color: var(--lr-ink-tertiary); font-size: 11px; }
+.goal-group-empty { margin: 12px 0 0; color: var(--lr-ink-tertiary); font-size: 11.5px; }
+.goal-stage-plan { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 8px; }
+.goal-stage-label { color: var(--lr-ink-tertiary); font-size: 10.5px; }
+.goal-stage-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.goal-stage-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: var(--lr-radius-pill); background: var(--lr-surface-muted); color: var(--lr-ink-secondary); font-size: 10.5px; }
+.goal-stage-chip em { color: var(--lr-ink-tertiary); font-style: normal; }
+.goal-stage-options { display: flex; flex-direction: column; gap: 7px; }
+.goal-stage-option-list { display: flex; flex-wrap: wrap; gap: 7px 14px; }
+.goal-stage-option { display: inline-flex; align-items: center; gap: 5px; color: var(--lr-ink-secondary); font-size: 12px; }
+.goal-stage-option input { accent-color: var(--lr-brand); }
+.goal-stage-option em { color: var(--lr-ink-tertiary); font-size: 10.5px; font-style: normal; }
 .section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .section-head h2 { margin: 0 0 4px; color: var(--lr-ink); font-size: 15px; font-weight: 500; }
 .section-head p { margin: 0; color: var(--lr-ink-tertiary); font-size: 11.5px; }
