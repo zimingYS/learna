@@ -78,13 +78,13 @@ Global and project views use the same business facts. No duplicated project/sche
 ### 3.3 Today Plan
 
 - Purpose: one day's execution across all projects.
-- Information: all projects' activities, free learning, daily goal, actual minutes, conflicts, overload, unscheduled tasks.
-- Actions: create/edit/cancel/skip/reschedule activity; start learning; update daily goal.
+- Information: all projects' activities, free learning, daily goal, actual minutes, conflicts, overload, unscheduled tasks; lightweight todos (independent of project tasks, `project_id` optional).
+- Actions: create/edit/cancel/skip/reschedule activity; start learning; update daily goal; quick-add todo, toggle complete, filter today/overdue/all.
 - Scope: current user + selected date; all projects.
-- Modules/APIs: M04; `/daily-goals`, `/scheduled-activities`, `/scheduling/suggestions`, `/scheduling/priorities`.
-- States: no goal (real empty), no activities, overload, cross-project conflict.
-- Navigation: activity with project → project execution; free activity → global record.
-- Flags: archived projects are read-only; closed modules show history but no new theory/practice schedules.
+- Modules/APIs: M04; `/daily-goals`, `/scheduled-activities`, `/scheduling/suggestions`, `/scheduling/priorities`; M13; `/todos`.
+- States: no goal (real empty), no activities, overload, cross-project conflict, no todos, overdue todos.
+- Navigation: activity with project → project execution; free activity → global record; todo stays within Today Plan (no new global nav entry).
+- Flags: archived projects are read-only; closed modules show history but no new theory/practice schedules. Todo completion never changes project task status or progress, and completion must write `completed_at` rather than delete the record.
 
 ### 3.4 Review Center
 

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.15.0"
+  version: "2.16.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -3080,6 +3080,143 @@ paths:
           $ref: "#/components/responses/ValidationError"
         "500":
           $ref: "#/components/responses/InternalError"
+
+  /api/v1/todos:
+    x-learna-module: todo
+    x-learna-status: implemented
+    get:
+      tags: [todo]
+      summary: 待办列表（含首页计数）
+      description: |
+        轻量待办，独立于项目任务。`view=all/today/overdue`；`today` 传业务时区的今天
+        （YYYY-MM-DD），用于 today / overdue 判定；缺省按服务端 UTC 日期。
+        响应 `summary` 提供 open / today / overdue / done_today 计数，供首页快捷组件使用。
+      parameters:
+        - name: view
+          in: query
+          schema:
+            type: string
+            enum: [all, today, overdue]
+            default: all
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [open, done]
+        - name: today
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: 待办列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TodoListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [todo]
+      summary: 创建待办
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TodoCreateRequest"
+      responses:
+        "200":
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TodoEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "`project_id` 不存在或不属于当前用户（code: NOT_FOUND）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          description: "标题为空或过长（code: VALIDATION_ERROR）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /api/v1/todos/{todo_id}:
+    x-learna-module: todo
+    x-learna-status: implemented
+    parameters:
+      - name: todo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [todo]
+      summary: 更新待办 / 勾选完成
+      description: |
+        `status=done` 写入 `completed_at`，`status=open` 清空；完成与取消完成都不删除记录。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TodoUpdateRequest"
+      responses:
+        "200":
+          description: 更新后的待办
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TodoEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "待办不存在或不属于当前用户（code: NOT_FOUND）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          description: "字段非法（code: VALIDATION_ERROR）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+    delete:
+      tags: [todo]
+      summary: 删除待办
+      responses:
+        "200":
+          description: 已删除
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "待办不存在或不属于当前用户（code: NOT_FOUND）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
 
   /api/v1/ai/status:
     x-learna-module: ai-service
@@ -9093,6 +9230,118 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/AiConfigTestResult"
+
+    TodoItem:
+      type: object
+      required: [id, title, status, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: ["string", "null"]
+          format: uuid
+        title:
+          type: string
+        note:
+          type: ["string", "null"]
+        status:
+          type: string
+          enum: [open, done]
+        due_date:
+          type: ["string", "null"]
+          format: date
+        completed_at:
+          type: ["string", "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    TodoSummary:
+      type: object
+      required: [open, today, overdue, done_today]
+      properties:
+        open:
+          type: integer
+        today:
+          type: integer
+        overdue:
+          type: integer
+        done_today:
+          type: integer
+
+    TodoListData:
+      type: object
+      required: [items, total, summary]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TodoItem"
+        total:
+          type: integer
+        summary:
+          $ref: "#/components/schemas/TodoSummary"
+
+    TodoListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/TodoListData"
+
+    TodoEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/TodoItem"
+
+    TodoCreateRequest:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        note:
+          type: ["string", "null"]
+          maxLength: 1000
+        due_date:
+          type: ["string", "null"]
+          format: date
+        project_id:
+          type: ["string", "null"]
+          format: uuid
+
+    TodoUpdateRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        note:
+          type: ["string", "null"]
+          maxLength: 1000
+        due_date:
+          type: ["string", "null"]
+          format: date
+        project_id:
+          type: ["string", "null"]
+          format: uuid
+        status:
+          type: string
+          enum: [open, done]
 
     AiRoadmapGenerateRequest:
       type: object

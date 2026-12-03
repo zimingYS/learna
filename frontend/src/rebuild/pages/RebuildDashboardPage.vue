@@ -17,6 +17,8 @@ import LrErrorState from "../components/LrErrorState.vue";
 import LrPageHeader from "../components/LrPageHeader.vue";
 import LrSkeleton from "../components/LrSkeleton.vue";
 import LrStatCard from "../components/LrStatCard.vue";
+import LrTabs from "../components/LrTabs.vue";
+import RebuildTodoPanel from "../components/RebuildTodoPanel.vue";
 
 const dashboard = ref<DashboardData | null>(null);
 const projects = ref<ProjectItem[]>([]);
@@ -28,6 +30,11 @@ const dueToday = ref(0);
 const overdue = ref(0);
 const loading = ref(true);
 const error = ref("");
+const todayTab = ref("plan");
+const todayTabs = [
+  {value: "plan", label: "学习计划"},
+  {value: "todo", label: "待办清单"},
+];
 
 const activeProjects = computed(() => projects.value.filter((item) => item.status === "active"));
 const todayTasks = computed(() => todayActivities.value.filter((item) => item.status !== "cancelled"));
@@ -147,24 +154,27 @@ onMounted(load);
 
     <div class="dashboard-columns">
       <LrCard padding="lg">
-        <div class="section-title-row">
-          <h2>今日任务</h2>
-          <RouterLink class="lr-link" to="/projects">全部任务 →</RouterLink>
+        <div class="section-title-row section-title-row--tabs">
+          <h2>今日计划</h2>
+          <LrTabs :tabs="todayTabs" :model-value="todayTab" aria-label="今日计划分区" @update="todayTab = $event"/>
         </div>
-        <p v-if="loading" class="lr-caption">正在读取今日计划…</p>
-        <ul v-else-if="todayTasks.length > 0" class="today-list">
-          <li v-for="activity in todayTasks" :key="activity.id">
-            <span class="today-dot" aria-hidden="true"/>
-            <div>
-              <strong>{{ activityTitle(activity) }}</strong>
-              <p>{{ activity.starts_at ? businessDateTimeText(activity.starts_at).slice(11, 16) : "未设时间" }} · 计划 {{ formatMinutes(activity.planned_minutes) }}</p>
-            </div>
-            <RouterLink class="lr-link" :to="activity.project_id ? `/projects/${activity.project_id}/execute` : '/projects'">
-              去学习
-            </RouterLink>
-          </li>
-        </ul>
-        <LrEmptyState v-else title="今天没有安排任务" description="从项目里选择任务加入今日计划。" compact/>
+        <template v-if="todayTab === 'plan'">
+          <p v-if="loading" class="lr-caption">正在读取今日计划…</p>
+          <ul v-else-if="todayTasks.length > 0" class="today-list">
+            <li v-for="activity in todayTasks" :key="activity.id">
+              <span class="today-dot" aria-hidden="true"/>
+              <div>
+                <strong>{{ activityTitle(activity) }}</strong>
+                <p>{{ activity.starts_at ? businessDateTimeText(activity.starts_at).slice(11, 16) : "未设时间" }} · 计划 {{ formatMinutes(activity.planned_minutes) }}</p>
+              </div>
+              <RouterLink class="lr-link" :to="activity.project_id ? `/projects/${activity.project_id}/execute` : '/projects'">
+                去学习
+              </RouterLink>
+            </li>
+          </ul>
+          <LrEmptyState v-else title="今天没有安排任务" description="从项目里选择任务加入今日计划。" compact/>
+        </template>
+        <RebuildTodoPanel v-else/>
       </LrCard>
 
       <div class="dashboard-side">
@@ -280,6 +290,10 @@ onMounted(load);
   color: var(--lr-ink);
   font-size: 14px;
   font-weight: 500;
+}
+
+.section-title-row--tabs {
+  align-items: center;
 }
 
 .today-list,

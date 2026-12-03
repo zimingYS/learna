@@ -712,3 +712,10 @@ string_enum! {
         Month => "month",
     }
 }
+string_enum! {
+    /// 轻量待办状态。完成必须落 `completed_at`，与项目任务状态机无关。
+    TodoStatus {
+        Open => "open",
+        Done => "done",
+    }
+}
