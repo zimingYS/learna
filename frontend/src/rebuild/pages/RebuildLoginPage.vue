@@ -26,7 +26,7 @@ async function submit(): Promise<void> {
     } else {
       await authStore.login({email: email.value, password: password.value});
     }
-    await router.push("/app/dashboard");
+    await router.push("/dashboard");
   } catch (cause: unknown) {
     error.value = cause instanceof ApiError ? cause.message : "请求失败，请稍后重试";
   } finally {
@@ -40,7 +40,7 @@ function toggleMode(): void {
 }
 
 onMounted(() => {
-  if (authStore.isLoggedIn) void router.push("/app/dashboard");
+  if (authStore.isLoggedIn) void router.push("/dashboard");
 });
 </script>
 

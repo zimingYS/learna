@@ -33,12 +33,12 @@ const loading = ref(true);
 const error = ref("");
 
 const tabs = computed(() => [
-  {to: `/app/projects/${projectId.value}`, label: "概览"},
-  {to: `/app/projects/${projectId.value}/goals`, label: "目标与阶段"},
-  {to: `/app/projects/${projectId.value}/tasks`, label: "任务"},
-  {to: `/app/projects/${projectId.value}/mastery`, label: "掌握度"},
-  {to: `/app/projects/${projectId.value}/reviews`, label: "复习"},
-  {to: `/app/projects/${projectId.value}/ai-drafts`, label: "AI 建议"},
+  {to: `/projects/${projectId.value}`, label: "概览"},
+  {to: `/projects/${projectId.value}/goals`, label: "目标与阶段"},
+  {to: `/projects/${projectId.value}/tasks`, label: "任务"},
+  {to: `/projects/${projectId.value}/mastery`, label: "掌握度"},
+  {to: `/projects/${projectId.value}/reviews`, label: "复习"},
+  {to: `/projects/${projectId.value}/ai-drafts`, label: "AI 建议"},
 ]);
 
 const todayTasks = computed(() =>
@@ -97,8 +97,8 @@ onMounted(load);
         :description="project.description || '暂无项目目标描述。'"
       >
         <template #actions>
-          <RouterLink class="project-action" to="/app/settings">项目设置</RouterLink>
-          <RouterLink class="project-action project-action--primary" :to="`/app/projects/${project.id}/execute`">开始学习</RouterLink>
+          <RouterLink class="project-action" to="/settings">项目设置</RouterLink>
+          <RouterLink class="project-action project-action--primary" :to="`/projects/${project.id}/execute`">开始学习</RouterLink>
         </template>
       </LrPageHeader>
 
@@ -119,7 +119,7 @@ onMounted(load);
         <LrCard padding="lg">
           <div class="section-head">
             <h2>今日任务</h2>
-            <RouterLink class="lr-link" :to="`/app/projects/${project.id}/tasks`">全部任务 →</RouterLink>
+            <RouterLink class="lr-link" :to="`/projects/${project.id}/tasks`">全部任务 →</RouterLink>
           </div>
           <p v-if="todayTasks.length === 0" class="lr-caption">今天还没有安排任务。</p>
           <ul v-else class="project-task-list">
@@ -129,7 +129,7 @@ onMounted(load);
                 <strong>{{ activity.title || "学习任务" }}</strong>
                 <small>计划 {{ formatMinutes(activity.planned_minutes) }}</small>
               </div>
-              <RouterLink class="lr-link" :to="`/app/projects/${project.id}/execute`">去学习</RouterLink>
+              <RouterLink class="lr-link" :to="`/projects/${project.id}/execute`">去学习</RouterLink>
             </li>
           </ul>
         </LrCard>
@@ -137,7 +137,7 @@ onMounted(load);
         <LrCard padding="lg">
           <div class="section-head">
             <h2>风险与复习</h2>
-            <RouterLink class="lr-link" :to="`/app/projects/${project.id}/reviews`">复习队列 →</RouterLink>
+            <RouterLink class="lr-link" :to="`/projects/${project.id}/reviews`">复习队列 →</RouterLink>
           </div>
           <div class="risk-row">
             <div><strong>{{ overdue }}</strong><span>逾期复习</span></div>

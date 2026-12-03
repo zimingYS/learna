@@ -179,7 +179,7 @@ onBeforeUnmount(pauseTimer);
 <template>
   <div class="lr-page focus-page">
     <header class="focus-header">
-      <RouterLink class="focus-exit" :to="`/app/projects/${projectId}`">← 退出专注</RouterLink>
+      <RouterLink class="focus-exit" :to="`/projects/${projectId}`">← 退出专注</RouterLink>
       <div class="focus-header__title">
         <span class="lr-caption">{{ project?.name ?? "学习执行" }}</span>
         <strong>{{ selectedTask?.title ?? selectedContent?.title ?? "专注学习" }}</strong>
@@ -200,7 +200,7 @@ onBeforeUnmount(pauseTimer);
     >
       <template #actions>
         <LrButton v-if="selectedContentId && !reviewAdded" variant="primary" @click="addToReview">加入复习队列</LrButton>
-        <LrButton variant="secondary" @click="router.push(`/app/projects/${projectId}`)">返回项目</LrButton>
+        <LrButton variant="secondary" @click="router.push(`/projects/${projectId}`)">返回项目</LrButton>
       </template>
     </LrEmptyState>
 

@@ -138,17 +138,17 @@ onMounted(load);
     <template v-else-if="project">
       <LrPageHeader :eyebrow="`${PROJECT_TYPE_LABELS[project.project_type]} · ${PROJECT_STATUS_LABELS[project.status]}`" :title="project.name" :description="sectionTitle">
         <template #actions>
-          <RouterLink class="lr-link" :to="`/app/projects/${project.id}`">← 返回概览</RouterLink>
+          <RouterLink class="lr-link" :to="`/projects/${project.id}`">← 返回概览</RouterLink>
         </template>
       </LrPageHeader>
 
       <nav class="section-tabs" aria-label="项目分区">
-        <RouterLink :to="`/app/projects/${project.id}`">概览</RouterLink>
-        <RouterLink :to="`/app/projects/${project.id}/goals`">目标与阶段</RouterLink>
-        <RouterLink :to="`/app/projects/${project.id}/tasks`">任务</RouterLink>
-        <RouterLink :to="`/app/projects/${project.id}/mastery`">掌握度</RouterLink>
-        <RouterLink :to="`/app/projects/${project.id}/reviews`">复习</RouterLink>
-        <RouterLink :to="`/app/projects/${project.id}/ai-drafts`">AI 建议</RouterLink>
+        <RouterLink :to="`/projects/${project.id}`">概览</RouterLink>
+        <RouterLink :to="`/projects/${project.id}/goals`">目标与阶段</RouterLink>
+        <RouterLink :to="`/projects/${project.id}/tasks`">任务</RouterLink>
+        <RouterLink :to="`/projects/${project.id}/mastery`">掌握度</RouterLink>
+        <RouterLink :to="`/projects/${project.id}/reviews`">复习</RouterLink>
+        <RouterLink :to="`/projects/${project.id}/ai-drafts`">AI 建议</RouterLink>
       </nav>
 
       <template v-if="section === 'goals'">
@@ -190,7 +190,7 @@ onMounted(load);
         <ul v-if="tasks.length" class="task-list">
           <li v-for="task in tasks" :key="task.id">
             <div><strong>{{ task.title }}</strong><p>{{ task.status }} · P{{ task.priority }} · {{ task.estimated_minutes ? formatMinutes(task.estimated_minutes) : "未估时" }}</p></div>
-            <RouterLink class="lr-link" :to="`/app/projects/${project.id}/execute?task_id=${task.id}`">去学习 →</RouterLink>
+            <RouterLink class="lr-link" :to="`/projects/${project.id}/execute?task_id=${task.id}`">去学习 →</RouterLink>
           </li>
         </ul>
         <LrEmptyState v-else title="还没有任务" description="先在目标与阶段中建立阶段，再添加执行任务。" compact/>
@@ -204,7 +204,7 @@ onMounted(load);
               <strong>{{ contentTitle.get(item.content_id) ?? "内容" }}</strong>
               <p>{{ item.current_status }} · 目标 L{{ item.target_mastery_level ?? "—" }} · 优先级 P{{ item.priority }}</p>
             </div>
-            <RouterLink class="lr-link" :to="`/app/projects/${project.id}/mastery/${item.id}`">查看掌握度 →</RouterLink>
+            <RouterLink class="lr-link" :to="`/projects/${project.id}/mastery/${item.id}`">查看掌握度 →</RouterLink>
           </li>
         </ul>
         <LrEmptyState v-else title="还没有学习内容" description="把内容加入项目后，才能记录自评与掌握度。" compact/>

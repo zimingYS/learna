@@ -1,6 +1,3 @@
-@import "./styles/tokens.css";
-@import "./styles/forms.css";
-
 * {
   box-sizing: border-box;
 }
@@ -14,21 +11,14 @@ body,
 }
 
 body {
-  color: var(--ink-1);
-  background: var(--canvas);
+  color: #2c2c2a;
+  background: #f1efe8;
 
   font-family:
-    Inter,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    "PingFang SC",
-    "Hiragino Sans GB",
-    "Microsoft YaHei",
-    sans-serif;
-  font-size: var(--text-body);
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", sans-serif;
+  font-size: 14px;
   line-height: 1.6;
-
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -40,50 +30,6 @@ textarea {
   font: inherit;
 }
 
-/* 标题默认色，视图内若有专属样式再覆盖 */
-h1,
-h2,
-h3 {
-  color: var(--ink-1);
-}
-
 ::selection {
-  background: rgb(59 130 246 / 18%);
-}
-
-:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
-}
-
-/* 细滚动条，避免打断卡片的留白 */
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-
-::-webkit-scrollbar-thumb {
-  border: 3px solid transparent;
-  border-radius: var(--radius-pill);
-  background: #d7ddee;
-  background-clip: content-box;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #c3cbe0;
-  background-clip: content-box;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    scroll-behavior: auto !important;
-    animation: none !important;
-    transition: none !important;
-  }
+  background: rgb(15 110 86 / 18%);
 }

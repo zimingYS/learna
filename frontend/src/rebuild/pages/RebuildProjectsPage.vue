@@ -205,7 +205,7 @@ onMounted(load);
           <span class="lr-caption">
             截止：{{ project.deadline_at ? formatDateTime(project.deadline_at) : "未设置" }}
           </span>
-          <RouterLink class="lr-link" :to="`/app/projects/${project.id}`">进入项目 →</RouterLink>
+          <RouterLink class="lr-link" :to="`/projects/${project.id}`">进入项目 →</RouterLink>
         </div>
       </LrCard>
     </div>

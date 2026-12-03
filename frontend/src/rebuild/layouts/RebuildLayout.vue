@@ -18,27 +18,27 @@ const userMenuRef = ref<HTMLElement | null>(null);
 
 const navItems = [
   {
-    to: "/app/dashboard",
+    to: "/dashboard",
     label: "工作台",
     paths: ["M4 19V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14", "M8 8h8M8 12h6M8 16h4"],
   },
   {
-    to: "/app/projects",
+    to: "/projects",
     label: "项目",
     paths: ["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"],
   },
   {
-    to: "/app/reviews",
+    to: "/reviews",
     label: "复习中心",
     paths: ["M3 12a9 9 0 1 0 9-9", "M3 4v5h5", "M12 8v4l3 2"],
   },
   {
-    to: "/app/ai-drafts",
+    to: "/ai-drafts",
     label: "AI 建议收件箱",
     paths: ["M12 3.5 13.9 8.6 19 10.5l-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9Z"],
   },
   {
-    to: "/app/settings",
+    to: "/settings",
     label: "设置",
     paths: ["M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z", "M10.3 3h3.4l.4 2.2 2 1.2 2.1-.8 1.7 2.9-1.6 1.6v2.4l1.6 1.6-1.7 2.9-2.1-.8-2 1.2-.4 2.2h-3.4l-.4-2.2-2-1.2-2.1.8-1.7-2.9 1.6-1.6v-2.4L3.1 8.5l1.7-2.9 2.1.8 2-1.2Z"],
   },
@@ -63,7 +63,7 @@ const aiStatusTone = computed(() =>
 function submitSearch(value: string): void {
   const query = value.trim();
   if (query === "") return;
-  void router.push({path: "/app/projects", query: {q: query}});
+  void router.push({path: "/projects", query: {q: query}});
 }
 
 function toggleUserMenu(): void {
@@ -101,7 +101,7 @@ function handleEscape(event: KeyboardEvent): void {
 <template>
   <div :class="['lr-root', 'lr-shell', {'lr-shell--focus': focusMode}]">
     <aside class="lr-sidebar">
-      <RouterLink class="lr-brand" to="/app/dashboard" aria-label="Learna 工作台">
+      <RouterLink class="lr-brand" to="/dashboard" aria-label="Learna 工作台">
         <span class="lr-brand__mark">
           <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
                stroke-linejoin="round" stroke-width="1.7" viewBox="0 0 24 24">
@@ -122,7 +122,7 @@ function handleEscape(event: KeyboardEvent): void {
         </RouterLink>
       </nav>
 
-      <p class="lr-sidebar__hint">阶段 B · 应用骨架</p>
+      <p class="lr-sidebar__hint">个人学习工作空间</p>
     </aside>
 
     <div class="lr-main">
@@ -140,7 +140,7 @@ function handleEscape(event: KeyboardEvent): void {
             <span class="lr-ai-status__dot" aria-hidden="true"/>
             {{ aiStatusLabel }}
           </span>
-          <RouterLink class="lr-icon-button" to="/app/reviews" aria-label="通知">
+          <RouterLink class="lr-icon-button" to="/reviews" aria-label="通知">
             <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
                  stroke-linejoin="round" stroke-width="1.7" viewBox="0 0 24 24">
               <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/>
@@ -153,7 +153,7 @@ function handleEscape(event: KeyboardEvent): void {
               <span class="lr-user__name">{{ displayName }}</span>
             </button>
             <div v-if="userMenuOpen" class="lr-user__menu" role="menu">
-              <RouterLink to="/app/settings" role="menuitem">设置</RouterLink>
+              <RouterLink to="/settings" role="menuitem">设置</RouterLink>
               <button type="button" role="menuitem" @click="logout">退出登录</button>
             </div>
           </div>

@@ -100,7 +100,7 @@ onMounted(load);
       :description="`${businessToday()} · 先完成今天最重要的一段学习。`"
     >
       <template #actions>
-        <RouterLink class="lr-link" to="/app/projects">查看项目 →</RouterLink>
+        <RouterLink class="lr-link" to="/projects">查看项目 →</RouterLink>
       </template>
     </LrPageHeader>
 
@@ -130,7 +130,7 @@ onMounted(load);
           <template v-if="continueTask?.estimated_minutes"> · 预计 {{ formatMinutes(continueTask.estimated_minutes) }}</template>
         </p>
       </div>
-      <RouterLink class="lr-btn lr-btn--primary" :to="`/app/projects/${continueProject.id}/execute`">
+      <RouterLink class="lr-btn lr-btn--primary" :to="`/projects/${continueProject.id}/execute`">
         继续学习
       </RouterLink>
     </LrCard>
@@ -141,7 +141,7 @@ onMounted(load);
       description="创建第一个项目，把目标拆成阶段和任务后开始学习。"
     >
       <template #actions>
-        <RouterLink class="lr-btn lr-btn--primary" to="/app/projects">去创建项目</RouterLink>
+        <RouterLink class="lr-btn lr-btn--primary" to="/projects">去创建项目</RouterLink>
       </template>
     </LrEmptyState>
 
@@ -149,7 +149,7 @@ onMounted(load);
       <LrCard padding="lg">
         <div class="section-title-row">
           <h2>今日任务</h2>
-          <RouterLink class="lr-link" to="/app/projects">全部任务 →</RouterLink>
+          <RouterLink class="lr-link" to="/projects">全部任务 →</RouterLink>
         </div>
         <p v-if="loading" class="lr-caption">正在读取今日计划…</p>
         <ul v-else-if="todayTasks.length > 0" class="today-list">
@@ -159,7 +159,7 @@ onMounted(load);
               <strong>{{ activityTitle(activity) }}</strong>
               <p>{{ activity.starts_at ? businessDateTimeText(activity.starts_at).slice(11, 16) : "未设时间" }} · 计划 {{ formatMinutes(activity.planned_minutes) }}</p>
             </div>
-            <RouterLink class="lr-link" :to="activity.project_id ? `/app/projects/${activity.project_id}/execute` : '/app/projects'">
+            <RouterLink class="lr-link" :to="activity.project_id ? `/projects/${activity.project_id}/execute` : '/projects'">
               去学习
             </RouterLink>
           </li>
@@ -171,7 +171,7 @@ onMounted(load);
         <LrCard padding="lg">
           <div class="section-title-row">
             <h2>复习待办</h2>
-            <RouterLink class="lr-link" to="/app/reviews">复习中心 →</RouterLink>
+            <RouterLink class="lr-link" to="/reviews">复习中心 →</RouterLink>
           </div>
           <div class="review-numbers">
             <div><strong>{{ overdue }}</strong><span>逾期</span></div>
@@ -183,11 +183,11 @@ onMounted(load);
         <LrCard padding="lg">
           <div class="section-title-row">
             <h2>进行中的项目</h2>
-            <RouterLink class="lr-link" to="/app/projects">管理项目 →</RouterLink>
+            <RouterLink class="lr-link" to="/projects">管理项目 →</RouterLink>
           </div>
           <ul v-if="activeProjects.length > 0" class="project-mini-list">
             <li v-for="project in activeProjects.slice(0, 4)" :key="project.id">
-              <RouterLink :to="`/app/projects/${project.id}`">
+              <RouterLink :to="`/projects/${project.id}`">
                 <span>{{ project.name }}</span>
                 <small>{{ PROJECT_TYPE_LABELS[project.project_type] }} · 任务 {{ taskCount(project.id) }}</small>
               </RouterLink>
@@ -201,7 +201,7 @@ onMounted(load);
     <LrCard padding="lg">
       <div class="section-title-row">
         <h2>最近学习活动</h2>
-        <RouterLink class="lr-link" to="/app/projects">查看记录 →</RouterLink>
+        <RouterLink class="lr-link" to="/projects">查看记录 →</RouterLink>
       </div>
       <ul v-if="sessions.length > 0" class="activity-list">
         <li v-for="session in sessions" :key="session.id">
