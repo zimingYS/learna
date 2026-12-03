@@ -35,6 +35,11 @@ const navItems = [
     paths: ["M3 12a9 9 0 1 0 9-9", "M3 4v5h5", "M12 8v4l3 2"],
   },
   {
+    to: "/assistant",
+    label: "AI 助手",
+    paths: ["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z", "M8 10h8", "M8 13h5"],
+  },
+  {
     to: "/ai-drafts",
     label: "AI 建议收件箱",
     paths: ["M12 3.5 13.9 8.6 19 10.5l-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9Z"],
@@ -46,7 +51,7 @@ const navItems = [
   },
 ];
 
-const mobileNavItems = [navItems[0], navItems[1], navItems[2], navItems[3], navItems[4]];
+const mobileNavItems = navItems;
 
 const displayName = computed(
   () => authStore.user?.display_name?.trim() || authStore.user?.email || "Learner",

@@ -477,3 +477,18 @@ Rust 侧（对外信封）：
 **为何放宽「密钥只在 Python 侧」旧红线**：用户级配置要求每用户不同 key，Rust 必须持有密文与主密钥才能按用户解密。折中是——明文仅在「解密 → 内部请求头」这一瞬间存在于 Rust 内存，ai-service 用完即弃，二者均不落库、不写日志、不进响应。
 
 **测试**：Rust `crypto`（加解密 / 主密钥 fail-closed / 损坏密文拒绝）、`rules`（校验 / 脱敏）；集成 `ai_config_flow.rs`（跨用户隔离、更新不清空密钥、明文不泄漏、缺主密钥 503、连接测试往返、非法 Base URL 422）；ai-service `test_llm_test_and_override.py`（header 覆盖、连接测试成功 / 未配置 / provider 401、status 反映覆盖）；前端 `ai-config-api.test.ts`。
+## 7. AI 对话基础设施（M12-B，2026-12-03）
+
+**目标**：全局 AI 助手可进行自然语言对话，会话与消息持久化；本阶段**只对话、不执行工具、不写业务表**。
+
+**数据**：Migration `0029` 建 `ai_conversations`（owner / 可选 project / title / last_message_at）与 `ai_messages`（conversation / role `user|assistant` / content）。删除会话级联消息；删除项目只解除关联。
+
+**API**：`GET/POST /api/v1/ai/conversations`、`GET/DELETE /api/v1/ai/conversations/{id}`、`GET/POST /api/v1/ai/conversations/{id}/messages`。发送消息保存用户消息 → 取最近 20 条历史 → 调 ai-service → 保存助手回复；首条消息自动生成会话标题。
+
+**调用链**：Rust `ai_chat::service::send_message` 组装最近历史与可选项目上下文（项目名 / 描述），经用户级 LLM 配置（`ai_config::load_override`，header 透传）调用 Python `/internal/chat`；Python 用 `complete_json` 强制 `{"reply": "..."}` 结构并二次校验。外部 HTTP 不进事务；AI 失败时保留用户消息，前端重新拉取消息避免重复发送。
+
+**边界**：对话与「AI 建议收件箱」是两个实体，本模块不写 `change_proposals`；不调用业务工具、不生成 SQL；M12-C/D 再接入只读工具与写操作提案。AI 不可用时核心功能不受影响。
+
+**前端**：全局侧栏新增「AI 助手」入口 `/assistant`（双栏：会话列表 + 对话区），支持新对话、删除会话、发送与历史回看；项目页可通过 `/assistant?project_id=...` 调起并携带项目上下文。
+
+**测试**：Rust `ai_chat_flow.rs`（消息落库、自动标题、跨用户隔离、空消息 422、删除级联）；ai-service `test_chat.py`（回复结构、历史与项目上下文入提示词、未配置 503、结构非法 502）；前端 `ai-chat-api.test.ts`。

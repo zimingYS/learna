@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 
 from app.api.internal import (
+    chat,
     documents,
     learning,
     llm_test,
@@ -30,5 +31,6 @@ for sub in (
     status,
     mastery,
     llm_test,
+    chat,
 ):
     router.include_router(sub.router, tags=["internal"])

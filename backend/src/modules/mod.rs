@@ -1,3 +1,4 @@
+pub mod ai_chat;
 pub mod ai_config;
 pub mod ai_task;
 pub mod artifact;

@@ -142,14 +142,14 @@ Global and project views use the same business facts. No duplicated project/sche
 
 ### 3.9 AI Assistant
 
-- Purpose: cross-project analysis, suggestions and proposals.
-- Information: AI status, analysis types, periods, project context (optional), reports.
-- Actions: request analysis, generate roadmap/tasks/proposals; open Proposal Center.
+- Purpose: cross-project conversation assistant + analysis/suggestions; conversation is separate from Proposal Center.
+- Information: AI status, conversation history, analysis types, periods, project context (optional), reports.
+- Actions: start/delete conversation, send message, request analysis, generate roadmap/tasks/proposals; open Proposal Center.
 - Scope: authorized user/project contexts; project mode requires projectId.
-- Modules/APIs: M12; `/ai/status`, `/ai/analysis`, `/ai/roadmaps/generate`, `/ai/questions/generate`, `/ai/plans/propose`.
-- States: unconfigured, offline, timeout, invalid output, no proposals.
-- Navigation: project entry opens `/ai?project=ID`; proposal → `/proposals`.
-- Flags: no project data leaks across projects; AI unavailable must not block manual work.
+- Modules/APIs: M12; `/ai/conversations` (+ messages), `/ai/status`, `/ai/analysis`, `/ai/roadmaps/generate`, `/ai/questions/generate`, `/ai/plans/propose`.
+- States: unconfigured, offline, timeout, invalid output, empty conversation, no proposals.
+- Navigation: global nav `/assistant`; project entry opens `/assistant?project_id=ID`; proposals → `/ai-drafts`.
+- Flags: M12-B conversation never writes business data directly (chat-only, no tools yet); no project data leaks across projects; AI unavailable must not block manual work.
 
 ### 3.10 Proposal Center
 

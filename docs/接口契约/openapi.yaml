@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.16.0"
+  version: "2.17.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -3217,6 +3217,169 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
+
+  /api/v1/ai/conversations:
+    x-learna-module: ai-service
+    x-learna-status: implemented
+    get:
+      tags: [ai]
+      summary: AI 对话会话列表
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+      responses:
+        "200":
+          description: 会话列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiConversationListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [ai]
+      summary: 创建 AI 对话
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiConversationCreateRequest"
+      responses:
+        "200":
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiConversationEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "`project_id` 不存在或不属于当前用户（code: NOT_FOUND）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /api/v1/ai/conversations/{conversation_id}:
+    x-learna-module: ai-service
+    x-learna-status: implemented
+    parameters:
+      - name: conversation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [ai]
+      summary: 对话详情
+      responses:
+        "200":
+          description: 对话
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiConversationEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "对话不存在或不属于当前用户（code: NOT_FOUND）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+    delete:
+      tags: [ai]
+      summary: 删除对话（级联删除消息）
+      responses:
+        "200":
+          description: 已删除
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "对话不存在或不属于当前用户（code: NOT_FOUND）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /api/v1/ai/conversations/{conversation_id}/messages:
+    x-learna-module: ai-service
+    x-learna-status: implemented
+    parameters:
+      - name: conversation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [ai]
+      summary: 对话消息列表
+      responses:
+        "200":
+          description: 消息列表（按时间升序）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiMessageListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "对话不存在或不属于当前用户（code: NOT_FOUND）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+    post:
+      tags: [ai]
+      summary: 发送消息并获取 AI 回复
+      description: |
+        保存用户消息 → 取最近 20 条历史 → 调用 ai-service → 保存助手回复。
+        M12-B 只对话、不执行工具、不写业务表；AI 失败时用户消息保留，前端可重新拉取。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiSendMessageRequest"
+      responses:
+        "200":
+          description: 用户消息与助手回复
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiSendMessageEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "对话不存在或不属于当前用户（code: NOT_FOUND）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          description: "消息为空或超过 4000 字符（code: VALIDATION_ERROR）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
 
   /api/v1/ai/status:
     x-learna-module: ai-service
@@ -9342,6 +9505,133 @@ components:
         status:
           type: string
           enum: [open, done]
+
+    AiConversationItem:
+      type: object
+      required: [id, title, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: ["string", "null"]
+          format: uuid
+        title:
+          type: string
+        last_message_at:
+          type: ["string", "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    AiConversationListData:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AiConversationItem"
+        total:
+          type: integer
+
+    AiConversationListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AiConversationListData"
+
+    AiConversationEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AiConversationItem"
+
+    AiConversationCreateRequest:
+      type: object
+      properties:
+        title:
+          type: ["string", "null"]
+          maxLength: 100
+        project_id:
+          type: ["string", "null"]
+          format: uuid
+
+    AiMessageItem:
+      type: object
+      required: [id, conversation_id, role, content, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        conversation_id:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    AiMessageListData:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AiMessageItem"
+
+    AiMessageListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AiMessageListData"
+
+    AiSendMessageRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 4000
+
+    AiSendMessageResult:
+      type: object
+      required: [user_message, assistant_message, conversation_title]
+      properties:
+        user_message:
+          $ref: "#/components/schemas/AiMessageItem"
+        assistant_message:
+          $ref: "#/components/schemas/AiMessageItem"
+        conversation_title:
+          type: string
+
+    AiSendMessageEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AiSendMessageResult"
 
     AiRoadmapGenerateRequest:
       type: object

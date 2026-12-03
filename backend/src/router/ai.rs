@@ -4,6 +4,7 @@ use axum::Router;
 use axum::routing::{get, post};
 
 use crate::app_state::AppState;
+use crate::modules::ai_chat::handler as chat_handler;
 use crate::modules::ai_config::handler as config_handler;
 use crate::modules::ai_task::handler;
 use crate::modules::plan_change::handler as proposal_handler;
@@ -15,6 +16,18 @@ pub fn router() -> Router<AppState> {
         .route("/roadmaps/generate", post(handler::generate_roadmap))
         .route("/questions/generate", post(handler::generate_questions))
         .route("/plans/propose", post(proposal_handler::propose))
+        .route(
+            "/conversations",
+            get(chat_handler::list_conversations).post(chat_handler::create_conversation),
+        )
+        .route(
+            "/conversations/{conversation_id}",
+            get(chat_handler::detail_conversation).delete(chat_handler::delete_conversation),
+        )
+        .route(
+            "/conversations/{conversation_id}/messages",
+            get(chat_handler::list_messages).post(chat_handler::send_message),
+        )
         .route(
             "/config",
             get(config_handler::get_config)

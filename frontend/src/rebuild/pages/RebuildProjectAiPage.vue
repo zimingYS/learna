@@ -232,6 +232,7 @@ onMounted(load);
     <template v-else-if="project">
       <LrPageHeader eyebrow="项目 AI" title="AI 建议" description="分析当前项目的学习情况，发现问题并优化学习计划。">
         <template #actions>
+          <RouterLink class="lr-link" :to="`/assistant?project_id=${project.id}`">打开 AI 助手</RouterLink>
           <RouterLink class="lr-link" to="/settings/ai">分析设置</RouterLink>
           <LrButton variant="primary" :loading="analyzing" :disabled="!aiAvailable" @click="analyze">重新分析</LrButton>
         </template>
