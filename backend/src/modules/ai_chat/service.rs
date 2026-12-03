@@ -5,14 +5,15 @@
 //! 2. 外部 HTTP 不进事务；AI 失败时保留用户消息，前端可重试；
 //! 3. 对话与「AI 建议收件箱」是两个实体，本模块不写 `change_proposals`。
 
+use futures_util::StreamExt;
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::app_state::AppState;
 use crate::modules::ai_chat::dto::{
-    AiConversationItem, AiConversationListData, AiMessageItem, AiMessageListData, ConversationRow,
-    CreateConversationRequest, MessageRow, PythonChatData, PythonChatMessage, PythonChatRequest,
-    PythonEnvelope, PythonProjectContext, SendMessageRequest, SendMessageResult,
+    AiConversationItem, AiConversationListData, AiMessageItem, AiMessageListData, ChatStreamChunk,
+    ConversationRow, CreateConversationRequest, MessageRow, PythonChatData, PythonChatMessage,
+    PythonChatRequest, PythonEnvelope, PythonProjectContext, SendMessageRequest, SendMessageResult,
 };
 use crate::modules::ai_chat::rules;
 use crate::shared::{AppError, AppResult};
@@ -268,4 +269,172 @@ async fn fetch_project_context(
         name: row.0,
         description: row.1,
     })
+}
+/// SSE 流式发送消息：先落用户消息，再把 ai-service 的增量转发给浏览器，结束后落助手消息。
+pub async fn stream_message(
+    state: AppState,
+    owner_id: Uuid,
+    conversation_id: Uuid,
+    payload: SendMessageRequest,
+) -> AppResult<impl futures_util::Stream<Item = Result<ChatStreamChunk, String>>> {
+    let conversation = fetch_conversation(&state.db, owner_id, conversation_id).await?;
+    let content = rules::normalize_message(&payload.content)?;
+
+    let history_sql = format!(
+        "SELECT {MESSAGE_COLUMNS} FROM ai_messages \
+         WHERE conversation_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2"
+    );
+    let mut history = sqlx::query_as::<_, MessageRow>(sqlx::AssertSqlSafe(history_sql))
+        .bind(conversation_id)
+        .bind(rules::HISTORY_LIMIT)
+        .fetch_all(&state.db)
+        .await?;
+    history.reverse();
+
+    let user_sql = format!(
+        "INSERT INTO ai_messages (conversation_id, role, content) \
+         VALUES ($1, 'user', $2) RETURNING {MESSAGE_COLUMNS}"
+    );
+    sqlx::query_as::<_, MessageRow>(sqlx::AssertSqlSafe(user_sql))
+        .bind(conversation_id)
+        .bind(&content)
+        .fetch_one(&state.db)
+        .await?;
+
+    let mut messages: Vec<PythonChatMessage> = history
+        .into_iter()
+        .map(|row| PythonChatMessage {
+            role: row.role,
+            content: row.content,
+        })
+        .collect();
+    messages.push(PythonChatMessage {
+        role: "user".to_string(),
+        content: content.clone(),
+    });
+
+    let project = match conversation.project_id {
+        Some(project_id) => Some(fetch_project_context(&state.db, owner_id, project_id).await?),
+        None => None,
+    };
+    let llm = crate::modules::ai_config::service::load_override(&state, owner_id).await?;
+    let request = PythonChatRequest { messages, project };
+
+    let stream = async_stream::stream! {
+        let response = match state
+            .ai_client
+            .post_internal_stream_with_llm("/internal/chat/stream", &request, llm.as_ref())
+            .await
+        {
+            Ok(response) => response,
+            Err(error) => {
+                yield Err(error.to_string());
+                return;
+            }
+        };
+
+        let mut upstream = response.bytes_stream();
+        let mut buffer: Vec<u8> = Vec::new();
+        let mut full = String::new();
+        let mut model: Option<String> = None;
+        let mut finished = false;
+
+        while let Some(chunk) = upstream.next().await {
+            let bytes = match chunk {
+                Ok(bytes) => bytes,
+                Err(error) => {
+                    yield Err(format!("读取 AI 流失败: {error}"));
+                    return;
+                }
+            };
+            buffer.extend_from_slice(&bytes);
+
+            while let Some(position) = buffer.windows(2).position(|window| window == b"\n\n") {
+                let raw = String::from_utf8_lossy(&buffer[..position]).to_string();
+                buffer.drain(..position + 2);
+
+                let Some(data_line) = raw.lines().find(|line| line.starts_with("data:")) else {
+                    continue;
+                };
+                let data = data_line.trim_start_matches("data:").trim();
+                let Ok(value) = serde_json::from_str::<serde_json::Value>(data) else {
+                    continue;
+                };
+
+                if let Some(error) = value.get("error").and_then(|value| value.as_str()) {
+                    yield Err(error.to_string());
+                    return;
+                }
+                if let Some(delta) = value.get("delta").and_then(|value| value.as_str()) {
+                    if !delta.is_empty() {
+                        full.push_str(delta);
+                        yield Ok(ChatStreamChunk::Delta(delta.to_string()));
+                    }
+                }
+                if value.get("done").and_then(|value| value.as_bool()) == Some(true) {
+                    model = value
+                        .get("model")
+                        .and_then(|value| value.as_str())
+                        .map(str::to_string);
+                    finished = true;
+                    break;
+                }
+            }
+
+            if finished {
+                break;
+            }
+        }
+
+        if full.trim().is_empty() {
+            yield Err("AI 未返回有效回复".to_string());
+            return;
+        }
+        let reply = match rules::normalize_reply(&full) {
+            Ok(reply) => reply,
+            Err(error) => {
+                yield Err(error.to_string());
+                return;
+            }
+        };
+
+        let assistant_sql = format!(
+            "INSERT INTO ai_messages (conversation_id, role, content) \
+             VALUES ($1, 'assistant', $2) RETURNING {MESSAGE_COLUMNS}"
+        );
+        if let Err(error) = sqlx::query_as::<_, MessageRow>(sqlx::AssertSqlSafe(assistant_sql))
+            .bind(conversation_id)
+            .bind(&reply)
+            .fetch_one(&state.db)
+            .await
+        {
+            yield Err(format!("保存 AI 回复失败: {error}"));
+            return;
+        }
+
+        let title = if conversation.title == rules::DEFAULT_TITLE {
+            rules::auto_title(&content)
+        } else {
+            conversation.title.clone()
+        };
+        if let Err(error) = sqlx::query(
+            "UPDATE ai_conversations SET title = $2, last_message_at = now(), updated_at = now() \
+             WHERE id = $1",
+        )
+        .bind(conversation_id)
+        .bind(&title)
+        .execute(&state.db)
+        .await
+        {
+            yield Err(format!("更新会话失败: {error}"));
+            return;
+        }
+
+        yield Ok(ChatStreamChunk::Done {
+            model,
+            conversation_title: title,
+        });
+    };
+
+    Ok(stream)
 }

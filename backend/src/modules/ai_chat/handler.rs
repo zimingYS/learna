@@ -2,12 +2,17 @@
 
 use axum::Extension;
 use axum::extract::{Path, Query, State};
+use axum::response::sse::{Event, Sse};
+use axum::response::{IntoResponse, Response};
+use futures_util::StreamExt;
+use serde_json::json;
+use std::convert::Infallible;
 use uuid::Uuid;
 
 use crate::app_state::AppState;
 use crate::modules::ai_chat::dto::{
-    AiConversationItem, AiConversationListData, AiMessageListData, ConversationQuery,
-    CreateConversationRequest, SendMessageRequest, SendMessageResult,
+    AiConversationItem, AiConversationListData, AiMessageListData, ChatStreamChunk,
+    ConversationQuery, CreateConversationRequest, SendMessageRequest, SendMessageResult,
 };
 use crate::modules::ai_chat::service;
 use crate::shared::types::UserId;
@@ -85,4 +90,40 @@ pub async fn send_message(
         service::send_message(&state, user_id.0, conversation_id, payload).await,
         req_id,
     )
+}
+/// SSE 流式发送消息：先返回 `delta` 事件，最后 `done`；错误以 `error` 事件返回。
+pub async fn stream_message(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path(conversation_id): Path<Uuid>,
+    ApiJson(payload): ApiJson<SendMessageRequest>,
+) -> Response {
+    match service::stream_message(state, user_id.0, conversation_id, payload).await {
+        Ok(stream) => {
+            let events = stream.map(|item| match item {
+                Ok(ChatStreamChunk::Delta(delta)) => Ok::<Event, Infallible>(
+                    Event::default()
+                        .event("delta")
+                        .data(json!({"delta": delta}).to_string()),
+                ),
+                Ok(ChatStreamChunk::Done {
+                    model,
+                    conversation_title,
+                }) => Ok(Event::default().event("done").data(
+                    json!({
+                        "done": true,
+                        "model": model,
+                        "conversation_title": conversation_title
+                    })
+                    .to_string(),
+                )),
+                Err(message) => Ok(Event::default()
+                    .event("error")
+                    .data(json!({"error": message}).to_string())),
+            });
+            Sse::new(events).into_response()
+        }
+        Err(error) => ApiReply::<()>(Err(error), req_id).into_response(),
+    }
 }

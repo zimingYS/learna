@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.17.0"
+  version: "2.18.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -3380,6 +3380,46 @@ paths:
           $ref: "#/components/responses/UpstreamError"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/ai/conversations/{conversation_id}/messages/stream:
+    x-learna-module: ai-service
+    x-learna-status: implemented
+    parameters:
+      - name: conversation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [ai]
+      summary: SSE 流式发送消息
+      description: |
+        以 `text/event-stream` 返回：`event: delta` 携带 `{"delta": "..."}` 增量；
+        结束时 `event: done` 携带 `{"done": true, "model": ..., "conversation_title": ...}`；
+        失败时 `event: error` 携带 `{"error": "..."}`（脱敏）。
+        Rust 在流结束后持久化完整助手消息；本阶段只流式输出文本、不执行工具。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiSendMessageRequest"
+      responses:
+        "200":
+          description: SSE 事件流
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "对话不存在或不属于当前用户（code: NOT_FOUND）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
 
   /api/v1/ai/status:
     x-learna-module: ai-service

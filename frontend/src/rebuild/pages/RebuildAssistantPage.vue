@@ -6,7 +6,7 @@ import {
   deleteConversation,
   fetchConversations,
   fetchMessages,
-  sendMessage,
+  streamMessage,
   type AiConversationItem,
   type AiMessageItem,
 } from "../../api/aiChat";
@@ -91,16 +91,56 @@ async function send(): Promise<void> {
       conversations.value = [conversation, ...conversations.value];
     }
 
-    const result = await sendMessage(conversationId, content);
+    const now = new Date().toISOString();
+    const userMessage: AiMessageItem = {
+      id: `temp-user-${Date.now()}`,
+      conversation_id: conversationId,
+      role: "user",
+      content,
+      created_at: now,
+    };
+    const assistantId = `temp-assistant-${Date.now()}`;
+    const assistantMessage: AiMessageItem = {
+      id: assistantId,
+      conversation_id: conversationId,
+      role: "assistant",
+      content: "",
+      created_at: now,
+    };
+    messages.value = [...messages.value, userMessage, assistantMessage];
     draft.value = "";
-    messages.value = [...messages.value, result.user_message, result.assistant_message];
-    conversations.value = conversations.value.map((item) =>
-      item.id === conversationId ? {...item, title: result.conversation_title} : item,
-    );
+    await scrollToBottom();
+
+    await streamMessage(conversationId, content, {
+      onDelta: (delta) => {
+        messages.value = messages.value.map((message) =>
+          message.id === assistantId
+            ? {...message, content: message.content + delta}
+            : message,
+        );
+        void scrollToBottom();
+      },
+      onDone: (result) => {
+        if (result.conversation_title) {
+          conversations.value = conversations.value.map((item) =>
+            item.id === conversationId
+              ? {...item, title: result.conversation_title}
+              : item,
+          );
+        }
+      },
+      onError: (message) => {
+        error.value = message;
+      },
+    });
+
+    // 流结束后重新拉取，换取真实消息 ID 与持久化内容
+    const data = await fetchMessages(conversationId);
+    messages.value = data.items;
     await scrollToBottom();
   } catch (cause: unknown) {
     error.value = describeError(cause);
-    // AI 失败时用户消息已落库，重新拉取以反映真实状态，避免重复发送
+    // 失败时用户消息已落库，重新拉取以反映真实状态，避免重复发送
     if (conversationId) {
       try {
         const data = await fetchMessages(conversationId);

@@ -5,19 +5,21 @@ edition = "2024"
 
 [dependencies]
 aes-gcm = "0.10"
+async-stream = "0.3"
 axum = { version = "0.8.9", features = ["multipart"] }
 base64 = "0.22"
 bcrypt = "0.19.3"
 chrono = { version = "0.4.45", features = ["serde"] }
 dotenvy = "0.15.7"
+futures-util = "0.3"
 jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
-reqwest = { version = "0.13.5", features = ["json"] }
+reqwest = { version = "0.13.5", features = ["json", "stream"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.10"
 sqlx = { version = "0.9.0", features = ["postgres", "uuid", "chrono", "migrate", "runtime-tokio", "tls-rustls"] }
 thiserror = "2.0.21"
-tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "signal"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "signal", "sync"] }
 tower = "0.5.3"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }

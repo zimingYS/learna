@@ -492,3 +492,4 @@ Rust 侧（对外信封）：
 **前端**：全局侧栏新增「AI 助手」入口 `/assistant`（双栏：会话列表 + 对话区），支持新对话、删除会话、发送与历史回看；项目页可通过 `/assistant?project_id=...` 调起并携带项目上下文。
 
 **测试**：Rust `ai_chat_flow.rs`（消息落库、自动标题、跨用户隔离、空消息 422、删除级联）；ai-service `test_chat.py`（回复结构、历史与项目上下文入提示词、未配置 503、结构非法 502）；前端 `ai-chat-api.test.ts`。
+**流式（M12-B2）**：`POST /messages/stream` 以 SSE 返回 `delta` → `done`；Rust 边转发边累积，结束后持久化助手消息；ai-service 用 `LlmClient.stream_text` 解析上游 OpenAI 兼容流；前端用 fetch + ReadableStream 解析（EventSource 不支持 POST）。同步 `/messages` 保留作为兼容路径，流式端点不执行工具。

@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import json
 import logging
+from collections.abc import AsyncIterator
 from typing import Literal
 
 from fastapi import APIRouter, Depends
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.api.internal.deps import get_llm_client
-from app.llm import LlmClient, LlmOutputInvalid
+from app.llm import LlmClient, LlmError, LlmOutputInvalid
 from app.schemas.base import ApiResponse
 
 router = APIRouter()
@@ -84,6 +87,53 @@ async def chat(
         len(result.reply),
     )
     return ApiResponse.ok({"reply": result.reply.strip(), "model": completion.model})
+
+
+@router.post("/chat/stream")
+async def chat_stream(
+    payload: ChatRequest,
+    llm: LlmClient = Depends(get_llm_client),  # noqa: B008  FastAPI 依赖注入标准写法
+) -> StreamingResponse:
+    """SSE 流式对话: 逐段推 `{"delta": "..."}`, 结束推 `{"done": true}`。
+
+    M12-B2 只流式输出文本; 工具调用仍走后续阶段。错误以 `{"error": "..."}` 事件返回。
+    """
+    transcript = "\n\n".join(
+        f"{message.role}: {message.content}" for message in payload.messages
+    )
+    system_prompt = _system_prompt(payload.project)
+    user_prompt = (
+        "以下是用户与助手的对话记录。请以助手身份回复最后一条用户消息。\n\n"
+        f"{transcript}\n\n"
+        "直接用简体中文回答, 简洁可执行, 不要输出 JSON。"
+    )
+
+    async def event_stream() -> AsyncIterator[str]:
+        try:
+            async for delta in llm.stream_text(
+                system_prompt=system_prompt, user_prompt=user_prompt
+            ):
+                yield f"data: {json.dumps({'delta': delta}, ensure_ascii=False)}\n\n"
+            yield (
+                "data: "
+                + json.dumps(
+                    {"done": True, "model": llm.model_name or None},
+                    ensure_ascii=False,
+                )
+                + "\n\n"
+            )
+        except LlmError as exc:
+            yield (
+                "data: "
+                + json.dumps({"error": exc.message}, ensure_ascii=False)
+                + "\n\n"
+            )
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 def _system_prompt(project: ProjectContext | None) -> str:

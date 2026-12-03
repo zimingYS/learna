@@ -112,6 +112,16 @@ pub struct SendMessageResult {
     pub conversation_title: String,
 }
 
+/// SSE 流式对话的领域事件；Handler 负责转成 `text/event-stream`。
+#[derive(Debug, Clone)]
+pub enum ChatStreamChunk {
+    Delta(String),
+    Done {
+        model: Option<String>,
+        conversation_title: String,
+    },
+}
+
 // ==================== 对内：Rust → Python ====================
 
 #[derive(Debug, Serialize)]

@@ -145,3 +145,50 @@ def test_invalid_reply_structure_is_502(monkeypatch: pytest.MonkeyPatch) -> None
     body = resp.json()
     assert resp.status_code == 502
     assert body["code"] == "AI_OUTPUT_INVALID"
+
+
+def _post_stream(
+    monkeypatch: pytest.MonkeyPatch, body: dict | None = None
+) -> httpx.Response:
+    monkeypatch.setenv("AI_SERVICE_TOKEN", TOKEN)
+    get_settings.cache_clear()
+    with TestClient(app) as client:
+        return client.post(
+            "/internal/chat/stream", headers={HEADER: TOKEN}, json=body or REQUEST_BODY
+        )
+
+
+def test_chat_stream_emits_delta_and_done(monkeypatch: pytest.MonkeyPatch) -> None:
+    def handler(_req: httpx.Request) -> httpx.Response:
+        content = (
+            'data: {"choices":[{"delta":{"content":"你好"}}]}\n\n'
+            'data: {"choices":[{"delta":{"content":"!"}}]}\n\n'
+            "data: [DONE]\n\n"
+        )
+        return httpx.Response(
+            200, text=content, headers={"content-type": "text/event-stream"}
+        )
+
+    _override_llm(_settings(), handler)
+
+    resp = _post_stream(monkeypatch)
+
+    assert resp.status_code == 200
+    assert "text/event-stream" in resp.headers["content-type"]
+    assert '"delta": "你好"' in resp.text
+    assert '"delta": "!"' in resp.text
+    assert '"done": true' in resp.text
+
+
+def test_chat_stream_reports_provider_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    def handler(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, text='{"error":"invalid api key sk-leaked"}')
+
+    _override_llm(_settings(), handler)
+
+    resp = _post_stream(monkeypatch)
+
+    assert resp.status_code == 200
+    assert '"error"' in resp.text
+    assert "401" in resp.text
+    assert "sk-leaked" not in resp.text

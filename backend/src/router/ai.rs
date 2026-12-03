@@ -29,6 +29,10 @@ pub fn router() -> Router<AppState> {
             get(chat_handler::list_messages).post(chat_handler::send_message),
         )
         .route(
+            "/conversations/{conversation_id}/messages/stream",
+            post(chat_handler::stream_message),
+        )
+        .route(
             "/config",
             get(config_handler::get_config)
                 .put(config_handler::put_config)

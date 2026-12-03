@@ -6,11 +6,14 @@ import {
   fetchConversations,
   fetchMessages,
   sendMessage,
+  streamMessage,
 } from "../src/api/aiChat.ts";
 
 const {requestMock} = vi.hoisted(() => ({requestMock: vi.fn()}));
 
 vi.mock("../src/api/http.ts", () => ({
+  ApiError: class ApiError extends Error {},
+  TOKEN_KEY: "learna_token",
   describeError: vi.fn(),
   request: requestMock,
 }));
@@ -68,5 +71,43 @@ describe("AI 对话端点契约", () => {
       url: "/ai/conversations/c-1",
       method: "DELETE",
     });
+  });
+
+  it("流式消息解析 delta 与 done 事件", async () => {
+    const encoder = new TextEncoder();
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode('data: {"delta": "你"}\n\ndata: {"delta": "好"}\n\n'),
+        );
+        controller.enqueue(
+          encoder.encode(
+            'data: {"done": true, "model": "deepseek-chat", "conversation_title": "你好"}\n\n',
+          ),
+        );
+        controller.close();
+      },
+    });
+    const fetchMock = vi.fn().mockResolvedValue(new Response(body, {status: 200}));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("localStorage", {getItem: vi.fn().mockReturnValue("test-token")});
+
+    const deltas: string[] = [];
+    let title = "";
+    await streamMessage("c-1", "打招呼", {
+      onDelta: (delta) => deltas.push(delta),
+      onDone: (result) => {
+        title = result.conversation_title;
+      },
+      onError: () => undefined,
+    });
+
+    expect(deltas.join("")).toBe("你好");
+    expect(title).toBe("你好");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/ai/conversations/c-1/messages/stream",
+      expect.objectContaining({method: "POST"}),
+    );
+    vi.unstubAllGlobals();
   });
 });

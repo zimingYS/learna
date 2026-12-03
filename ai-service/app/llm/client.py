@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -173,6 +174,90 @@ class LlmClient:
             completion.completion_tokens,
         )
         return completion
+
+    async def stream_text(
+        self, *, system_prompt: str, user_prompt: str
+    ) -> AsyncIterator[str]:
+        """流式文本补全: 逐段 yield content delta, 供 SSE 直出。"""
+        if not self.configured:
+            raise LlmNotConfigured(
+                "AI 模型未配置: 需要 LLM_BASE_URL / LLM_API_KEY / LLM_MODEL 三项"
+            )
+
+        payload: dict[str, Any] = {
+            "model": self.model_name,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            "temperature": 0.4,
+            "max_tokens": self._settings.llm_max_output_tokens,
+            "stream": True,
+        }
+        headers = {
+            "Authorization": f"Bearer {self._secret}",
+            "Content-Type": "application/json",
+        }
+        url = f"{self._api_base}{CHAT_COMPLETIONS_PATH}"
+
+        try:
+            async with (
+                httpx.AsyncClient(
+                    timeout=httpx.Timeout(
+                        self._settings.llm_timeout_seconds,
+                        connect=CONNECT_TIMEOUT_SECONDS,
+                    ),
+                    transport=self._transport,
+                ) as client,
+                client.stream("POST", url, json=payload, headers=headers) as response,
+            ):
+                if response.status_code >= 400:
+                    body = (await response.aread()).decode("utf-8", errors="replace")[
+                        :ERROR_BODY_LIMIT
+                    ]
+                    hint = (
+                        " (密钥无效或权限不足)"
+                        if response.status_code in (401, 403)
+                        else ""
+                    )
+                    logger.warning(
+                        "llm stream rejected: status=%s model=%s",
+                        response.status_code,
+                        self.model_name,
+                    )
+                    raise LlmUpstreamError(
+                        f"模型服务返回 {response.status_code}{hint}",
+                        detail=body,
+                    )
+
+                async for line in response.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[len("data:") :].strip()
+                    if data == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(data)
+                    except ValueError:
+                        continue
+                    choices = chunk.get("choices") or []
+                    if not choices:
+                        continue
+                    delta = (choices[0].get("delta") or {}).get("content")
+                    if isinstance(delta, str) and delta:
+                        yield delta
+        except httpx.TimeoutException as exc:
+            logger.warning(
+                "llm stream timeout: model=%s limit_s=%s",
+                self.model_name,
+                self._settings.llm_timeout_seconds,
+            )
+            raise LlmTimeout(
+                f"模型调用超时(上限 {self._settings.llm_timeout_seconds:g} 秒)"
+            ) from exc
+        except httpx.RequestError as exc:
+            logger.warning("llm stream unreachable: model=%s", self.model_name)
+            raise LlmUpstreamError("模型服务不可达") from exc
 
 
 def _extract_json_object(body: dict[str, Any]) -> dict[str, Any]:
