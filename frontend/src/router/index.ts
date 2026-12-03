@@ -204,8 +204,8 @@ const routes: RouteRecordRaw[] = [
     meta: {blank: true},
     children: [
       {path: "", redirect: "/app/dashboard"},
-      {path: "dashboard", name: "rebuild-dashboard", meta: {title: "工作台"}, component: () => import("../rebuild/pages/RebuildPageStub.vue")},
-      {path: "projects", name: "rebuild-projects", meta: {title: "项目"}, component: () => import("../rebuild/pages/RebuildPageStub.vue")},
+      {path: "dashboard", name: "rebuild-dashboard", meta: {title: "工作台"}, component: () => import("../rebuild/pages/RebuildDashboardPage.vue")},
+      {path: "projects", name: "rebuild-projects", meta: {title: "项目"}, component: () => import("../rebuild/pages/RebuildProjectsPage.vue")},
       {path: "projects/:projectId", name: "rebuild-project-overview", meta: {title: "项目概览"}, component: () => import("../rebuild/pages/RebuildPageStub.vue")},
       {path: "projects/:projectId/goals", name: "rebuild-project-goals", meta: {title: "目标与阶段"}, component: () => import("../rebuild/pages/RebuildPageStub.vue")},
       {path: "projects/:projectId/tasks", name: "rebuild-project-tasks", meta: {title: "任务"}, component: () => import("../rebuild/pages/RebuildPageStub.vue")},
