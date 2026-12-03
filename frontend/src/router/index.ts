@@ -89,7 +89,7 @@ const routes: RouteRecordRaw[] = [
         path: "projects/:projectId/ai-drafts",
         name: "project-ai-drafts",
         meta: {title: "项目 AI 建议"},
-        component: () => import("../rebuild/pages/RebuildProjectSectionPage.vue"),
+        component: () => import("../rebuild/pages/RebuildProjectAiPage.vue"),
       },
       {
         path: "projects/:projectId/execute",
