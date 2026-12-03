@@ -9,6 +9,7 @@ defineProps<{projectId: string}>();
     <RouterLink :to="`/projects/${projectId}`">概览</RouterLink>
     <RouterLink :to="`/projects/${projectId}/goals`">目标与阶段</RouterLink>
     <RouterLink :to="`/projects/${projectId}/tasks`">任务</RouterLink>
+    <RouterLink :to="`/projects/${projectId}/sessions`">学习记录</RouterLink>
     <RouterLink :to="`/projects/${projectId}/mastery`">掌握度</RouterLink>
     <RouterLink :to="`/projects/${projectId}/reviews`">复习</RouterLink>
     <RouterLink :to="`/projects/${projectId}/ai-drafts`">AI 建议</RouterLink>

@@ -12,7 +12,9 @@ const router = useRouter();
 const route = useRoute();
 const focusMode = computed(() => route.meta.focus === true);
 
+const SIDEBAR_COLLAPSED_KEY = "learna.sidebar.collapsed";
 const search = ref("");
+const sidebarCollapsed = ref(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1");
 const userMenuOpen = ref(false);
 const userMenuRef = ref<HTMLElement | null>(null);
 
@@ -66,6 +68,11 @@ function submitSearch(value: string): void {
   void router.push({path: "/projects", query: {q: query}});
 }
 
+function toggleSidebar(): void {
+  sidebarCollapsed.value = !sidebarCollapsed.value;
+  localStorage.setItem(SIDEBAR_COLLAPSED_KEY, sidebarCollapsed.value ? "1" : "0");
+}
+
 function toggleUserMenu(): void {
   userMenuOpen.value = !userMenuOpen.value;
 }
@@ -99,18 +106,25 @@ function handleEscape(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <div :class="['lr-root', 'lr-shell', {'lr-shell--focus': focusMode}]">
+  <div :class="['lr-root', 'lr-shell', {'lr-shell--focus': focusMode, 'lr-shell--collapsed': sidebarCollapsed}]">
     <aside class="lr-sidebar">
-      <RouterLink class="lr-brand" to="/dashboard" aria-label="Learna 工作台">
-        <span class="lr-brand__mark">
-          <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
-               stroke-linejoin="round" stroke-width="1.7" viewBox="0 0 24 24">
-            <path d="M3 8.5 12 4l9 4.5-9 4.5-9-4.5Z"/>
-            <path d="M7 11v4.6c0 1.3 2.2 2.4 5 2.4s5-1.1 5-2.4V11"/>
+      <div class="lr-brand-row">
+        <RouterLink class="lr-brand" to="/dashboard" aria-label="Learna 工作台">
+          <span class="lr-brand__mark">
+            <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
+                 stroke-linejoin="round" stroke-width="1.7" viewBox="0 0 24 24">
+              <path d="M3 8.5 12 4l9 4.5-9 4.5-9-4.5Z"/>
+              <path d="M7 11v4.6c0 1.3 2.2 2.4 5 2.4s5-1.1 5-2.4V11"/>
+            </svg>
+          </span>
+          <span class="lr-brand__name">Learna</span>
+        </RouterLink>
+        <button class="lr-sidebar__collapse" type="button" :aria-label="sidebarCollapsed ? '展开导航' : '收起导航'" @click="toggleSidebar">
+          <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
+            <path :d="sidebarCollapsed ? 'm9 6 6 6-6 6' : 'm15 6-6 6 6 6'"/>
           </svg>
-        </span>
-        <span class="lr-brand__name">Learna</span>
-      </RouterLink>
+        </button>
+      </div>
 
       <nav class="lr-sidebar__nav" aria-label="主导航">
         <RouterLink v-for="item in navItems" :key="item.to" :to="item.to">
@@ -182,7 +196,9 @@ function handleEscape(event: KeyboardEvent): void {
 <style scoped>
 .lr-shell {
   display: flex;
+  height: 100vh;
   min-height: 100vh;
+  overflow: hidden;
 }
 
 .lr-shell--focus .lr-sidebar,
@@ -199,13 +215,77 @@ function handleEscape(event: KeyboardEvent): void {
 .lr-sidebar {
   display: flex;
   width: var(--lr-sidebar);
+  height: 100vh;
   flex-shrink: 0;
   flex-direction: column;
+  overflow-y: auto;
 
   padding: 20px 14px;
 
   border-right: 1px solid var(--lr-border-soft);
   background: var(--lr-surface);
+  transition: width 0.18s ease;
+}
+
+.lr-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 22px;
+}
+
+.lr-brand-row .lr-brand {
+  padding: 2px 8px;
+}
+
+.lr-sidebar__collapse {
+  display: flex;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  border: 1px solid var(--lr-border-soft);
+  border-radius: 6px;
+  background: var(--lr-surface);
+  color: var(--lr-ink-tertiary);
+  cursor: pointer;
+}
+
+.lr-sidebar__collapse:hover {
+  background: var(--lr-surface-muted);
+  color: var(--lr-ink);
+}
+
+.lr-sidebar__collapse svg {
+  width: 15px;
+  height: 15px;
+}
+
+.lr-shell--collapsed .lr-sidebar {
+  width: 72px;
+  padding-right: 10px;
+  padding-left: 10px;
+}
+
+.lr-shell--collapsed .lr-brand-row {
+  justify-content: center;
+}
+
+.lr-shell--collapsed .lr-brand {
+  padding: 2px;
+}
+
+.lr-shell--collapsed .lr-brand__name,
+.lr-shell--collapsed .lr-sidebar__nav span,
+.lr-shell--collapsed .lr-sidebar__hint {
+  display: none;
+}
+
+.lr-shell--collapsed .lr-sidebar__nav a {
+  justify-content: center;
+  padding: 0;
 }
 
 .lr-brand {
@@ -282,12 +362,16 @@ function handleEscape(event: KeyboardEvent): void {
 }
 
 .lr-main {
+  display: flex;
   min-width: 0;
+  height: 100vh;
   flex: 1;
+  flex-direction: column;
 }
 
 .lr-topbar {
   display: flex;
+  flex-shrink: 0;
   height: var(--lr-topbar);
   align-items: center;
   justify-content: space-between;
@@ -455,8 +539,11 @@ function handleEscape(event: KeyboardEvent): void {
 }
 
 .lr-content {
+  overflow-y: auto;
+  width: 100%;
   max-width: var(--lr-content);
-  padding: 28px 28px 48px;
+  flex: 1;
+  padding: 32px 36px 48px;
   margin: 0 auto;
 }
 
@@ -484,7 +571,14 @@ function handleEscape(event: KeyboardEvent): void {
     display: none;
   }
 
+  .lr-shell,
+  .lr-main {
+    height: auto;
+    overflow: visible;
+  }
+
   .lr-content {
+    overflow: visible;
     padding: 18px 14px 84px;
   }
 

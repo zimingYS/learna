@@ -146,6 +146,7 @@ onMounted(load);
         <RouterLink :to="`/projects/${project.id}`">概览</RouterLink>
         <RouterLink :to="`/projects/${project.id}/goals`">目标与阶段</RouterLink>
         <RouterLink :to="`/projects/${project.id}/tasks`">任务</RouterLink>
+        <RouterLink :to="`/projects/${project.id}/sessions`">学习记录</RouterLink>
         <RouterLink :to="`/projects/${project.id}/mastery`">掌握度</RouterLink>
         <RouterLink :to="`/projects/${project.id}/reviews`">复习</RouterLink>
         <RouterLink :to="`/projects/${project.id}/ai-drafts`">AI 建议</RouterLink>

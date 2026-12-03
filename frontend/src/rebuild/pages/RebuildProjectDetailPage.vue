@@ -36,6 +36,7 @@ const tabs = computed(() => [
   {to: `/projects/${projectId.value}`, label: "概览"},
   {to: `/projects/${projectId.value}/goals`, label: "目标与阶段"},
   {to: `/projects/${projectId.value}/tasks`, label: "任务"},
+  {to: `/projects/${projectId.value}/sessions`, label: "学习记录"},
   {to: `/projects/${projectId.value}/mastery`, label: "掌握度"},
   {to: `/projects/${projectId.value}/reviews`, label: "复习"},
   {to: `/projects/${projectId.value}/ai-drafts`, label: "AI 建议"},
