@@ -26,7 +26,7 @@ describe("项目工作空间路由", () => {
   it("全局知识库、今日计划、复习中心仍独立存在", () => {
     expect(router.resolve("/knowledge").name).toBe("knowledge");
     expect(router.resolve("/today").name).toBe("today");
-    expect(router.resolve("/reviews").name).toBe("reviews");
+    expect(router.resolve("/app/reviews").name).toBe("rebuild-reviews");
     expect(router.resolve("/sessions").name).toBe("sessions");
   });
 

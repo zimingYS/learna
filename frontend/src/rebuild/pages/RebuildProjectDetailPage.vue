@@ -97,7 +97,7 @@ onMounted(load);
         :description="project.description || '暂无项目目标描述。'"
       >
         <template #actions>
-          <RouterLink class="project-action" :to="`/app/projects/${project.id}/settings`">项目设置</RouterLink>
+          <RouterLink class="project-action" to="/app/settings">项目设置</RouterLink>
           <RouterLink class="project-action project-action--primary" :to="`/app/projects/${project.id}/execute`">开始学习</RouterLink>
         </template>
       </LrPageHeader>

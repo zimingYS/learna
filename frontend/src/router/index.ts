@@ -21,15 +21,11 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: "/dashboard",
-    name: "dashboard",
-    meta: {title: "首页"},
-    component: () => import("../views/DashboardView.vue"),
+    redirect: "/app/dashboard",
   },
   {
     path: "/projects",
-    name: "projects",
-    meta: {title: "学习项目"},
-    component: () => import("../views/ProjectsView.vue"),
+    redirect: "/app/projects",
   },
   {
     path: "/projects/:projectId",
@@ -135,9 +131,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: "/reviews",
-    name: "reviews",
-    meta: {title: "复习中心"},
-    component: () => import("../views/ReviewView.vue"),
+    redirect: "/app/reviews",
   },
   {
     path: "/questions",
@@ -175,15 +169,11 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: "/ai",
-    name: "ai",
-    meta: {title: "AI 助手"},
-    component: () => import("../views/AiAnalysisView.vue"),
+    redirect: "/app/ai-drafts",
   },
   {
     path: "/proposals",
-    name: "proposals",
-    meta: {title: "提案中心"},
-    component: () => import("../views/ProposalsView.vue"),
+    redirect: "/app/ai-drafts",
   },
   {
     path: "/reports",
@@ -193,11 +183,15 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: "/settings",
-    name: "settings",
-    meta: {title: "设置"},
-    component: () => import("../views/SettingsView.vue"),
+    redirect: "/app/settings",
   },
 
+  {
+    path: "/app/login",
+    name: "rebuild-login",
+    meta: {blank: true, title: "登录"},
+    component: () => import("../rebuild/pages/RebuildLoginPage.vue"),
+  },
   {
     path: "/app",
     component: () => import("../rebuild/layouts/RebuildLayout.vue"),
@@ -207,21 +201,21 @@ const routes: RouteRecordRaw[] = [
       {path: "dashboard", name: "rebuild-dashboard", meta: {title: "工作台"}, component: () => import("../rebuild/pages/RebuildDashboardPage.vue")},
       {path: "projects", name: "rebuild-projects", meta: {title: "项目"}, component: () => import("../rebuild/pages/RebuildProjectsPage.vue")},
       {path: "projects/:projectId", name: "rebuild-project-overview", meta: {title: "项目概览"}, component: () => import("../rebuild/pages/RebuildProjectDetailPage.vue")},
-      {path: "projects/:projectId/settings", name: "rebuild-project-settings", meta: {title: "项目设置"}, component: () => import("../rebuild/pages/RebuildPageStub.vue")},
-      {path: "projects/:projectId/goals", name: "rebuild-project-goals", meta: {title: "目标与阶段"}, component: () => import("../rebuild/pages/RebuildPageStub.vue")},
-      {path: "projects/:projectId/tasks", name: "rebuild-project-tasks", meta: {title: "任务"}, component: () => import("../rebuild/pages/RebuildPageStub.vue")},
-      {path: "projects/:projectId/tasks/:taskId", name: "rebuild-project-task-detail", meta: {title: "任务详情"}, component: () => import("../rebuild/pages/RebuildPageStub.vue")},
-      {path: "projects/:projectId/mastery", name: "rebuild-project-mastery", meta: {title: "掌握度"}, component: () => import("../rebuild/pages/RebuildPageStub.vue")},
-      {path: "projects/:projectId/mastery/:projectContentId", name: "rebuild-learning-item", meta: {title: "学习项详情"}, component: () => import("../rebuild/pages/RebuildPageStub.vue")},
-      {path: "projects/:projectId/reviews", name: "rebuild-project-reviews", meta: {title: "项目复习"}, component: () => import("../rebuild/pages/RebuildPageStub.vue")},
-      {path: "projects/:projectId/ai-drafts", name: "rebuild-project-ai-drafts", meta: {title: "项目 AI 建议"}, component: () => import("../rebuild/pages/RebuildPageStub.vue")},
+      {path: "projects/:projectId/settings", name: "rebuild-project-settings", meta: {title: "项目设置"}, component: () => import("../rebuild/pages/RebuildSettingsPage.vue")},
+      {path: "projects/:projectId/goals", name: "rebuild-project-goals", meta: {title: "目标与阶段"}, component: () => import("../rebuild/pages/RebuildProjectSectionPage.vue")},
+      {path: "projects/:projectId/tasks", name: "rebuild-project-tasks", meta: {title: "任务"}, component: () => import("../rebuild/pages/RebuildProjectSectionPage.vue")},
+      {path: "projects/:projectId/tasks/:taskId", name: "rebuild-project-task-detail", meta: {title: "任务详情"}, component: () => import("../rebuild/pages/RebuildProjectSectionPage.vue")},
+      {path: "projects/:projectId/mastery", name: "rebuild-project-mastery", meta: {title: "掌握度"}, component: () => import("../rebuild/pages/RebuildProjectSectionPage.vue")},
+      {path: "projects/:projectId/mastery/:projectContentId", name: "rebuild-learning-item", meta: {title: "学习项详情"}, component: () => import("../rebuild/pages/RebuildLearningItemPage.vue")},
+      {path: "projects/:projectId/reviews", name: "rebuild-project-reviews", meta: {title: "项目复习"}, component: () => import("../rebuild/pages/RebuildProjectSectionPage.vue")},
+      {path: "projects/:projectId/ai-drafts", name: "rebuild-project-ai-drafts", meta: {title: "项目 AI 建议"}, component: () => import("../rebuild/pages/RebuildProjectSectionPage.vue")},
       {path: "projects/:projectId/execute", name: "rebuild-learning-execute", meta: {title: "学习执行", focus: true}, component: () => import("../rebuild/pages/RebuildLearningExecutionPage.vue")},
-      {path: "reviews", name: "rebuild-reviews", meta: {title: "复习中心"}, component: () => import("../rebuild/pages/RebuildPageStub.vue")},
-      {path: "ai-drafts", name: "rebuild-ai-drafts", meta: {title: "AI 建议收件箱"}, component: () => import("../rebuild/pages/RebuildPageStub.vue")},
-      {path: "settings", name: "rebuild-settings", meta: {title: "设置"}, component: () => import("../rebuild/pages/RebuildPageStub.vue")},
-      {path: "settings/mastery", name: "rebuild-settings-mastery", meta: {title: "掌握度规则"}, component: () => import("../rebuild/pages/RebuildPageStub.vue")},
-      {path: "settings/ai", name: "rebuild-settings-ai", meta: {title: "AI 服务"}, component: () => import("../rebuild/pages/RebuildPageStub.vue")},
-      {path: "settings/data", name: "rebuild-settings-data", meta: {title: "数据与审计"}, component: () => import("../rebuild/pages/RebuildPageStub.vue")},
+      {path: "reviews", name: "rebuild-reviews", meta: {title: "复习中心"}, component: () => import("../rebuild/pages/RebuildReviewCenterPage.vue")},
+      {path: "ai-drafts", name: "rebuild-ai-drafts", meta: {title: "AI 建议收件箱"}, component: () => import("../rebuild/pages/RebuildAiInboxPage.vue")},
+      {path: "settings", name: "rebuild-settings", meta: {title: "设置"}, component: () => import("../rebuild/pages/RebuildSettingsPage.vue")},
+      {path: "settings/mastery", name: "rebuild-settings-mastery", meta: {title: "掌握度规则"}, component: () => import("../rebuild/pages/RebuildSettingsPage.vue")},
+      {path: "settings/ai", name: "rebuild-settings-ai", meta: {title: "AI 服务"}, component: () => import("../rebuild/pages/RebuildSettingsPage.vue")},
+      {path: "settings/data", name: "rebuild-settings-data", meta: {title: "数据与审计"}, component: () => import("../rebuild/pages/RebuildSettingsPage.vue")},
       {path: "design", name: "rebuild-design", meta: {title: "设计系统"}, component: () => import("../rebuild/pages/RebuildDesignPreview.vue")},
     ],
   },
@@ -322,8 +316,8 @@ router.beforeEach((to) => {
     localStorage.removeItem(USER_KEY);
   }
 
-  if (!localStorage.getItem(TOKEN_KEY) && to.name !== "login") {
-    return {name: "login"};
+  if (!localStorage.getItem(TOKEN_KEY) && to.name !== "login" && to.name !== "rebuild-login") {
+    return {name: to.path.startsWith("/app") ? "rebuild-login" : "login"};
   }
 });
 
