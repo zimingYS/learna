@@ -143,10 +143,10 @@ async function toggle(item: LifeConsentItem): Promise<void> {
 .error-banner {
   margin: 12px 20px 0;
   padding: 8px 10px;
-  border: 1px solid #f3c9cc;
+  border: 1px solid var(--rose-line-soft);
   border-radius: var(--radius-sm);
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 12.5px;
 }
 
@@ -199,14 +199,14 @@ async function toggle(item: LifeConsentItem): Promise<void> {
 .consent-badge {
   padding: 2px 7px;
   border-radius: var(--radius-pill);
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-4);
   font-size: 10.5px;
 }
 
 .consent-badge--on {
   background: #e6f5ee;
-  color: #12855a;
+  color: var(--success-ink);
 }
 
 .consent-hint {

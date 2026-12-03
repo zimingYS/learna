@@ -442,7 +442,7 @@ async function onSessionSaved(id: string): Promise<void> {
 
 .execution-container {
   width: 100%;
-  max-width: 1240px;
+  max-width: var(--page-width-l);
   margin: 0 auto;
 }
 
@@ -476,11 +476,11 @@ async function onSessionSaved(id: string): Promise<void> {
   padding: 11px 14px;
   margin: 0 0 16px;
 
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: 10px;
 
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 
   font-size: 13px;
   line-height: 1.6;
@@ -490,11 +490,11 @@ async function onSessionSaved(id: string): Promise<void> {
   padding: 11px 14px;
   margin: 0 0 16px;
 
-  border: 1px solid #d7ecdf;
+  border: 1px solid var(--success-line);
   border-radius: 10px;
 
-  background: #f2fbf6;
-  color: #157a52;
+  background: var(--success-soft);
+  color: var(--success-ink);
 
   font-size: 13px;
   line-height: 1.6;
@@ -555,7 +555,7 @@ async function onSessionSaved(id: string): Promise<void> {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
 
-  background: #fff;
+  background: var(--surface);
 }
 
 .link-block {
@@ -617,7 +617,7 @@ async function onSessionSaved(id: string): Promise<void> {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 
-  background: #fff;
+  background: var(--surface);
 }
 
 .linked-title {
@@ -662,7 +662,7 @@ async function onSessionSaved(id: string): Promise<void> {
 
 .link-error {
   margin: 0;
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 11.5px;
   line-height: 1.6;
 }

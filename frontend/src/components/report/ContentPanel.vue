@@ -266,7 +266,7 @@ h3 {
   justify-content: space-between;
   gap: 12px;
   padding: 8px 12px;
-  border: 1px solid #f3c9cc;
+  border: 1px solid var(--rose-line-soft);
   border-radius: var(--radius-md);
   background: #fffafa;
 }

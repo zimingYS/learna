@@ -164,7 +164,7 @@ async function remove(id: string): Promise<void> {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
 
-  background: #fff;
+  background: var(--surface);
 }
 
 .panel-head {
@@ -312,6 +312,6 @@ async function remove(id: string): Promise<void> {
 }
 
 .evidence-remove:hover {
-  color: #bf3a40;
+  color: var(--rose-ink);
 }
 </style>

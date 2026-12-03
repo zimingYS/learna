@@ -183,7 +183,7 @@ onMounted(async () => {
 
 .sessions-container {
   width: 100%;
-  max-width: 1240px;
+  max-width: var(--page-width-l);
   margin: 0 auto;
 }
 
@@ -212,11 +212,11 @@ onMounted(async () => {
   padding: 11px 14px;
   margin: 0 0 16px;
 
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: 10px;
 
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 
   font-size: 13px;
   line-height: 1.6;
@@ -226,11 +226,11 @@ onMounted(async () => {
   padding: 11px 14px;
   margin: 0 0 16px;
 
-  border: 1px solid #d7ecdf;
+  border: 1px solid var(--success-line);
   border-radius: 10px;
 
-  background: #f2fbf6;
-  color: #157a52;
+  background: var(--success-soft);
+  color: var(--success-ink);
 
   font-size: 13px;
   line-height: 1.6;
@@ -249,7 +249,7 @@ onMounted(async () => {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
 
-  background: #fff;
+  background: var(--surface);
 }
 
 .detail-column {

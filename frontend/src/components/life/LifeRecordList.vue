@@ -167,7 +167,7 @@ const emit = defineEmits<{
   padding: 5px 9px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
   font-size: 11.5px;
   cursor: pointer;
@@ -180,7 +180,7 @@ const emit = defineEmits<{
 }
 
 .mini-btn--danger:hover {
-  border-color: #f3c9cc;
-  color: #bf3a40;
+  border-color: var(--rose-line-soft);
+  color: var(--rose-ink);
 }
 </style>

@@ -245,7 +245,7 @@ function toggleAutoReview(linkId: string, value: boolean): void {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
 
-  background: #fff;
+  background: var(--surface);
 }
 
 .panel-head h2 {
@@ -329,7 +329,7 @@ function toggleAutoReview(linkId: string, value: boolean): void {
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-3);
 
   font-family: inherit;
@@ -338,7 +338,7 @@ function toggleAutoReview(linkId: string, value: boolean): void {
 }
 
 .link-detach:hover {
-  border-color: #f7dada;
+  border-color: var(--rose-line);
   color: var(--rose);
 }
 
@@ -367,7 +367,7 @@ function toggleAutoReview(linkId: string, value: boolean): void {
   border: 1px solid var(--line);
   border-radius: 8px;
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 
   font-family: inherit;

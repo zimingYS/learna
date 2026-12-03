@@ -47,7 +47,7 @@ const emit = defineEmits<{
   border: 1px dashed #dde3ee;
   border-radius: 16px;
 
-  background: #fff;
+  background: var(--surface);
   text-align: center;
 }
 
@@ -124,7 +124,7 @@ const emit = defineEmits<{
   border: 1px solid var(--line-strong);
   border-radius: 8px;
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 
   font-size: 13px;

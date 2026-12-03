@@ -199,7 +199,7 @@ function toggleQuestion(id: string): void {
 
 .sets-container {
   width: 100%;
-  max-width: 1120px;
+  max-width: var(--page-width-m);
   margin: 0 auto;
 }
 
@@ -234,7 +234,7 @@ function toggleQuestion(id: string): void {
   padding: 20px 22px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
 
@@ -344,7 +344,7 @@ function toggleQuestion(id: string): void {
 .danger-link {
   border: 0;
   background: transparent;
-  color: #b04343;
+  color: var(--rose-ink);
   font-size: 12px;
   cursor: pointer;
 }
@@ -391,15 +391,15 @@ function toggleQuestion(id: string): void {
 }
 
 .error-banner {
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 }
 
 .notice {
-  border: 1px solid #d7ecdf;
-  background: #f2fbf6;
-  color: #157a52;
+  border: 1px solid var(--success-line);
+  background: var(--success-soft);
+  color: var(--success-ink);
 }
 
 .ghost-btn,
@@ -414,7 +414,7 @@ function toggleQuestion(id: string): void {
 
 .ghost-btn {
   border: 1px solid var(--line-strong);
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 }
 

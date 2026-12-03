@@ -134,7 +134,7 @@ watch(
   padding: 22px 24px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
 
@@ -174,7 +174,7 @@ watch(
   padding: 0 8px;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-1);
   font: inherit;
 }
@@ -184,7 +184,7 @@ watch(
   margin: 0 0 12px;
   border-radius: 8px;
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 12.5px;
 }
 
@@ -256,7 +256,7 @@ watch(
   padding: 0 12px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
   font-size: 12px;
   font-weight: 600;

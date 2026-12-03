@@ -315,7 +315,7 @@ onMounted(() => {
 
 .settings-container {
   width: 100%;
-  max-width: 880px;
+  max-width: var(--page-width-s);
   margin: 0 auto;
 }
 
@@ -339,7 +339,7 @@ onMounted(() => {
   margin-bottom: 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
 
@@ -383,13 +383,13 @@ onMounted(() => {
   padding: 0 11px;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-1);
   font: inherit;
 }
 
 .field input:disabled {
-  background: #f6f7fa;
+  background: var(--surface-sunken);
   color: var(--ink-3);
 }
 
@@ -420,7 +420,7 @@ onMounted(() => {
 
 .secondary-btn {
   border-color: var(--line-strong);
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-1);
 }
 
@@ -439,15 +439,15 @@ onMounted(() => {
 .error-banner {
   padding: 10px 14px;
   margin: 0 0 14px;
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: 10px;
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 13px;
 }
 
 .notice {
-  color: #157a52;
+  color: var(--success-ink);
   font-size: 12.5px;
 }
 
@@ -463,14 +463,14 @@ onMounted(() => {
   padding: 3px 10px;
   border-radius: var(--radius-pill);
   background: var(--amber-soft);
-  color: #8a5f08;
+  color: var(--amber-ink);
   font-size: 11.5px;
   font-weight: 650;
 }
 
 .ai-badge--ok {
   background: var(--green-soft);
-  color: #0d7a3e;
+  color: var(--green-ink);
 }
 
 .ai-detail {

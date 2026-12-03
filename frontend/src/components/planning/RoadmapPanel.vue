@@ -290,7 +290,7 @@ async function remove(): Promise<void> {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
 
-  background: #fff;
+  background: var(--surface);
 
   transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
@@ -381,7 +381,7 @@ async function remove(): Promise<void> {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 
   font-size: 12px;
@@ -407,8 +407,8 @@ async function remove(): Promise<void> {
 }
 
 .ghost-btn--danger {
-  border-color: #f7dada;
-  color: #bf3a40;
+  border-color: var(--rose-line);
+  color: var(--rose-ink);
 }
 
 .ghost-btn--danger:hover {
@@ -454,7 +454,7 @@ async function remove(): Promise<void> {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 
   font-size: 12px;

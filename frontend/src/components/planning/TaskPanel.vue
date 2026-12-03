@@ -334,7 +334,7 @@ function ownerLabel(task: TaskItem): string {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 
-  background: #fff;
+  background: var(--surface);
 }
 
 .status-tabs {
@@ -414,7 +414,7 @@ function ownerLabel(task: TaskItem): string {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 
-  background: #fff;
+  background: var(--surface);
 }
 
 .task-main {
@@ -453,7 +453,7 @@ function ownerLabel(task: TaskItem): string {
 
 .priority--5 {
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 }
 
 .task-title {
@@ -470,7 +470,7 @@ function ownerLabel(task: TaskItem): string {
 
 .task-desc {
   margin: 0;
-  color: #6f7a8d;
+  color: var(--ink-4);
   font-size: 12px;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -502,7 +502,7 @@ function ownerLabel(task: TaskItem): string {
 
 .due-chip--overdue {
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 }
 
 .task-actions {
@@ -519,7 +519,7 @@ function ownerLabel(task: TaskItem): string {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 
   font-family: inherit;
@@ -543,7 +543,7 @@ function ownerLabel(task: TaskItem): string {
 }
 
 .link-btn--danger {
-  color: #bf3a40;
+  color: var(--rose-ink);
 }
 
 .pagination-footer {
@@ -579,7 +579,7 @@ function ownerLabel(task: TaskItem): string {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 
   font-size: 12px;

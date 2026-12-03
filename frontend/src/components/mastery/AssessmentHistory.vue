@@ -179,7 +179,7 @@ const emit = defineEmits<{
   border-radius: var(--radius-pill);
 
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 }
 
 .history-confidence {
@@ -209,7 +209,7 @@ const emit = defineEmits<{
 
 .adequacy-badge--success {
   background: var(--green-soft, #e5f6ec);
-  color: #0d7a3e;
+  color: var(--green-ink);
 }
 
 .adequacy-badge--primary {
@@ -219,7 +219,7 @@ const emit = defineEmits<{
 
 .adequacy-badge--warning {
   background: var(--amber-soft);
-  color: #8a5f08;
+  color: var(--amber-ink);
 }
 
 .adequacy-badge--neutral {
@@ -305,7 +305,7 @@ const emit = defineEmits<{
   border-radius: var(--radius-pill);
 
   background: var(--amber-soft);
-  color: #8a5f08;
+  color: var(--amber-ink);
 }
 
 .history-levels {

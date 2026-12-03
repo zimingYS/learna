@@ -124,7 +124,7 @@ async function handleSubmit(): Promise<void> {
 .purge-warning {
   padding: 14px 16px;
 
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: 10px;
 
   background: var(--rose-soft);

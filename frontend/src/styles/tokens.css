@@ -16,7 +16,8 @@
   --ink-1: #1b2437;
   --ink-2: #46536b;
   --ink-3: #5c6879;
-  --ink-4: #7d8899;
+  /* 辅助文字：对白底 5.04:1、对浅灰 4.78:1、对 sunken 4.61:1，满足正文 AA */
+  --ink-4: #64707f;
 
   --brand: #3b82f6;
   --brand-strong: #2563eb;
@@ -40,6 +41,13 @@
   --rose-strong: #c22f35;
   --rose-soft: #fdeeee;
   --rose-ink: #bf3a40;
+  --rose-line: #f7dada;
+  --rose-line-soft: #f3c9cc;
+  --success-soft: #f2fbf6;
+  --success-line: #d7ecdf;
+  --success-ink: #157a52;
+  --amber-line: #f0d9b8;
+  --brand-line: #c9d9f5;
   --slate-soft: #f1f4fa;
 
   --text-display: 34px;

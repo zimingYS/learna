@@ -302,7 +302,7 @@ function titleOf(link: ProjectContentItem): string {
 
 <style scoped>
 .project-contents-page {
-  max-width: 1100px;
+  max-width: var(--page-width-m);
   margin: 0 auto;
 }
 
@@ -468,16 +468,16 @@ function titleOf(link: ProjectContentItem): string {
 .error-banner {
   padding: 9px 12px;
   margin: 0 0 14px;
-  border: 1px solid #f3c9cc;
+  border: 1px solid var(--rose-line-soft);
   border-radius: var(--radius-sm);
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 12.5px;
 }
 
 .notice {
   margin: 0 0 14px;
-  color: #157a52;
+  color: var(--success-ink);
   font-size: 12.5px;
 }
 

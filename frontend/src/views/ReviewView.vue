@@ -423,7 +423,7 @@ const filteredItems = computed(() => {
 }
 
 .review-container {
-  max-width: 1180px;
+  max-width: var(--page-width-m);
   margin: 0 auto;
 }
 
@@ -458,10 +458,10 @@ const filteredItems = computed(() => {
 .error-banner {
   padding: 11px 14px;
   margin: 0 0 16px;
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: var(--radius-sm);
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 13px;
 }
 
@@ -627,12 +627,12 @@ const filteredItems = computed(() => {
 
 .item-due--danger {
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 }
 
 .item-due--warning {
   background: var(--amber-soft);
-  color: #8a5f08;
+  color: var(--amber-ink);
 }
 
 .item-due--primary {
@@ -721,8 +721,8 @@ const filteredItems = computed(() => {
 }
 
 .action-btn--danger {
-  border-color: #f7dada;
-  color: #bf3a40;
+  border-color: var(--rose-line);
+  color: var(--rose-ink);
 }
 
 .reschedule-form {
@@ -841,13 +841,13 @@ const filteredItems = computed(() => {
 
 .form-error {
   margin: 0 0 10px;
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 12.5px;
 }
 
 .form-ok {
   margin: 0 0 10px;
-  color: #0d7a3e;
+  color: var(--green-ink);
   font-size: 12.5px;
 }
 

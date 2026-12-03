@@ -313,7 +313,7 @@ async function confirmDelete(): Promise<void> {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
 
-  background: #fff;
+  background: var(--surface);
 }
 
 .goal-card--main {
@@ -365,7 +365,7 @@ async function confirmDelete(): Promise<void> {
 
 .goal-desc {
   margin: 0;
-  color: #6f7a8d;
+  color: var(--ink-4);
   font-size: 13px;
   line-height: 1.7;
   white-space: pre-wrap;
@@ -410,7 +410,7 @@ async function confirmDelete(): Promise<void> {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 
   font-size: 12px;
@@ -425,8 +425,8 @@ async function confirmDelete(): Promise<void> {
 }
 
 .ghost-btn--danger {
-  border-color: #f7dada;
-  color: #bf3a40;
+  border-color: var(--rose-line);
+  color: var(--rose-ink);
 }
 
 .ghost-btn--danger:hover {

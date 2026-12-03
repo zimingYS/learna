@@ -338,7 +338,7 @@ async function onSaved(): Promise<void> {
   gap: 16px;
 
   width: 100%;
-  max-width: 1000px;
+  max-width: var(--page-width-m);
   margin: 0 auto;
 }
 
@@ -361,10 +361,10 @@ async function onSaved(): Promise<void> {
 .error-banner {
   margin: 0;
   padding: 10px 14px;
-  border: 1px solid #f3c9cc;
+  border: 1px solid var(--rose-line-soft);
   border-radius: var(--radius-md);
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 12.5px;
 }
 

@@ -163,7 +163,7 @@ async function cancel(item: PriorityOverrideItem): Promise<void> {
   padding: 22px 24px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
 
@@ -187,7 +187,7 @@ async function cancel(item: PriorityOverrideItem): Promise<void> {
   margin: 0 0 12px;
   border-radius: 8px;
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 12.5px;
 }
 
@@ -224,7 +224,7 @@ async function cancel(item: PriorityOverrideItem): Promise<void> {
 
 .status--active {
   background: #e8f8ef;
-  color: #157a52;
+  color: var(--success-ink);
 }
 
 .status--expired {
@@ -234,7 +234,7 @@ async function cancel(item: PriorityOverrideItem): Promise<void> {
 
 .status--cancelled {
   background: #fdf0f0;
-  color: #b04343;
+  color: var(--rose-ink);
 }
 
 .item-meta,
@@ -294,7 +294,7 @@ async function cancel(item: PriorityOverrideItem): Promise<void> {
   padding: 0 10px;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-1);
   font: inherit;
 }
@@ -322,7 +322,7 @@ async function cancel(item: PriorityOverrideItem): Promise<void> {
 .ghost-btn {
   margin-top: 8px;
   border: 1px solid var(--line-strong);
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 }
 

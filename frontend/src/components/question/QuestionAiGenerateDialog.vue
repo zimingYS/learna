@@ -173,7 +173,7 @@ async function submit(): Promise<void> {
   padding: 0 10px;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-1);
   font: inherit;
 }
@@ -194,10 +194,10 @@ async function submit(): Promise<void> {
 .error {
   padding: 9px 12px;
   margin: 0;
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: 8px;
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 12.5px;
 }
 

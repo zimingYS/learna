@@ -168,7 +168,7 @@ const startTo = computed(() => {
   padding: 20px 22px;
   margin-bottom: 18px;
 
-  border: 1px solid #c9d9f5;
+  border: 1px solid var(--brand-line);
   border-radius: var(--radius-lg);
 
   background: linear-gradient(135deg, #f5f9ff 0%, #ffffff 62%);

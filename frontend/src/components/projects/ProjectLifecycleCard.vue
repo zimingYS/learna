@@ -63,7 +63,7 @@ const actions = computed(() => availableActions(props.project.status));
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
 
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
 
@@ -118,7 +118,7 @@ const actions = computed(() => availableActions(props.project.status));
 
 .action-btn--ghost {
   border: 1px solid var(--line-strong);
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 }
 

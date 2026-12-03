@@ -465,7 +465,7 @@ function formatDate(value: string | null): string {
 
 .notice {
   margin: 0;
-  color: #157a52;
+  color: var(--success-ink);
   font-size: 12.5px;
 }
 

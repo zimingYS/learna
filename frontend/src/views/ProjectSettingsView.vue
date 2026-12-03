@@ -225,7 +225,7 @@ function handleSaved(updated: ProjectItem): void {
 .error-banner {
   padding: 10px 14px;
   margin: 0 0 14px;
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: var(--radius-sm);
   background: var(--rose-soft);
   color: var(--rose-ink);

@@ -270,7 +270,7 @@ h3 {
 }
 
 .item-due--overdue {
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-weight: 600;
 }
 

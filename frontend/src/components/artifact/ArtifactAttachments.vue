@@ -237,7 +237,7 @@ watch(
 }
 
 .text-btn--danger {
-  color: #b04343;
+  color: var(--rose-ink);
 }
 
 .upload-row {
@@ -252,7 +252,7 @@ watch(
   padding: 0 8px;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
   font-size: 12px;
 }

@@ -94,7 +94,7 @@ textarea.pf-input {
 .pf-error {
   padding: 10px 12px;
 
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: var(--radius-control);
 
   background: var(--rose-soft);
@@ -167,7 +167,7 @@ textarea.pf-input {
 }
 
 .pf-btn--danger:hover:not(:disabled) {
-  border-color: #f7dada;
+  border-color: var(--rose-line);
   background: var(--rose-soft);
 }
 

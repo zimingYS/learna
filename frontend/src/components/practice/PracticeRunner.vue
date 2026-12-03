@@ -595,7 +595,7 @@ function correctAnswerText(result: SubmitAnswerResult): string {
 }
 
 .feedback-card--wrong {
-  border-color: #f3c9cc;
+  border-color: var(--rose-line-soft);
   background: #fff6f6;
 }
 

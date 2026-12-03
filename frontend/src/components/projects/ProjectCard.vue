@@ -136,7 +136,7 @@ const isOverdue = computed(() => {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
 
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--shadow-sm);
 
   color: inherit;

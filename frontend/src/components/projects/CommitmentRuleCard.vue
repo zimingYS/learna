@@ -213,7 +213,7 @@ async function remove(rule: CommitmentRuleItem): Promise<void> {
   padding: 22px 24px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
 
@@ -237,7 +237,7 @@ async function remove(rule: CommitmentRuleItem): Promise<void> {
   margin: 0 0 12px;
   border-radius: 8px;
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 12.5px;
 }
 
@@ -282,7 +282,7 @@ async function remove(rule: CommitmentRuleItem): Promise<void> {
 .enabled--on,
 .risk--met {
   background: #e8f8ef;
-  color: #157a52;
+  color: var(--success-ink);
 }
 
 .enabled--off {
@@ -348,13 +348,13 @@ async function remove(rule: CommitmentRuleItem): Promise<void> {
 
 .ghost-btn {
   border: 1px solid var(--line-strong);
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 }
 
 .ghost-btn--danger {
   border-color: #f0cccc;
-  color: #b04343;
+  color: var(--rose-ink);
 }
 
 .primary-btn {
@@ -394,7 +394,7 @@ async function remove(rule: CommitmentRuleItem): Promise<void> {
   padding: 0 10px;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-1);
   font: inherit;
 }

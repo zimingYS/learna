@@ -225,11 +225,11 @@ async function removeDependency(dependsOnTaskId: string): Promise<void> {
 
   padding: 4px 9px;
 
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: 6px;
 
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 
   font-size: 12px;
   cursor: pointer;

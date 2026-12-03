@@ -220,7 +220,7 @@ function clearFilters(): void {
 
 .questions-container {
   width: 100%;
-  max-width: 1240px;
+  max-width: var(--page-width-l);
   margin: 0 auto;
 }
 
@@ -251,20 +251,20 @@ function clearFilters(): void {
 .error-banner {
   margin: 0 0 14px;
   padding: 10px 14px;
-  border: 1px solid #f3c9cc;
+  border: 1px solid var(--rose-line-soft);
   border-radius: var(--radius-md);
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 12.5px;
 }
 
 .notice {
   margin: 0 0 14px;
   padding: 10px 14px;
-  border: 1px solid #d7ecdf;
+  border: 1px solid var(--success-line);
   border-radius: var(--radius-md);
-  background: #f2fbf6;
-  color: #157a52;
+  background: var(--success-soft);
+  color: var(--success-ink);
   font-size: 12.5px;
 }
 

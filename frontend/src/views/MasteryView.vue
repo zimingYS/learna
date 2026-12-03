@@ -401,7 +401,7 @@ async function onReject(id: string): Promise<void> {
 }
 
 .mastery-container {
-  max-width: 1180px;
+  max-width: var(--page-width-m);
   margin: 0 auto;
 }
 
@@ -465,11 +465,11 @@ async function onReject(id: string): Promise<void> {
   padding: 11px 14px;
   margin: 0 0 16px;
 
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: var(--radius-sm);
 
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 
   font-size: 13px;
   line-height: 1.6;
@@ -559,11 +559,11 @@ async function onReject(id: string): Promise<void> {
 .weak-chip {
   padding: 3px 9px;
 
-  border: 1px solid #f0d9b8;
+  border: 1px solid var(--amber-line);
   border-radius: var(--radius-pill);
 
   background: var(--amber-soft);
-  color: #8a5f08;
+  color: var(--amber-ink);
 
   font-size: 11.5px;
   cursor: pointer;
@@ -768,11 +768,11 @@ async function onReject(id: string): Promise<void> {
   margin: 10px 0 0;
   padding: 9px 13px;
 
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: var(--radius-sm);
 
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 
   font-size: 12.5px;
   line-height: 1.6;
@@ -948,14 +948,14 @@ async function onReject(id: string): Promise<void> {
 .form-error {
   margin: 0 0 10px;
 
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 12.5px;
 }
 
 .form-ok {
   margin: 0 0 10px;
 
-  color: #0d7a3e;
+  color: var(--green-ink);
   font-size: 12.5px;
 }
 

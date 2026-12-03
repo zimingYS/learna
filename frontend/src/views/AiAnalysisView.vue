@@ -187,7 +187,7 @@ onMounted(async () => {
 
 .ai-container {
   width: 100%;
-  max-width: 1240px;
+  max-width: var(--page-width-l);
   margin: 0 auto;
 }
 
@@ -226,7 +226,7 @@ onMounted(async () => {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 
   font-size: 12.5px;
@@ -258,7 +258,7 @@ onMounted(async () => {
   border-radius: var(--radius-md);
 
   background: var(--amber-soft);
-  color: #8a5f08;
+  color: var(--amber-ink);
 
   font-size: 12.5px;
   line-height: 1.65;
@@ -293,18 +293,18 @@ onMounted(async () => {
 .status-banner--ok {
   border-color: #cdeed9;
   background: var(--green-soft);
-  color: #0d7a3e;
+  color: var(--green-ink);
 }
 
 .error-banner {
   padding: 11px 14px;
   margin: 0 0 16px;
 
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: 10px;
 
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 
   font-size: 13px;
   line-height: 1.6;
@@ -323,7 +323,7 @@ onMounted(async () => {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
 
-  background: #fff;
+  background: var(--surface);
 }
 
 .card-title {
@@ -418,7 +418,7 @@ onMounted(async () => {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-1);
 
   font-family: inherit;
@@ -495,20 +495,20 @@ onMounted(async () => {
 }
 
 .empty-card--blocked {
-  border-color: #f0d9b8;
+  border-color: var(--amber-line);
   background: var(--amber-soft);
 }
 
 .empty-card--blocked svg {
-  color: #8a5f08;
+  color: var(--amber-ink);
 }
 
 .empty-card--blocked .empty-title {
-  color: #8a5f08;
+  color: var(--amber-ink);
 }
 
 .empty-card--blocked .empty-desc {
-  color: #8a5f08;
+  color: var(--amber-ink);
 }
 
 .empty-action {
@@ -517,7 +517,7 @@ onMounted(async () => {
 
   border-radius: var(--radius-pill);
 
-  background: #fff;
+  background: var(--surface);
   color: var(--brand-strong);
 
   font-size: 12.5px;

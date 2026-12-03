@@ -246,7 +246,7 @@ onMounted(() => {
 
 .projects-container {
   width: 100%;
-  max-width: 1200px;
+  max-width: var(--page-width-l);
   margin: 0 auto;
 }
 
@@ -435,11 +435,11 @@ onMounted(() => {
   padding: 11px 14px;
   margin: 0 0 18px;
 
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: var(--radius-sm);
 
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 
   font-size: 13px;
 }
@@ -519,7 +519,7 @@ onMounted(() => {
   border: 1px solid var(--line-strong);
   border-radius: 8px;
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 
   font-size: 13px;

@@ -142,7 +142,7 @@ onMounted(() => {
   padding: 0 14px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
   font-size: 12.5px;
   font-weight: 600;
@@ -164,13 +164,13 @@ onMounted(() => {
 
 .error {
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 }
 
 .notice {
-  border: 1px solid #d7ecdf;
-  background: #f2fbf6;
-  color: #157a52;
+  border: 1px solid var(--success-line);
+  background: var(--success-soft);
+  color: var(--success-ink);
 }
 
 .conflict-banner {

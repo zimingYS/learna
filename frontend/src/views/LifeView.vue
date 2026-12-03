@@ -193,7 +193,7 @@ async function onImported(count: number): Promise<void> {
   flex-direction: column;
   gap: 14px;
   width: 100%;
-  max-width: 1240px;
+  max-width: var(--page-width-l);
   margin: 0 auto;
 }
 
@@ -248,10 +248,10 @@ async function onImported(count: number): Promise<void> {
 .error-banner {
   margin: 0;
   padding: 10px 14px;
-  border: 1px solid #f3c9cc;
+  border: 1px solid var(--rose-line-soft);
   border-radius: var(--radius-md);
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 12.5px;
 }
 
@@ -261,7 +261,7 @@ async function onImported(count: number): Promise<void> {
   border: 1px solid #cfe8db;
   border-radius: var(--radius-md);
   background: #eefaf3;
-  color: #12855a;
+  color: var(--success-ink);
   font-size: 12.5px;
 }
 

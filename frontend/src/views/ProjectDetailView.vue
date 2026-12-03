@@ -116,7 +116,7 @@ function handleSaved(updated: ProjectItem): void {
 
 .detail-container {
   width: 100%;
-  max-width: 1120px;
+  max-width: var(--page-width-m);
   margin: 0 auto;
 }
 
@@ -148,15 +148,15 @@ function handleSaved(updated: ProjectItem): void {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-3);
   font-size: 14px;
 }
 
 .state-block--error {
-  border-color: #f7dada;
+  border-color: var(--rose-line);
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 }
 
 .state-block p {
@@ -250,7 +250,7 @@ function handleSaved(updated: ProjectItem): void {
 
 .ghost-btn {
   border: 1px solid var(--line-strong);
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 }
 
@@ -280,11 +280,11 @@ function handleSaved(updated: ProjectItem): void {
   padding: 10px 14px;
   margin: 0 0 16px;
 
-  border: 1px solid #d7ecdf;
+  border: 1px solid var(--success-line);
   border-radius: 10px;
 
-  background: #f2fbf6;
-  color: #157a52;
+  background: var(--success-soft);
+  color: var(--success-ink);
 
   font-size: 13px;
 }
@@ -293,11 +293,11 @@ function handleSaved(updated: ProjectItem): void {
   padding: 10px 14px;
   margin: 0 0 16px;
 
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: 10px;
 
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 
   font-size: 13px;
 }

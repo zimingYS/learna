@@ -115,10 +115,10 @@ async function submit(): Promise<void> {
 .form-error {
   margin: 0 0 12px;
   padding: 8px 10px;
-  border: 1px solid #f3c9cc;
+  border: 1px solid var(--rose-line-soft);
   border-radius: var(--radius-sm);
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 12.5px;
 }
 

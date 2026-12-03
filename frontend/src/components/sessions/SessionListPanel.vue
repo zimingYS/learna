@@ -157,7 +157,7 @@ function clearRange(): void {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
 
-  background: #fff;
+  background: var(--surface);
 }
 
 .panel-head {
@@ -263,7 +263,7 @@ function clearRange(): void {
 .session-card {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  background: #fff;
+  background: var(--surface);
 
   transition: border-color 0.18s var(--ease), box-shadow 0.18s var(--ease);
 }

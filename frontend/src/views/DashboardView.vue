@@ -958,7 +958,7 @@ onMounted(() => {
 
 <style scoped>
 .dashboard {
-  max-width: 1280px;
+  max-width: var(--page-width-l);
   margin: 0 auto;
   color: var(--ink-1);
 }
@@ -1033,11 +1033,11 @@ onMounted(() => {
   padding: 10px 14px;
   margin: 0 0 16px;
 
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: var(--radius-sm);
 
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 
   font-size: 13px;
 }
@@ -1050,7 +1050,7 @@ onMounted(() => {
   padding: 22px 24px;
   margin-bottom: 16px;
 
-  border: 1px solid #c9d9f5;
+  border: 1px solid var(--brand-line);
   border-radius: var(--radius-lg);
 
   background: linear-gradient(135deg, #f5f9ff 0%, #ffffff 64%);
@@ -1098,7 +1098,7 @@ onMounted(() => {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 
   font-size: 12.5px;
@@ -1535,7 +1535,7 @@ onMounted(() => {
 
   padding: 7px 13px;
 
-  border: 1px solid #cdddff;
+  border: 1px solid var(--brand-line);
   border-radius: var(--radius-pill);
 
   background: #f7faff;
@@ -1797,7 +1797,7 @@ onMounted(() => {
 
   border-radius: var(--radius-pill);
 
-  background: #fff;
+  background: var(--surface);
   color: var(--brand-strong);
 
   font-size: 12px;

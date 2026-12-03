@@ -162,7 +162,7 @@ function formatDate(value: string | null): string {
   gap: 16px;
 
   width: 100%;
-  max-width: 1100px;
+  max-width: var(--page-width-m);
   margin: 0 auto;
 }
 
@@ -190,10 +190,10 @@ function formatDate(value: string | null): string {
 .error-banner {
   margin: 0;
   padding: 10px 14px;
-  border: 1px solid #f3c9cc;
+  border: 1px solid var(--rose-line-soft);
   border-radius: var(--radius-md);
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 12.5px;
 }
 

@@ -136,7 +136,7 @@ async function save(): Promise<void> {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
 
-  background: #fff;
+  background: var(--surface);
 }
 
 .editor-head {
@@ -231,12 +231,12 @@ async function save(): Promise<void> {
 }
 
 .row-remove:hover {
-  color: #bf3a40;
+  color: var(--rose-ink);
 }
 
 .editor-saved {
   margin: 0;
-  color: #12855a;
+  color: var(--success-ink);
   font-size: 11.5px;
 }
 </style>

@@ -228,7 +228,7 @@ onMounted(() => {
 
 .overall-container {
   width: 100%;
-  max-width: 1120px;
+  max-width: var(--page-width-m);
   margin: 0 auto;
 }
 
@@ -255,7 +255,7 @@ onMounted(() => {
   margin: 20px 0 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
 
@@ -273,7 +273,7 @@ onMounted(() => {
   padding: 0 10px;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-1);
   font: inherit;
 }
@@ -304,15 +304,15 @@ onMounted(() => {
 }
 
 .error-banner {
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 }
 
 .notice {
-  border: 1px solid #d7ecdf;
-  background: #f2fbf6;
-  color: #157a52;
+  border: 1px solid var(--success-line);
+  background: var(--success-soft);
+  color: var(--success-ink);
 }
 
 .overall-grid {
@@ -326,7 +326,7 @@ onMounted(() => {
   padding: 20px 22px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
 

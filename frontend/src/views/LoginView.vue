@@ -290,11 +290,11 @@ onMounted(() => {
   padding: 9px 12px;
   margin: 0;
 
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: var(--radius-sm);
 
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 
   font-size: 12px;
   line-height: 1.5;
