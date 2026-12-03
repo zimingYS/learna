@@ -223,3 +223,51 @@ pub struct CreateTaskContentRequest {
     pub relation_type: Option<TaskContentRelationType>,
     pub sequence_no: Option<i16>,
 }
+/// 批量项目任务摘要请求（只读查询，用于项目列表卡片）
+#[derive(Debug, Deserialize)]
+pub struct TaskSummaryQuery {
+    #[serde(default)]
+    pub project_ids: Vec<Uuid>,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+pub struct TaskSummaryCountRow {
+    pub project_id: Uuid,
+    pub total: i64,
+    pub done: i64,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+pub struct TaskSummaryNextRow {
+    pub project_id: Uuid,
+    pub id: Uuid,
+    pub title: String,
+    pub status: String,
+    pub priority: i16,
+    pub due_at: Option<DateTime<Utc>>,
+    pub estimated_minutes: Option<i32>,
+}
+
+/// 项目卡“下一步任务”：按 priority DESC、due_at 升序、created_at 升序选取。
+#[derive(Debug, Serialize)]
+pub struct TaskSummaryNext {
+    pub id: Uuid,
+    pub title: String,
+    pub status: TaskStatus,
+    pub priority: i16,
+    pub due_at: Option<DateTime<Utc>>,
+    pub estimated_minutes: Option<i32>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TaskSummaryItem {
+    pub project_id: Uuid,
+    pub total: i64,
+    pub done: i64,
+    pub next_task: Option<TaskSummaryNext>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TaskSummaryListData {
+    pub items: Vec<TaskSummaryItem>,
+}

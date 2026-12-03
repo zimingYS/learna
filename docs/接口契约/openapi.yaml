@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.13.0"
+  version: "2.14.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -347,6 +347,34 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProjectEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/projects/task-summaries:
+    x-learna-module: learning-planning
+    x-learna-status: implemented
+    post:
+      tags: [tasks, projects]
+      summary: 批量项目任务摘要
+      description: |
+        项目列表卡片一次性查询多个项目的任务总数、完成数与下一步任务；
+        仅返回当前用户拥有的项目，未拥有的 id 直接忽略。最多 100 个 id。
+        下一步任务按 priority DESC、due_at 升序、created_at 升序选取。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskSummaryQuery"
+      responses:
+        "200":
+          description: 批量任务摘要
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskSummaryListEnvelope"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "422":
@@ -7169,6 +7197,77 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/TaskListData"
+
+    TaskSummaryNext:
+      type: object
+      required: [id, title, status, priority]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 5
+        due_at:
+          type: ["string", "null"]
+          format: date-time
+        estimated_minutes:
+          type: ["integer", "null"]
+          minimum: 0
+
+    TaskSummaryItem:
+      type: object
+      required: [project_id, total, done, next_task]
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        total:
+          type: integer
+          format: int64
+          description: 非 cancelled 且未软删的任务数。
+        done:
+          type: integer
+          format: int64
+          description: 已完成任务数。
+        next_task:
+          oneOf:
+            - $ref: "#/components/schemas/TaskSummaryNext"
+            - type: "null"
+
+    TaskSummaryQuery:
+      type: object
+      required: [project_ids]
+      properties:
+        project_ids:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            format: uuid
+
+    TaskSummaryListData:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaskSummaryItem"
+
+    TaskSummaryListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/TaskSummaryListData"
 
     CreateTaskRequest:
       type: object

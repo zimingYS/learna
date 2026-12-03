@@ -2,12 +2,13 @@ use axum::Router;
 use axum::routing::{get, patch, post};
 
 use crate::app_state::AppState;
-use crate::modules::project as pj;
+use crate::modules::{project as pj, task as tk};
 
 /// 项目本体与生命周期端点（挂载于 `/api/v1/projects`）
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(pj::list).post(pj::create))
+        .route("/task-summaries", post(tk::summaries))
         .route(
             "/{project_id}",
             get(pj::detail).patch(pj::update).delete(pj::delete),

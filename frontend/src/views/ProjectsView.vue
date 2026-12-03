@@ -5,11 +5,13 @@ import ProjectFormDialog from "../components/projects/ProjectFormDialog.vue";
 import ProjectGridSkeleton from "../components/projects/ProjectGridSkeleton.vue";
 import ProjectsEmptyState from "../components/projects/ProjectsEmptyState.vue";
 import type {ProjectItem} from "../api/projects";
-import {fetchTasks, type TaskItem} from "../api/planning";
+import {fetchTaskSummaries} from "../api/planning";
+import {describeError} from "../api/http";
 import {useProjectsStore} from "../stores/projects";
 import {PROJECT_STATUS_OPTIONS} from "./projects/project-rules";
 
 interface CardContext {
+  state: "loading" | "ready" | "error";
   total: number;
   done: number;
   nextTitle?: string;
@@ -31,56 +33,48 @@ const visibleItems = computed(() => {
 
 const showCreate = ref(false);
 const cardContext = ref<Record<string, CardContext>>({});
-
-function nextTaskOf(items: TaskItem[]): TaskItem | null {
-  const candidates = items.filter(
-    (item) =>
-      item.status === "in_progress" || item.status === "todo" || item.status === "blocked",
-  );
-  return (
-    [...candidates].sort(
-      (left, right) =>
-        left.priority - right.priority ||
-        (left.due_at ?? "").localeCompare(right.due_at ?? "") ||
-        left.created_at.localeCompare(right.created_at),
-    )[0] ?? null
-  );
-}
+const cardContextError = ref("");
 
 async function loadCardContext(): Promise<void> {
   const projects = store.items.filter((project) => project.status !== "archived");
+  cardContextError.value = "";
+
   if (projects.length === 0) {
     cardContext.value = {};
     return;
   }
 
-  const results = await Promise.allSettled(
-    projects.map((project) => fetchTasks(project.id, {page: 1, page_size: 100})),
-  );
-  const next: Record<string, CardContext> = {};
+  const loading: Record<string, CardContext> = {};
+  for (const project of projects) {
+    loading[project.id] = {state: "loading", total: 0, done: 0, nextMinutes: null};
+  }
+  cardContext.value = loading;
 
-  results.forEach((result, index) => {
-    const project = projects[index];
-    if (!project) {
-      return;
+  try {
+    const data = await fetchTaskSummaries(projects.map((project) => project.id));
+    const byProject = new Map(data.items.map((item) => [item.project_id, item]));
+    const next: Record<string, CardContext> = {};
+
+    for (const project of projects) {
+      const item = byProject.get(project.id);
+      next[project.id] = {
+        state: "ready",
+        total: item?.total ?? 0,
+        done: item?.done ?? 0,
+        nextTitle: item?.next_task?.title,
+        nextMinutes: item?.next_task?.estimated_minutes ?? null,
+      };
     }
 
-    if (result.status !== "fulfilled") {
-      next[project.id] = {total: 0, done: 0, nextMinutes: null};
-      return;
+    cardContext.value = next;
+  } catch (cause: unknown) {
+    cardContextError.value = describeError(cause);
+    const failed: Record<string, CardContext> = {};
+    for (const project of projects) {
+      failed[project.id] = {state: "error", total: 0, done: 0, nextMinutes: null};
     }
-
-    const items = result.value.items.filter((item) => item.status !== "cancelled");
-    const task = nextTaskOf(items);
-    next[project.id] = {
-      total: items.length,
-      done: items.filter((item) => item.status === "completed").length,
-      nextTitle: task?.title,
-      nextMinutes: task?.estimated_minutes ?? null,
-    };
-  });
-
-  cardContext.value = next;
+    cardContext.value = failed;
+  }
 }
 
 watch(
@@ -170,6 +164,10 @@ onMounted(() => {
         <span>{{ store.error }}</span>
       </p>
 
+      <p v-if="cardContextError" class="error-banner" role="alert">
+        任务统计加载失败：{{ cardContextError }}
+      </p>
+
       <p v-if="!store.loading && store.total > 0" class="result-summary">
         共 <strong>{{ store.total }}</strong> 个项目
       </p>
@@ -181,6 +179,7 @@ onMounted(() => {
           v-for="project in visibleItems"
           :key="project.id"
           :project="project"
+          :context-state="cardContext[project.id]?.state ?? 'loading'"
           :task-total="cardContext[project.id]?.total ?? 0"
           :task-done="cardContext[project.id]?.done ?? 0"
           :next-task-title="cardContext[project.id]?.nextTitle"

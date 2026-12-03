@@ -8,7 +8,7 @@ use crate::app_state::AppState;
 use crate::modules::task::dto::{
     CreateTaskContentRequest, CreateTaskDependencyRequest, CreateTaskRequest, TaskContentItem,
     TaskContentListData, TaskDependencyItem, TaskDependencyListData, TaskItem, TaskListData,
-    TaskQuery, UpdateTaskRequest,
+    TaskQuery, TaskSummaryListData, TaskSummaryQuery, UpdateTaskRequest,
 };
 use crate::modules::task::service;
 use crate::modules::task::task_content;
@@ -162,6 +162,17 @@ pub async fn delete_content(
             project_content_id,
         )
         .await,
+        req_id,
+    )
+}
+pub async fn summaries(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    ApiJson(payload): ApiJson<TaskSummaryQuery>,
+) -> ApiReply<TaskSummaryListData> {
+    ApiReply(
+        service::summaries(&state.db, user_id.0, payload.project_ids).await,
         req_id,
     )
 }

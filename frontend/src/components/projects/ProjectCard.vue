@@ -12,6 +12,7 @@ import ProjectStatusBadge from "./ProjectStatusBadge.vue";
 
 const props = defineProps<{
   project: ProjectItem;
+  contextState?: "loading" | "ready" | "error";
   taskTotal?: number;
   taskDone?: number;
   nextTaskTitle?: string;
@@ -79,18 +80,24 @@ const isOverdue = computed(() => {
     <div class="card-progress">
       <div class="progress-head">
         <span>规划推进</span>
-        <strong v-if="(taskTotal ?? 0) > 0">{{ taskDone ?? 0 }} / {{ taskTotal }} 个任务</strong>
+        <strong v-if="contextState === 'loading'">统计中…</strong>
+        <strong v-else-if="contextState === 'error'">统计加载失败</strong>
+        <strong v-else-if="(taskTotal ?? 0) > 0">{{ taskDone ?? 0 }} / {{ taskTotal }} 个任务</strong>
         <strong v-else>暂无任务</strong>
       </div>
-      <span class="progress-track">
+      <span v-if="contextState !== 'error' && (taskTotal ?? 0) > 0" class="progress-track">
         <span :style="{width: `${taskRate}%`}"/>
       </span>
       <p class="next-task">
         <span class="next-label">下一步</span>
         <span class="next-title">
-          {{ nextTaskTitle || "进入工作空间安排任务" }}
+          <template v-if="contextState === 'loading'">正在加载任务统计…</template>
+          <template v-else-if="contextState === 'error'">任务统计加载失败，可进入项目查看</template>
+          <template v-else>{{ nextTaskTitle || "进入工作空间安排任务" }}</template>
         </span>
-        <span v-if="nextTaskMinutes" class="next-minutes">预计 {{ nextTaskMinutes }} 分钟</span>
+        <span v-if="contextState === 'ready' && nextTaskMinutes" class="next-minutes">
+          预计 {{ nextTaskMinutes }} 分钟
+        </span>
       </p>
     </div>
 

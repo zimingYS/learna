@@ -10,5 +10,5 @@ pub mod task_content;
 pub use dto::{TaskContentItem, TaskContentListData, TaskItem, TaskListData};
 pub use handler::{
     create, create_content, create_dependency, delete, delete_content, delete_dependency, detail,
-    list, list_contents, list_dependencies, update,
+    list, list_contents, list_dependencies, summaries, update,
 };

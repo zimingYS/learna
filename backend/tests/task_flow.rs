@@ -430,3 +430,71 @@ async fn task_list_filters_and_orders_by_priority(pool: PgPool) {
     .await;
     assert_eq!(envelope.data.unwrap()["total"], 1);
 }
+#[sqlx::test]
+async fn batch_task_summaries_are_scoped_and_choose_highest_priority(pool: PgPool) {
+    let app = support::build_app(pool);
+    let token = register_user(&app, "task-summary@example.com").await;
+    let p1 = create_project(&app, &token).await;
+    let p2 = create_project(&app, &token).await;
+
+    create_task(&app, &token, &p1, json!({ "title": "最低", "priority": 1 })).await;
+    create_task(&app, &token, &p1, json!({ "title": "最高", "priority": 5 })).await;
+    let done = create_task(
+        &app,
+        &token,
+        &p1,
+        json!({ "title": "已完成", "priority": 3 }),
+    )
+    .await;
+    send_json::<Value>(
+        &app,
+        Method::PATCH,
+        &format!("/api/v1/projects/{p1}/tasks/{done}"),
+        Some(&token),
+        Some(json!({ "status": "completed" })),
+    )
+    .await;
+
+    let (status, envelope) = send_json::<Value>(
+        &app,
+        Method::POST,
+        "/api/v1/projects/task-summaries",
+        Some(&token),
+        Some(json!({ "project_ids": [p1, p2] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let items = envelope.data.unwrap()["items"].as_array().unwrap().clone();
+    assert_eq!(items.len(), 2, "两个自有项目都应返回");
+
+    let first = items.iter().find(|item| item["project_id"] == p1).unwrap();
+    assert_eq!(first["total"], 3);
+    assert_eq!(first["done"], 1);
+    assert_eq!(first["next_task"]["title"], "最高");
+    assert_eq!(first["next_task"]["priority"], 5);
+
+    let second = items.iter().find(|item| item["project_id"] == p2).unwrap();
+    assert_eq!(second["total"], 0);
+    assert_eq!(second["done"], 0);
+    assert!(second["next_task"].is_null());
+
+    let other_token = register_user(&app, "task-summary-other@example.com").await;
+    let other_project = create_project(&app, &other_token).await;
+    let (status, envelope) = send_json::<Value>(
+        &app,
+        Method::POST,
+        "/api/v1/projects/task-summaries",
+        Some(&token),
+        Some(json!({ "project_ids": [other_project] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        envelope.data.unwrap()["items"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "不能返回其他用户的项目"
+    );
+}

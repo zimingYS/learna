@@ -29,7 +29,7 @@ const contents = ref<TaskContentItem[]>([]);
 function pickTask(items: TaskItem[]): TaskItem | null {
   const sorted = [...items].sort(
     (left, right) =>
-      left.priority - right.priority ||
+      right.priority - left.priority ||
       (left.due_at ?? "").localeCompare(right.due_at ?? "") ||
       left.created_at.localeCompare(right.created_at),
   );

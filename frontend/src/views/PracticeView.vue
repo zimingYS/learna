@@ -8,6 +8,7 @@ import {
   fetchPracticeSessions,
   type PracticeResultData,
   type PracticeSession,
+  type PracticeSessionQuery,
   type PracticeStartData,
 } from "../api/practice";
 import PracticeResultPanel from "../components/practice/PracticeResult.vue";
@@ -42,7 +43,11 @@ onMounted(loadHistory);
 
 async function loadHistory(): Promise<void> {
   try {
-    const data = await fetchPracticeSessions({page: 1, page_size: 10});
+    const query: PracticeSessionQuery = {page: 1, page_size: 10};
+    if (projectId !== "") {
+      query.project_id = projectId;
+    }
+    const data = await fetchPracticeSessions(query);
     history.value = data.items;
   } catch (err: unknown) {
     error.value = describeError(err);
