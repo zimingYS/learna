@@ -298,7 +298,7 @@ async function onSessionSaved(id: string): Promise<void> {
     <div class="execution-container">
       <header class="page-header">
         <div>
-          <h1>项目执行</h1>
+          <h1 class="page-title--compact">项目执行</h1>
           <p>
             左侧是该项目今日与近期的计划，右侧是已经发生的学习记录。关联只表示对应关系，
             不会自动把计划标记为完成；计划状态仍由你显式操作。
@@ -456,6 +456,11 @@ async function onSessionSaved(id: string): Promise<void> {
   font-size: 28px;
   font-weight: 700;
   letter-spacing: -0.5px;
+}
+
+.page-header h1.page-title--compact {
+  font-size: 20px;
+  letter-spacing: 0;
 }
 
 .page-header p {

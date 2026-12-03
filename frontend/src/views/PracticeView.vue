@@ -97,7 +97,7 @@ function formatDate(value: string | null): string {
     <div class="practice-container">
       <header class="page-header">
         <div>
-          <h1>练习</h1>
+          <h1 :class="{'page-title--compact': projectId !== ''}">练习</h1>
           <p>
             从题库抽题练习并即时判分。客观题自动判分；未审核题可用于临时练习，
             但只有已审核题的已完成练习会进入掌握度统计。
@@ -166,6 +166,11 @@ function formatDate(value: string | null): string {
   font-size: 28px;
   font-weight: 700;
   letter-spacing: -0.5px;
+}
+
+.page-header h1.page-title--compact {
+  font-size: 20px;
+  letter-spacing: 0;
 }
 
 .page-header p {

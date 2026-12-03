@@ -146,7 +146,7 @@ const filteredItems = computed(() => {
     <div class="review-container">
       <header class="page-header">
         <div>
-          <h1>{{ projectId ? "项目复习" : "复习中心" }}</h1>
+          <h1 :class="{'page-title--compact': projectId !== ''}">{{ projectId ? "项目复习" : "复习中心" }}</h1>
           <p v-if="projectId">当前项目的间隔重复复习队列。完成复习后提交反馈，系统自动计算下次复习时间。</p>
           <p v-else>间隔重复复习队列。完成复习后提交反馈，系统自动计算下次复习时间。</p>
         </div>
@@ -410,6 +410,10 @@ const filteredItems = computed(() => {
   color: var(--ink-1);
   font-size: 22px;
   font-weight: 700;
+}
+
+.page-header h1.page-title--compact {
+  font-size: 20px;
 }
 
 .page-header p {

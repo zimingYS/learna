@@ -167,7 +167,7 @@ function titleOf(link: ProjectContentItem): string {
 <template>
   <main class="project-contents-page">
     <header class="page-header">
-      <h1>项目学习内容</h1>
+      <h1 class="page-title--compact">项目学习内容</h1>
       <p>
         这里维护当前项目的学习要求；正文与标签属于全局知识资产，修改正文会影响其他引用项目。
       </p>
@@ -311,6 +311,10 @@ function titleOf(link: ProjectContentItem): string {
   color: var(--ink-1);
   font-size: 25px;
   font-weight: 720;
+}
+
+.page-header h1.page-title--compact {
+  font-size: 20px;
 }
 
 .page-header p {

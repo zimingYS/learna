@@ -181,7 +181,7 @@ function onProjectChange(event: Event): void {
     <div class="planning-container">
       <header class="page-header">
         <div>
-          <h1>学习规划</h1>
+          <h1 :class="{'page-title--compact': isProjectWorkspace}">学习规划</h1>
           <p>把项目拆成目标、路线版本、阶段与任务，并让任务之间保持正确的先后顺序。</p>
         </div>
 
@@ -318,6 +318,11 @@ function onProjectChange(event: Event): void {
   font-size: 28px;
   font-weight: 700;
   letter-spacing: -0.5px;
+}
+
+.page-header h1.page-title--compact {
+  font-size: 20px;
+  letter-spacing: 0;
 }
 
 .page-header p {

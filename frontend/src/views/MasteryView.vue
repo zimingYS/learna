@@ -170,7 +170,7 @@ async function onReject(id: string): Promise<void> {
     <div class="mastery-container">
       <header class="page-header">
         <div>
-          <h1>掌握度评价</h1>
+          <h1 :class="{'page-title--compact': projectId !== ''}">掌握度评价</h1>
           <p>
             对每个项目里的学习内容做 L0–L4 自评。自评等级、系统评价等级与当前认定等级分开保存：
             系统评价暂缺时以自评作为认定，后续系统评价只生成建议，需你确认才改认定。
@@ -415,6 +415,11 @@ async function onReject(id: string): Promise<void> {
   font-size: 22px;
   font-weight: 700;
   letter-spacing: 0.2px;
+}
+
+.page-header h1.page-title--compact {
+  font-size: 20px;
+  letter-spacing: 0;
 }
 
 .page-header p {
