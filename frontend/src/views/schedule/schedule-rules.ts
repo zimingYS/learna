@@ -2,6 +2,7 @@ import type {
   ScheduleActivityStatus,
   ScheduleActivityType,
 } from "../../api/schedule";
+import {businessToday} from "../../lib/business-date";
 
 export const ACTIVITY_TYPE_LABELS: Record<ScheduleActivityType, string> = {
   task: "任务",
@@ -35,7 +36,7 @@ export const STATUS_TONES: Record<
 };
 
 export function todayShanghai(): string {
-  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  return businessToday();
 }
 
 export function formatDateLabel(value: string): string {

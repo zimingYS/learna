@@ -1,7 +1,7 @@
 //! 提案 HTTP handler。
 
+use axum::Extension;
 use axum::extract::{Path, Query, State};
-use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::app_state::AppState;
@@ -10,14 +10,14 @@ use crate::modules::plan_change::dto::{
 };
 use crate::modules::plan_change::service;
 use crate::shared::types::UserId;
-use crate::shared::{ApiReply, RequestId};
+use crate::shared::{ApiJson, ApiReply, RequestId};
 
 /// POST /ai/plans/propose
 pub async fn propose(
     State(state): State<AppState>,
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
-    Json(req): Json<ProposeRequest>,
+    ApiJson(req): ApiJson<ProposeRequest>,
 ) -> ApiReply<ProposeResult> {
     ApiReply(service::generate(&state, user_id.0, &req).await, req_id)
 }
@@ -51,7 +51,10 @@ pub async fn accept(
     Extension(req_id): Extension<RequestId>,
     Path(id): Path<Uuid>,
 ) -> ApiReply<ProposalItem> {
-    ApiReply(service::accept(&state.db, user_id.0, id).await, req_id)
+    ApiReply(
+        service::accept(&state.db, user_id.0, id, req_id.as_str()).await,
+        req_id,
+    )
 }
 
 /// POST /proposals/{id}/reject

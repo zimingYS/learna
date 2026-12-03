@@ -111,7 +111,7 @@ async fn answer_payload_mismatch_is_validation_error(pool: sqlx::PgPool) {
 }
 
 #[sqlx::test]
-async fn subjective_type_is_not_open_in_phase1(pool: sqlx::PgPool) {
+async fn subjective_type_is_open_in_phase2(pool: sqlx::PgPool) {
     let app = support::build_app(pool);
     let token = register_user(&app, "question-subjective@example.com").await;
 
@@ -123,12 +123,15 @@ async fn subjective_type_is_not_open_in_phase1(pool: sqlx::PgPool) {
         Some(json!({
             "question_type": "essay",
             "stem": "谈谈你对所有权的理解",
-            "answer_payload": {"reference_answer": "……"}
+            "answer_payload": {
+                "reference_answer": "……",
+                "scoring_points": ["概念准确", "结合例子"]
+            }
         })),
     )
     .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(envelope.code, "VALIDATION_ERROR");
+    assert_eq!(status, StatusCode::OK, "主观题应可创建: {envelope:?}");
+    assert_eq!(envelope.data.unwrap()["question_type"], "essay");
 }
 
 #[sqlx::test]

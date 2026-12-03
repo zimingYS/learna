@@ -5,8 +5,10 @@ pub mod graph;
 pub mod handler;
 pub mod rules;
 pub mod service;
+pub mod task_content;
 
-pub use dto::{TaskItem, TaskListData};
+pub use dto::{TaskContentItem, TaskContentListData, TaskItem, TaskListData};
 pub use handler::{
-    create, create_dependency, delete, delete_dependency, detail, list, list_dependencies, update,
+    create, create_content, create_dependency, delete, delete_content, delete_dependency, detail,
+    list, list_contents, list_dependencies, summaries, update,
 };

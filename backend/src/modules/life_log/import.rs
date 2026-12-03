@@ -17,26 +17,30 @@ pub async fn import_bytes(
     content_type: &str,
     bytes: &[u8],
 ) -> AppResult<ImportResultDto> {
-    let inputs = if content_type.starts_with("application/json") {
-        parse_json(bytes)?
+    let mut normalized = Vec::new();
+
+    if content_type.starts_with("application/json") {
+        let inputs = parse_json(bytes)?;
+        ensure_import_len(inputs.len())?;
+        for (index, input) in inputs.iter().enumerate() {
+            normalized.push(
+                rules::validate_input(record_type, input)
+                    .map_err(|err| with_row(err, format!("第 {} 条记录", index + 1)))?,
+            );
+        }
     } else if content_type.starts_with("text/csv") {
-        parse_csv(record_type, bytes)?
+        let rows = parse_csv_with_lines(record_type, bytes)?;
+        ensure_import_len(rows.len())?;
+        for (line, input) in &rows {
+            normalized.push(
+                rules::validate_input(record_type, input)
+                    .map_err(|err| with_row(err, format!("CSV 第 {line} 行")))?,
+            );
+        }
     } else {
         return Err(AppError::Validation(
             "导入仅支持 application/json 或 text/csv".to_string(),
         ));
-    };
-
-    if inputs.is_empty() || inputs.len() > rules::MAX_IMPORT_ROWS {
-        return Err(AppError::Validation(format!(
-            "导入条数必须在 1–{} 之间",
-            rules::MAX_IMPORT_ROWS
-        )));
-    }
-
-    let mut normalized = Vec::with_capacity(inputs.len());
-    for input in &inputs {
-        normalized.push(rules::validate_input(record_type, input)?);
     }
 
     let mut tx = pool.begin().await?;
@@ -51,12 +55,45 @@ pub async fn import_bytes(
     })
 }
 
+fn ensure_import_len(count: usize) -> AppResult<()> {
+    if count == 0 || count > rules::MAX_IMPORT_ROWS {
+        return Err(AppError::Validation(format!(
+            "导入条数必须在 1–{} 之间",
+            rules::MAX_IMPORT_ROWS
+        )));
+    }
+    Ok(())
+}
+
+fn with_row(err: AppError, label: String) -> AppError {
+    match err {
+        AppError::Validation(message) => AppError::Validation(format!("{label}: {message}")),
+        other => other,
+    }
+}
+
 pub fn parse_json(bytes: &[u8]) -> AppResult<Vec<LifeRecordInput>> {
-    serde_json::from_slice(bytes)
-        .map_err(|_| AppError::Validation("JSON 必须是生活记录对象数组".to_string()))
+    serde_json::from_slice(bytes).map_err(|e| {
+        AppError::Validation(format!(
+            "JSON 解析失败（第 {} 行第 {} 列）: {e}",
+            e.line(),
+            e.column()
+        ))
+    })
 }
 
 pub fn parse_csv(record_type: LifeRecordType, bytes: &[u8]) -> AppResult<Vec<LifeRecordInput>> {
+    Ok(parse_csv_with_lines(record_type, bytes)?
+        .into_iter()
+        .map(|(_, input)| input)
+        .collect())
+}
+
+/// CSV 解析保留物理行号（表头为第 1 行，第一条数据为第 2 行）。
+fn parse_csv_with_lines(
+    record_type: LifeRecordType,
+    bytes: &[u8],
+) -> AppResult<Vec<(usize, LifeRecordInput)>> {
     let text = std::str::from_utf8(bytes)
         .map_err(|_| AppError::Validation("CSV 必须为 UTF-8".to_string()))?;
     let rows = parse_csv_rows(text)
@@ -78,9 +115,15 @@ pub fn parse_csv(record_type: LifeRecordType, bytes: &[u8]) -> AppResult<Vec<Lif
     }
 
     rows.iter()
+        .enumerate()
         .skip(1)
-        .filter(|row| row.iter().any(|value| !value.trim().is_empty()))
-        .map(|row| row_to_input(record_type, row))
+        .filter(|(_, row)| row.iter().any(|value| !value.trim().is_empty()))
+        .map(|(index, row)| {
+            let line = index + 1;
+            row_to_input(record_type, row)
+                .map(|input| (line, input))
+                .map_err(|err| with_row(err, format!("CSV 第 {line} 行")))
+        })
         .collect()
 }
 
@@ -258,5 +301,18 @@ mod tests {
         .unwrap();
         assert_eq!(input.len(), 1);
         assert_eq!(input[0].weight_kg, Some(70.5));
+    }
+
+    #[test]
+    fn csv_row_errors_include_line_number() {
+        let err = parse_csv(
+            LifeRecordType::Sleep,
+            b"record_date,sleep_start_at,wake_at,duration_minutes,note\n2026-12-01,2026-12-01T23:00:00+08:00,2026-12-02T07:00:00+08:00,abc,\n",
+        )
+        .unwrap_err();
+        assert!(
+            err.to_string().contains("CSV 第 2 行"),
+            "错误应带行号: {err}"
+        );
     }
 }

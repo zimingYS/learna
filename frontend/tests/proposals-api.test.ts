@@ -20,13 +20,13 @@ beforeEach(() => {
 });
 
 describe("AI 提案端点契约", () => {
-  it("列表把状态与分页原样提交", async () => {
-    await fetchProposals({status: "pending", page: 1, page_size: 20});
+  it("列表把状态、项目与分页原样提交", async () => {
+    await fetchProposals({status: "pending", project_id: "p-1", page: 1, page_size: 20});
 
     expect(requestMock).toHaveBeenLastCalledWith({
       url: "/proposals",
       method: "GET",
-      params: {status: "pending", page: 1, page_size: 20},
+      params: {status: "pending", project_id: "p-1", page: 1, page_size: 20},
     });
   });
 
@@ -57,6 +57,7 @@ describe("AI 提案端点契约", () => {
       url: "/ai/plans/propose",
       method: "POST",
       data: {period_days: 14},
+      timeout: 100_000,
     });
   });
 });

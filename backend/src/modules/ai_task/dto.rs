@@ -121,6 +121,82 @@ pub struct LearningContext {
     pub contents: Vec<ContentDigest>,
     pub evidence: Vec<EvidenceDigest>,
     pub tasks: Vec<TaskDigest>,
+    /// 项目级结构上下文；全局分析时为 `None`
+    pub project: Option<ProjectDigest>,
+}
+
+/// 项目级结构上下文：目标 / 路线 / 阶段 / 掌握 / 复习 / 成果。
+///
+/// 活动、内容、任务已在 `LearningContext` 顶层按同一 `project_id` 过滤，
+/// 此处不重复，避免同一份数据在提示词里出现两次。
+#[derive(Debug, Clone, Serialize)]
+pub struct ProjectDigest {
+    pub name: String,
+    pub description: Option<String>,
+    pub project_type: String,
+    pub status: String,
+    pub deadline_type: String,
+    pub deadline_at: Option<String>,
+    pub goals: Vec<GoalDigest>,
+    pub roadmap: Option<RoadmapDigest>,
+    pub stages: Vec<StageDigest>,
+    pub mastery: Vec<MasteryDigest>,
+    pub reviews: Vec<ReviewDigest>,
+    pub artifacts: Vec<ArtifactDigest>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GoalDigest {
+    pub title: String,
+    pub description: Option<String>,
+    pub goal_type: String,
+    pub status: String,
+    pub target_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RoadmapDigest {
+    pub version: i32,
+    pub status: String,
+    pub source: String,
+    pub change_summary: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct StageDigest {
+    pub name: String,
+    pub description: Option<String>,
+    pub sequence_no: i32,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MasteryDigest {
+    pub content_title: String,
+    pub current_status: String,
+    pub target_mastery_level: Option<i16>,
+    pub recognized_level: Option<i16>,
+    pub self_level: Option<i16>,
+    pub system_level: Option<i16>,
+    pub assessed_at: Option<String>,
+    pub assessment_method: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ReviewDigest {
+    pub content_title: String,
+    pub review_type: String,
+    pub status: String,
+    pub next_review_at: Option<String>,
+    pub interval_seconds: i64,
+    pub repetition_count: i32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ArtifactDigest {
+    pub title: String,
+    pub artifact_type: String,
+    pub description: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -234,4 +310,68 @@ pub struct TaskRow {
 pub struct TotalsRow {
     pub total_minutes: i64,
     pub session_count: i64,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+pub struct ProjectRow {
+    pub name: String,
+    pub description: Option<String>,
+    pub project_type: String,
+    pub status: String,
+    pub deadline_type: String,
+    pub deadline_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+pub struct GoalRow {
+    pub title: String,
+    pub description: Option<String>,
+    pub goal_type: String,
+    pub status: String,
+    pub target_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+pub struct RoadmapRow {
+    pub version: i32,
+    pub status: String,
+    pub source: String,
+    pub change_summary: Option<String>,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+pub struct ProjectStageRow {
+    pub name: String,
+    pub description: Option<String>,
+    pub sequence_no: i32,
+    pub status: String,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+pub struct MasteryRow {
+    pub content_title: String,
+    pub current_status: String,
+    pub target_mastery_level: Option<i16>,
+    pub recognized_level: Option<i16>,
+    pub self_level: Option<i16>,
+    pub system_level: Option<i16>,
+    pub assessed_at: Option<DateTime<Utc>>,
+    pub assessment_method: Option<String>,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+pub struct ReviewRow {
+    pub content_title: String,
+    pub review_type: String,
+    pub status: String,
+    pub next_review_at: Option<DateTime<Utc>>,
+    pub interval_seconds: i64,
+    pub repetition_count: i32,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+pub struct ArtifactRow {
+    pub title: String,
+    pub artifact_type: String,
+    pub description: Option<String>,
 }

@@ -15,12 +15,39 @@ use super::dto::{
 use super::payload::{self, ProposalPayload};
 use super::{apply, context, rules};
 use crate::app_state::AppState;
+use crate::modules::audit::{self, AuditEvent};
 use crate::shared::enums::{ProposalStatus, ProposalType};
 use crate::shared::{AppError, AppResult};
 
 const PROPOSAL_COLUMNS: &str = r#"
     id, proposal_type, target_type, target_id, payload, reason, status,
     created_at, reviewed_at, applied_at
+"#;
+
+// 项目筛选只使用可验证的目标关联：schedule_change → 计划活动，
+// roadmap_change → 路线或 payload 中的项目；其它类型在指定项目时不命中。
+// 项目归属由 owner_id 条件共同保证。
+const PROJECT_SCOPE_CONDITION: &str = r#"
+    ($3::uuid IS NULL OR (
+        proposal_type = 'schedule_change' AND EXISTS (
+            SELECT 1 FROM scheduled_activities sa
+            WHERE sa.id = change_proposals.target_id
+              AND sa.owner_id = change_proposals.owner_id
+              AND sa.project_id = $3
+        )
+    ) OR (
+        proposal_type = 'roadmap_change' AND (
+            EXISTS (
+                SELECT 1 FROM roadmaps r
+                WHERE r.id = change_proposals.target_id AND r.project_id = $3
+            ) OR EXISTS (
+                SELECT 1 FROM learning_projects p
+                WHERE p.id = $3
+                  AND p.owner_id = change_proposals.owner_id
+                  AND p.id::text = change_proposals.payload->>'project_id'
+            )
+        )
+    ))
 "#;
 
 pub async fn generate(
@@ -202,22 +229,26 @@ pub async fn list(
         .map(|value| value.as_str().to_string());
     let (limit, offset) = rules::resolve_window(query.page, query.page_size);
 
-    let total = sqlx::query_scalar::<_, i64>(
+    let total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "SELECT COUNT(*)::BIGINT FROM change_proposals \
-         WHERE owner_id = $1 AND ($2::text IS NULL OR status = $2)",
-    )
+         WHERE owner_id = $1 AND ($2::text IS NULL OR status = $2) \
+           AND {PROJECT_SCOPE_CONDITION}"
+    )))
     .bind(owner_id)
     .bind(status.as_deref())
+    .bind(query.project_id)
     .fetch_one(&mut *conn)
     .await?;
 
     let rows = sqlx::query_as::<_, ProposalRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {PROPOSAL_COLUMNS} FROM change_proposals \
          WHERE owner_id = $1 AND ($2::text IS NULL OR status = $2) \
-         ORDER BY created_at DESC, id DESC LIMIT $3 OFFSET $4"
+           AND {PROJECT_SCOPE_CONDITION} \
+         ORDER BY created_at DESC, id DESC LIMIT $4 OFFSET $5"
     )))
     .bind(owner_id)
     .bind(status.as_deref())
+    .bind(query.project_id)
     .bind(limit)
     .bind(offset)
     .fetch_all(&mut *conn)
@@ -244,7 +275,12 @@ pub async fn fetch(conn: &mut PgConnection, owner_id: Uuid, id: Uuid) -> AppResu
     row_to_item(row, Utc::now())
 }
 
-pub async fn accept(pool: &PgPool, owner_id: Uuid, id: Uuid) -> AppResult<ProposalItem> {
+pub async fn accept(
+    pool: &PgPool,
+    owner_id: Uuid,
+    id: Uuid,
+    request_id: &str,
+) -> AppResult<ProposalItem> {
     let now = Utc::now();
     let mut tx = pool.begin().await?;
 
@@ -284,6 +320,22 @@ pub async fn accept(pool: &PgPool, owner_id: Uuid, id: Uuid) -> AppResult<Propos
     .bind(id)
     .bind(applied_target_id)
     .execute(&mut *tx)
+    .await?;
+
+    audit::record(
+        &mut tx,
+        AuditEvent {
+            actor_id: owner_id,
+            action: audit::ACTION_PROPOSAL_APPLY,
+            target_type: "change_proposal",
+            target_id: Some(id),
+            metadata: serde_json::json!({
+                "proposal_type": row.proposal_type.as_str(),
+                "applied_target_id": applied_target_id,
+            }),
+            request_id,
+        },
+    )
     .await?;
 
     tx.commit().await?;

@@ -12,6 +12,7 @@ const props = defineProps<{
   loading: boolean;
   projects: ProjectItem[];
   selectedId: string;
+  locked?: boolean;
 }>();
 
 const emit = defineEmits<{select: [id: string]}>();
@@ -37,6 +38,7 @@ function targetText(level: number | null): string {
         <p>最新评价的掌握分布与薄弱项</p>
       </div>
       <select
+        v-if="!locked"
         class="pf-input project-select"
         :value="selectedId"
         @change="emit('select', ($event.target as HTMLSelectElement).value)"
@@ -73,7 +75,8 @@ function targetText(level: number | null): string {
 
       <div class="level-block">
         <h3>掌握等级分布</h3>
-        <div class="level-list">
+        <p v-if="data.summary.content_count === 0" class="muted">项目暂无关联内容，暂不绘制等级分布。</p>
+        <div v-else class="level-list">
           <div v-for="item in data.level_distribution" :key="item.level" class="level-row">
             <span class="level-label">{{ LEVEL_LABELS[item.level] }}</span>
             <div class="level-track">
@@ -263,7 +266,7 @@ h3 {
   justify-content: space-between;
   gap: 12px;
   padding: 8px 12px;
-  border: 1px solid #f3c9cc;
+  border: 1px solid var(--rose-line-soft);
   border-radius: var(--radius-md);
   background: #fffafa;
 }

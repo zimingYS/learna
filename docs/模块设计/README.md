@@ -72,18 +72,18 @@
 
 | # | 模块 | 后端目录 | 契约组（`接口清单.md`） | 主要表（ERD） | PRD | 优先级 | 实现状态 |
 |---|---|---|---|---|---|---|---|
-| M01 | 用户与权限 | `auth` `user` | §1 认证、§2 基础设施 | `users` | §15、§16.1 | P0 | ✅ auth 可用；user 空壳 |
-| M02 | 学习项目管理 | `project` | §4.1（13 项） | `learning_projects`（含 `theory_enabled` / `practice_enabled`）`project_priority_overrides` `project_commitment_rules` `project_events` | §4.2、§4.3、§5 | P0 | ✅ 后端 + 前端已完成；审计表与 `project_events` 未建 |
+| M01 | 用户与权限 | `auth` `user` | §1 认证、§2 基础设施 | `users` | §15、§16.1 | P0 | ✅ auth + user 后端 + 前端已完成（2026-12-01）：资料、改密、数据导出、注销；审计事件已落地（ADR-030） |
+| M02 | 学习项目管理 | `project` | §4.1（13 项 + 调度配置 7 组） | `learning_projects`（含 `theory_enabled` / `practice_enabled`）`project_priority_overrides` `project_commitment_rules` `project_events` | §4.2、§4.3、§5 | P0 | ✅ 后端 + 前端已完成；Phase 2 临时标记 / 投入保障 / 项目事件（2026-12-01）；审计表仍未设计 |
 | M03 | 学习内容管理 | `content` `project_content` | §4.2 | `learning_contents` `content_relations` `project_contents` `content_tags` `learning_content_tags` | §6 | P1 | ✅ 后端 + 前端已完成（2026-11-28）；附件移出内容域（ADR-009） |
-| M04 | 学习规划与调度 | `roadmap` `task` `schedule` | §4.1（35 项）、§4.6 | `project_goals` `roadmaps` `stages` `milestones` `learning_tasks` `task_dependencies` `goal_stages` `daily_learning_goals` `scheduled_activities` | §4.4、§4.5、§5.2、§11.1、§11.4 | P0（规划）/ P3（调度） | ✅ 规划 + 调度 Phase 1（2026-11-30）：每日目标、计划活动、冲突检测；动态优先级/AI 建议后续 |
+| M04 | 学习规划与调度 | `roadmap` `task` `schedule` | §4.1（35 项）、§4.6 | `project_goals` `roadmaps` `stages` `milestones` `learning_tasks` `task_dependencies` `goal_stages` `daily_learning_goals` `scheduled_activities` | §4.4、§4.5、§5.2、§11.1、§11.4 | P0（规划）/ P3（调度） | ✅ 规划 + 调度 Phase 1+2（2026-12-01）：每日目标、计划活动、冲突检测、可解释动态优先级、超载建议；AI 自动排期后续 |
 | M05 | 学习活动与证据 | `learning_session` `evidence` | §4.3（13 项） | `learning_sessions` `session_projects` `session_contents` `task_sessions` `learning_evidence` | §11.2、§11.3 | P1 | ✅ 后端 + 前端已完成（2026-11-28）；过渡 `/records` 已下线 |
-| M06 | 掌握度评价 | `mastery` | §4.4（掌握度） | `mastery_assessments` `mastery_assessment_evidence`（阶段一+二）；`overall_mastery_assessments` `overall_mastery`（阶段三未建） | §7 | P2 | ✅ 阶段一+二已完成（2026-11-29）：自评→认定→历史→`achieved` 联动；系统评价+AI 建议→确认/拒绝；总体掌握未开始 |
+| M06 | 掌握度评价 | `mastery` | §4.4（掌握度） | `mastery_assessments` `mastery_assessment_evidence`；`overall_mastery_assessments` `overall_mastery` | §7 | P2 | ✅ 阶段一+二+三已完成（2026-12-01）：自评→认定→历史→`achieved` 联动；系统评价+AI 建议→确认/拒绝；总体掌握加权聚合+快照 |
 | M07 | 复习管理 | `review` | §4.4（复习） | `review_items` `review_records` `review_shares` `review_policies` `review_reschedule_histories` | §8 | P2 | ✅ Phase 1-3 已完成（2026-11-29）：队列/记录/SM-2 调度/资格/策略/延期/共享；错题队列等 M08 |
-| M08 | 题库与练习 | `question` `practice` | §4.4（题库/练习/错题） | `questions` `question_versions` `question_options` `question_knowledge_points` `question_review_histories` `practice_sessions` `practice_answers` `wrong_question_states`（Phase 1 八表；题组与资产后续） | §9 | P2 | ✅ Phase 1（2026-11-29）：四类客观题 + 版本 + 审核 + 四种练习 + 自动判分 + 错题本；主观题/题组/限时/AI/OCR 后续 |
-| M09 | 实践成果档案 | `artifact` | §4.5 | `artifacts` `artifact_links` `artifact_content_relations`（Phase 1 三表；`artifact_assets` 后续） | §10 | P2 | ✅ Phase 1（2026-11-30）：链接类成果 CRUD + 技能点关联；附件/阶段关联/M06 证据后续 |
+| M08 | 题库与练习 | `question` `practice` | §4.4（题库/练习/错题） | `questions` `question_versions` `question_options` `question_knowledge_points` `question_review_histories` `practice_sessions` `practice_answers` `wrong_question_states` `question_sets` `question_set_items` | §9 | P2 | ✅ Phase 1+2+3（2026-12-02）：九类题型 + 版本 + 审核 + 六种练习 + 主观题自评 + 题组/限时 + 错题本 + AI 生成题（待审核）；OCR 阻塞 |
+| M09 | 实践成果档案 | `artifact` | §4.5 | `artifacts` `artifact_links` `artifact_content_relations` `artifact_assets` | §10 | P2 | ✅ Phase 1+2（2026-12-01）：链接类成果 CRUD + 技能点关联 + 附件上传/下载/删除；阶段关联/M06 证据后续 |
 | M10 | 生活记录 | `life_log` | §4.7 | `sleep_records` `exercise_records` `meal_records` `body_measurements` `ai_data_permissions` | §12 | P3 | ✅ Phase 1（2026-11-30）：四类记录 + AI 授权 + CSV/JSON 导入；设备同步 / AI 读取后续 |
 | M11 | 数据分析 | `report` | §4.8（分析） | 无自有表（只读聚合） | §13 | P2 | ✅ Phase 1-3 + 生活分节（2026-11-30）：Dashboard / 项目 / 内容 / 复习负荷 / 计划分析 / 生活统计 |
-| M12 | AI 智能服务 | `ai_task` `plan_change` + `ai-service/` | §4.8（AI） | `change_proposals`（Migration `0018`）＋ ⚠ `ai_tasks`（v1 不需要） | §14 | P3 | ✅ 分析链路 + 提案 Phase 1（2026-11-30）；路线生成仍 501 |
+| M12 | AI 智能服务 | `ai_task` `plan_change` + `ai-service/` | §4.8（AI） | `change_proposals`（Migration `0018`）＋ ⚠ `ai_tasks`（v1 不需要） | §14 | P3 | ✅ 分析链路 + 提案 Phase 1 + 路线生成（2026-12-01）；报告/文档解析仍 501 |
 
 状态标记：✅ 已实现并可用 ｜ 🔶 过渡实现（非正式契约）｜ 🟡 空壳或骨架 ｜ ⬜ 未开始
 表标记：⚠ = **ERD 尚未定义**。V1.2 之后仅剩 `ai_tasks` 一处（v1 不需要），其余全部已进 ERD。
@@ -156,7 +156,7 @@ modules/<domain>/
 - 必须审计的动作：`project.purge`、`project.extend_deadline`、`proposal.apply`、账号注销。
 - 审计写入必须与业务变更**同一事务**，`record()` 的签名必须接受 `&mut sqlx::Transaction` 而非 `&PgPool`——传 pool 会另开连接，事务隔离立刻失效。
 - **审计表不得有指向业务表的外键**。若加 `FK → projects ON DELETE CASCADE`，`purge` 会把审计记录一起删掉，审计形同虚设。只存裸 ID。
-- 当前状态：**无审计表**，以 `tracing::warn!` 结构化字段替代（不可查询、不可关联、日志轮转即丢）。补表时需先补 ERD（属「契约层发现的模型缺口」）。
+- 当前状态（2026-12-02）：`audit_events` 已落地（ERD §5.10 / ADR-030）；上述四个动作与业务变更**同一事务**写入，表内无业务外键；审计仍不提供查询端点，直接查库。
 - 审计不提供对外查询端点（个人工具直接查库）。若将来要开，形态为 `GET /api/v1/audit/events?entity=&action=&from=&to=`，须先登记契约。
 
 ### 6.5 DTO 与 OpenAPI 的关系

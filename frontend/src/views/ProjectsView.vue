@@ -1,15 +1,133 @@
 <script setup lang="ts">
-import {onMounted, ref} from "vue";
+import {computed, onMounted, ref, watch} from "vue";
 import ProjectCard from "../components/projects/ProjectCard.vue";
+import ProjectListRow from "../components/projects/ProjectListRow.vue";
 import ProjectFormDialog from "../components/projects/ProjectFormDialog.vue";
 import ProjectGridSkeleton from "../components/projects/ProjectGridSkeleton.vue";
 import ProjectsEmptyState from "../components/projects/ProjectsEmptyState.vue";
+import {fetchProjects, type ProjectItem} from "../api/projects";
+import {fetchTaskSummaries} from "../api/planning";
+import {describeError} from "../api/http";
 import {useProjectsStore} from "../stores/projects";
-import {PROJECT_STATUS_OPTIONS} from "./projects/project-rules";
+import {
+  groupProjects,
+  readProjectViewMode,
+  saveProjectViewMode,
+  sortProjects,
+  type ProjectViewMode,
+} from "./projects/project-list-rules";
+import {PROJECT_STATUS_LABELS, PROJECT_STATUS_OPTIONS} from "./projects/project-rules";
+
+interface CardContext {
+  state: "loading" | "ready" | "error";
+  total: number;
+  done: number;
+  nextTitle?: string;
+  nextMinutes: number | null;
+}
 
 const store = useProjectsStore();
+const keyword = ref("");
+const viewMode = ref<ProjectViewMode>(readProjectViewMode());
+
+const visibleItems = computed(() => {
+  const query = keyword.value.trim().toLowerCase();
+  if (query === "") {
+    return store.items;
+  }
+  return store.items.filter((item) => {
+    return item.name.toLowerCase().includes(query) || (item.description ?? "").toLowerCase().includes(query);
+  });
+});
+
+const sortedItems = computed(() => sortProjects(visibleItems.value));
+const groups = computed(() => groupProjects(sortedItems.value));
+
+const statusCounts = ref<Record<"active" | "draft" | "completed", number | null>>({
+  active: null,
+  draft: null,
+  completed: null,
+});
+const countsLoading = ref(true);
+
+async function loadStatusCounts(): Promise<void> {
+  countsLoading.value = true;
+  const statuses = ["active", "draft", "completed"] as const;
+  const results = await Promise.allSettled(
+    statuses.map((status) => fetchProjects({status, page: 1, page_size: 1})),
+  );
+  const next = {...statusCounts.value};
+
+  results.forEach((result, index) => {
+    const status = statuses[index];
+    if (result.status === "fulfilled") {
+      next[status] = result.value.total;
+    } else {
+      next[status] = null;
+    }
+  });
+
+  statusCounts.value = next;
+  countsLoading.value = false;
+}
+
+watch(viewMode, (mode) => {
+  saveProjectViewMode(mode);
+});
 
 const showCreate = ref(false);
+const cardContext = ref<Record<string, CardContext>>({});
+const cardContextError = ref("");
+
+async function loadCardContext(): Promise<void> {
+  const projects = store.items.filter((project) => project.status !== "archived");
+  cardContextError.value = "";
+
+  if (projects.length === 0) {
+    cardContext.value = {};
+    return;
+  }
+
+  const loading: Record<string, CardContext> = {};
+  for (const project of projects) {
+    loading[project.id] = {state: "loading", total: 0, done: 0, nextMinutes: null};
+  }
+  cardContext.value = loading;
+
+  try {
+    const data = await fetchTaskSummaries(projects.map((project) => project.id));
+    const byProject = new Map(data.items.map((item) => [item.project_id, item]));
+    const next: Record<string, CardContext> = {};
+
+    for (const project of projects) {
+      const item = byProject.get(project.id);
+      next[project.id] = {
+        state: "ready",
+        total: item?.total ?? 0,
+        done: item?.done ?? 0,
+        nextTitle: item?.next_task?.title,
+        nextMinutes: item?.next_task?.estimated_minutes ?? null,
+      };
+    }
+
+    cardContext.value = next;
+  } catch (cause: unknown) {
+    cardContextError.value = describeError(cause);
+    const failed: Record<string, CardContext> = {};
+    for (const project of projects) {
+      failed[project.id] = {state: "error", total: 0, done: 0, nextMinutes: null};
+    }
+    cardContext.value = failed;
+  }
+}
+
+watch(
+  () => store.items,
+  () => {
+    void loadCardContext();
+  },
+  {immediate: true},
+);
 
 async function handleToggleArchived(event: Event): Promise<void> {
   const target = event.target as HTMLInputElement;
@@ -21,8 +139,22 @@ async function clearFilter(): Promise<void> {
   await store.setStatus("all");
 }
 
+async function handleSaved(project: ProjectItem): Promise<void> {
+  showCreate.value = false;
+
+  // 新项目默认是 draft；当前筛选若只显示其他状态，创建后必须回到全部，避免"创建成功但看不见"
+  keyword.value = "";
+  if (store.status !== "all" && store.status !== project.status) {
+    await store.setStatus("all");
+  } else {
+    await store.load();
+  }
+  await loadStatusCounts();
+}
+
 onMounted(() => {
   void store.load();
+  void loadStatusCounts();
 });
 </script>
 
@@ -30,15 +162,53 @@ onMounted(() => {
   <main class="projects-page">
     <div class="projects-container">
       <header class="page-header">
-        <div>
-          <h1>学习项目</h1>
-          <p>用一个项目装下一个目标，管理它的阶段、重要程度与截止约束。</p>
+        <div class="header-copy">
+          <h1>我的项目</h1>
+          <p>管理你的学习目标与实践计划</p>
+
+          <div class="status-summary" aria-label="项目状态统计">
+            <div>
+              <strong>{{ countsLoading ? "—" : statusCounts.active ?? "—" }}</strong>
+              <span>进行中</span>
+            </div>
+            <div>
+              <strong>{{ countsLoading ? "—" : statusCounts.draft ?? "—" }}</strong>
+              <span>草稿</span>
+            </div>
+            <div>
+              <strong>{{ countsLoading ? "—" : statusCounts.completed ?? "—" }}</strong>
+              <span>已完成</span>
+            </div>
+          </div>
         </div>
 
-        <button class="create-btn" type="button" @click="showCreate = true">
-          <span aria-hidden="true" class="plus-icon">+</span>
-          新建项目
-        </button>
+        <div class="header-actions">
+          <div class="view-toggle" role="group" aria-label="项目视图">
+            <button
+              :class="{'view-toggle__btn--active': viewMode === 'card'}"
+              :aria-pressed="viewMode === 'card'"
+              class="view-toggle__btn"
+              type="button"
+              @click="viewMode = 'card'"
+            >
+              卡片
+            </button>
+            <button
+              :class="{'view-toggle__btn--active': viewMode === 'list'}"
+              :aria-pressed="viewMode === 'list'"
+              class="view-toggle__btn"
+              type="button"
+              @click="viewMode = 'list'"
+            >
+              列表
+            </button>
+          </div>
+
+          <button class="create-btn" type="button" @click="showCreate = true">
+            <span aria-hidden="true" class="plus-icon">+</span>
+            新建项目
+          </button>
+        </div>
       </header>
 
       <section class="filter-bar" aria-label="项目筛选">
@@ -55,6 +225,14 @@ onMounted(() => {
           </button>
         </div>
 
+        <input
+          v-model="keyword"
+          class="project-search"
+          type="search"
+          placeholder="搜索项目名称或描述"
+          aria-label="搜索项目"
+        >
+
         <label v-if="store.status === 'all'" class="archive-toggle">
           <input
             :checked="store.includeArchived"
@@ -70,15 +248,59 @@ onMounted(() => {
         <span>{{ store.error }}</span>
       </p>
 
+      <p v-if="cardContextError" class="error-banner" role="alert">
+        任务统计加载失败：{{ cardContextError }}
+      </p>
+
       <p v-if="!store.loading && store.total > 0" class="result-summary">
         共 <strong>{{ store.total }}</strong> 个项目
       </p>
 
       <ProjectGridSkeleton v-if="store.loading && store.items.length === 0"/>
 
-      <section v-else-if="store.items.length > 0" class="project-grid">
-        <ProjectCard v-for="project in store.items" :key="project.id" :project="project"/>
-      </section>
+      <template v-else-if="store.items.length > 0 && visibleItems.length > 0">
+        <section
+          v-for="group in groups"
+          :key="group.status"
+          class="project-group"
+        >
+          <header class="group-head">
+            <h2>{{ PROJECT_STATUS_LABELS[group.status] }}项目</h2>
+            <span>本页 {{ group.items.length }} 个</span>
+          </header>
+
+          <div v-if="viewMode === 'card'" class="project-grid">
+            <ProjectCard
+              v-for="project in group.items"
+              :key="project.id"
+              :project="project"
+              :context-state="cardContext[project.id]?.state ?? 'loading'"
+              :task-total="cardContext[project.id]?.total ?? 0"
+              :task-done="cardContext[project.id]?.done ?? 0"
+              :next-task-title="cardContext[project.id]?.nextTitle"
+              :next-task-minutes="cardContext[project.id]?.nextMinutes ?? null"
+            />
+          </div>
+
+          <div v-else class="project-list">
+            <ProjectListRow
+              v-for="project in group.items"
+              :key="project.id"
+              :project="project"
+              :context-state="cardContext[project.id]?.state ?? 'loading'"
+              :task-total="cardContext[project.id]?.total ?? 0"
+              :task-done="cardContext[project.id]?.done ?? 0"
+              :next-task-title="cardContext[project.id]?.nextTitle"
+              :next-task-minutes="cardContext[project.id]?.nextMinutes ?? null"
+            />
+          </div>
+        </section>
+      </template>
+
+      <div v-else-if="keyword.trim() !== '' && store.items.length > 0" class="search-empty">
+        <p>没有匹配的项目</p>
+        <button class="clear-search" type="button" @click="keyword = ''">清除搜索</button>
+      </div>
 
       <ProjectsEmptyState
         v-else
@@ -116,7 +338,12 @@ onMounted(() => {
       </footer>
     </div>
 
-    <ProjectFormDialog :open="showCreate" :project="null" @close="showCreate = false"/>
+    <ProjectFormDialog
+      :open="showCreate"
+      :project="null"
+      @close="showCreate = false"
+      @saved="handleSaved"
+    />
   </main>
 </template>
 
@@ -128,7 +355,7 @@ onMounted(() => {
 
 .projects-container {
   width: 100%;
-  max-width: 1200px;
+  max-width: var(--page-width-l);
   margin: 0 auto;
 }
 
@@ -158,6 +385,74 @@ onMounted(() => {
   line-height: 1.6;
 }
 
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.status-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px;
+  margin-top: 14px;
+}
+
+.status-summary div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.status-summary strong {
+  color: var(--ink-1);
+  font-size: 20px;
+  font-weight: 720;
+  line-height: 1.1;
+}
+
+.status-summary span {
+  color: var(--ink-4);
+  font-size: 11px;
+}
+
+.view-toggle {
+  display: inline-flex;
+  gap: 2px;
+
+  padding: 3px;
+
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+
+  background: var(--surface);
+}
+
+.view-toggle__btn {
+  padding: 5px 12px;
+
+  border: 0;
+  border-radius: var(--radius-pill);
+
+  background: transparent;
+  color: var(--ink-3);
+
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.view-toggle__btn:hover {
+  color: var(--brand-strong);
+}
+
+.view-toggle__btn--active {
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+}
+
 .create-btn {
   display: inline-flex;
   flex-shrink: 0;
@@ -170,7 +465,7 @@ onMounted(() => {
   border-radius: var(--radius-pill);
 
   background: var(--brand);
-  box-shadow: 0 10px 22px -12px rgb(79 70 229 / 80%);
+  box-shadow: 0 10px 22px -12px rgb(59 130 246 / 75%);
   color: #fff;
 
   font-size: 14px;
@@ -218,6 +513,40 @@ onMounted(() => {
   box-shadow: var(--shadow-xs);
 }
 
+.project-search {
+  width: 260px;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink-1);
+  font: inherit;
+}
+
+.project-search:focus {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--brand-ring);
+  outline: none;
+}
+
+.search-empty {
+  padding: 60px 20px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  color: var(--ink-3);
+  text-align: center;
+}
+
+.clear-search {
+  padding: 7px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--brand-strong);
+  cursor: pointer;
+}
+
 .status-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -251,6 +580,8 @@ onMounted(() => {
   font-weight: 600;
 }
 
+.search-empty p { margin: 0 0 12px; }
+
 .archive-toggle {
   display: inline-flex;
   align-items: center;
@@ -281,11 +612,11 @@ onMounted(() => {
   padding: 11px 14px;
   margin: 0 0 18px;
 
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: var(--radius-sm);
 
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 
   font-size: 13px;
 }
@@ -318,13 +649,54 @@ onMounted(() => {
   color: var(--brand);
 }
 
-/* ==================== 卡片网格 ==================== */
+/* ==================== 分组 ==================== */
+
+.project-group {
+  margin-bottom: 26px;
+}
+
+.project-group:last-of-type {
+  margin-bottom: 0;
+}
+
+.group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.group-head h2 {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: 15px;
+  font-weight: 680;
+}
+
+.group-head span {
+  color: var(--ink-4);
+  font-size: 11.5px;
+}
+
+/* ==================== 卡片 / 列表 ==================== */
 
 .project-grid {
   display: grid;
   gap: 16px;
-  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  grid-template-columns: 1fr;
 }
+
+.project-list {
+  overflow: hidden;
+
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+}
+
 
 /* ==================== 分页 ==================== */
 
@@ -365,7 +737,7 @@ onMounted(() => {
   border: 1px solid var(--line-strong);
   border-radius: 8px;
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 
   font-size: 13px;
@@ -394,12 +766,15 @@ onMounted(() => {
     align-items: stretch;
   }
 
+  .header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
   .create-btn {
+    flex: 1;
     justify-content: center;
   }
 
-  .project-grid {
-    grid-template-columns: 1fr;
-  }
 }
 </style>

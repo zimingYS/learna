@@ -2,6 +2,7 @@ import {describe, expect, it} from "vitest";
 import {
   answerDisplay,
   buildAnswer,
+  formatCountdown,
   PHASE1_PRACTICE_MODES,
 } from "../src/views/practice/practice-rules.ts";
 
@@ -18,6 +19,14 @@ describe("练习作答规则", () => {
     expect(buildAnswer("fill_blank", "  ")).toEqual({blanks: []});
   });
 
+  it("主观题构造与展示使用 text 字段", () => {
+    expect(buildAnswer("short_answer", "ε-δ 定义")).toEqual({text: "ε-δ 定义"});
+    expect(answerDisplay("short_answer", {text: "ε-δ 定义"})).toBe("ε-δ 定义");
+    expect(answerDisplay("programming", {reference_solution: "fn main() {}"})).toBe(
+      "fn main() {}",
+    );
+  });
+
   it("答案展示与题型对应", () => {
     expect(answerDisplay("single_choice", {option_key: "B"})).toBe("B");
     expect(answerDisplay("multiple_choice", {option_keys: ["A", "C"]})).toBe("A, C");
@@ -26,12 +35,22 @@ describe("练习作答规则", () => {
     expect(answerDisplay("single_choice", null)).toBe("未作答");
   });
 
-  it("Phase 1 只暴露四种模式", () => {
+  it("倒计时格式化为 mm:ss 且不出现负数", () => {
+    expect(formatCountdown(0)).toBe("00:00");
+    expect(formatCountdown(59)).toBe("00:59");
+    expect(formatCountdown(60)).toBe("01:00");
+    expect(formatCountdown(3599)).toBe("59:59");
+    expect(formatCountdown(-5)).toBe("00:00");
+  });
+
+  it("暴露全部六种练习模式", () => {
     expect(PHASE1_PRACTICE_MODES.map((item) => item.value)).toEqual([
       "knowledge_point",
       "random",
       "wrong_question",
       "custom",
+      "question_set",
+      "timed",
     ]);
   });
 });

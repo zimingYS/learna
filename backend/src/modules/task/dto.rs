@@ -5,7 +5,8 @@ use sqlx::types::chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::shared::{
-    AppError, AppResult, CreatedSource, DependencyType, TaskStatus, double_option,
+    AppError, AppResult, CreatedSource, DependencyType, ProjectContentStatus,
+    TaskContentRelationType, TaskStatus, double_option,
 };
 
 /// 任务行
@@ -164,4 +165,109 @@ pub struct TaskDependencyListData {
 pub struct CreateTaskDependencyRequest {
     pub depends_on_task_id: Uuid,
     pub dependency_type: Option<DependencyType>,
+}
+/// 任务-项目内容关联行（含 ProjectContent 摘要）
+#[derive(Debug, sqlx::FromRow)]
+pub struct TaskContentRow {
+    pub project_content_id: Uuid,
+    pub content_id: Uuid,
+    pub title: String,
+    pub target_mastery_level: Option<i16>,
+    pub current_status: String,
+    pub relation_type: String,
+    pub sequence_no: i16,
+    pub created_at: DateTime<Utc>,
+}
+
+/// 任务-项目内容关联响应（ADR-033 D-183）
+#[derive(Debug, Serialize)]
+pub struct TaskContentItem {
+    pub project_content_id: Uuid,
+    pub content_id: Uuid,
+    pub title: String,
+    pub target_mastery_level: Option<i16>,
+    pub current_status: ProjectContentStatus,
+    pub relation_type: TaskContentRelationType,
+    pub sequence_no: i16,
+    pub created_at: DateTime<Utc>,
+}
+
+impl TryFrom<TaskContentRow> for TaskContentItem {
+    type Error = AppError;
+
+    fn try_from(row: TaskContentRow) -> AppResult<Self> {
+        Ok(Self {
+            project_content_id: row.project_content_id,
+            content_id: row.content_id,
+            title: row.title,
+            target_mastery_level: row.target_mastery_level,
+            current_status: ProjectContentStatus::parse(&row.current_status)?,
+            relation_type: TaskContentRelationType::parse(&row.relation_type)?,
+            sequence_no: row.sequence_no,
+            created_at: row.created_at,
+        })
+    }
+}
+
+/// 任务内容关联列表数据
+#[derive(Debug, Serialize)]
+pub struct TaskContentListData {
+    pub items: Vec<TaskContentItem>,
+    pub total: i64,
+}
+
+/// 创建任务内容关联请求
+#[derive(Debug, Deserialize)]
+pub struct CreateTaskContentRequest {
+    pub project_content_id: Uuid,
+    pub relation_type: Option<TaskContentRelationType>,
+    pub sequence_no: Option<i16>,
+}
+/// 批量项目任务摘要请求（只读查询，用于项目列表卡片）
+#[derive(Debug, Deserialize)]
+pub struct TaskSummaryQuery {
+    #[serde(default)]
+    pub project_ids: Vec<Uuid>,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+pub struct TaskSummaryCountRow {
+    pub project_id: Uuid,
+    pub total: i64,
+    pub done: i64,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+pub struct TaskSummaryNextRow {
+    pub project_id: Uuid,
+    pub id: Uuid,
+    pub title: String,
+    pub status: String,
+    pub priority: i16,
+    pub due_at: Option<DateTime<Utc>>,
+    pub estimated_minutes: Option<i32>,
+}
+
+/// 项目卡“下一步任务”：按 priority DESC、due_at 升序、created_at 升序选取。
+#[derive(Debug, Serialize)]
+pub struct TaskSummaryNext {
+    pub id: Uuid,
+    pub title: String,
+    pub status: TaskStatus,
+    pub priority: i16,
+    pub due_at: Option<DateTime<Utc>>,
+    pub estimated_minutes: Option<i32>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TaskSummaryItem {
+    pub project_id: Uuid,
+    pub total: i64,
+    pub done: i64,
+    pub next_task: Option<TaskSummaryNext>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TaskSummaryListData {
+    pub items: Vec<TaskSummaryItem>,
 }

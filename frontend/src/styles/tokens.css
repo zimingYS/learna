@@ -2,51 +2,111 @@
    组件内一律引用变量，避免颜色与圆角散落各文件。 */
 
 :root {
-  /* 画布：浅蓝到淡紫的柔和过渡，卡片浮在上面 */
-  --canvas: #f6f8fe;
-  --canvas-grad:
-    radial-gradient(1180px 560px at 88% -20%, #e8efff 0%, transparent 62%),
-    radial-gradient(880px 520px at -8% -14%, #f1edff 0%, transparent 58%),
-    radial-gradient(760px 520px at 52% 108%, #f7f2ff 0%, transparent 62%),
-    linear-gradient(180deg, #f8faff 0%, #f6f8fe 48%, #fbfaff 100%);
+  /* 画布：浅蓝灰，卡片以白色浮起 */
+  --canvas: #f4f7fc;
+  --canvas-grad: var(--canvas);
 
   --surface: #fff;
-  --surface-muted: #f8f9fe;
-  --surface-sunken: #f4f6fd;
+  --surface-muted: #f7f9fd;
+  --surface-sunken: #f1f5fb;
 
-  --line: #eef1f8;
-  --line-strong: #e2e7f4;
+  --line: #e9eef7;
+  --line-strong: #dfe6f3;
 
-  --ink-1: #1b2333;
+  --ink-1: #1b2437;
   --ink-2: #46536b;
-  --ink-3: #7b869c;
-  --ink-4: #a3adc0;
+  --ink-3: #5c6879;
+  /* 辅助文字：对白底 5.04:1、对浅灰 4.78:1、对 sunken 4.61:1，满足正文 AA */
+  --ink-4: #64707f;
 
-  --brand: #4f46e5;
-  --brand-strong: #4338ca;
-  --brand-soft: #eef0ff;
-  --brand-ring: rgb(79 70 229 / 16%);
+  --brand: #3b82f6;
+  --brand-strong: #2563eb;
+  --brand-ink: #1d4ed8;
+  --brand-soft: #eaf2ff;
+  --brand-ring: rgb(59 130 246 / 18%);
+  /* 旧渐变变量仅作为纯色兼容别名，新代码不引入渐变。 */
+  --brand-grad: var(--brand-strong);
 
-  --violet: #7c5cfc;
-  --violet-soft: #f2edff;
+  --violet: #8b5cf6;
+  --violet-soft: #f2ecff;
+  --violet-ink: #6d4bd8;
 
-  --green: #12a150;
+  --green: #22a95a;
   --green-soft: #e7f8ee;
-  --amber: #d98200;
-  --amber-soft: #fff4e0;
-  --rose: #d93a40;
+  --green-ink: #0d7a3e;
+  --amber: #e39a0b;
+  --amber-soft: #fff5e2;
+  --amber-ink: #8a5f08;
+  --rose: #e0484f;
+  --rose-strong: #c22f35;
   --rose-soft: #fdeeee;
+  --rose-ink: #bf3a40;
+  --rose-line: #f7dada;
+  --rose-line-soft: #f3c9cc;
+  --success-soft: #f2fbf6;
+  --success-line: #d7ecdf;
+  --success-ink: #157a52;
+  --amber-line: #f0d9b8;
+  --brand-line: #c9d9f5;
   --slate-soft: #f1f4fa;
 
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 18px;
-  --radius-pill: 999px;
+  --text-display: 34px;
+  --text-hero: 30px;
+  --text-page-title: 27px;
+  --text-page-title-sm: 22px;
+  --text-section: 17px;
+  --text-card-title: 16px;
+  --text-body: 14px;
+  --text-body-sm: 13.5px;
+  --text-list: 13px;
+  --text-caption: 12.5px;
+  --text-micro: 12px;
 
-  --shadow-xs: 0 1px 2px rgb(23 32 60 / 5%);
-  --shadow-sm: 0 1px 2px rgb(23 32 60 / 4%), 0 10px 24px -16px rgb(23 32 60 / 18%);
-  --shadow-md: 0 2px 6px rgb(23 32 60 / 4%), 0 20px 40px -24px rgb(23 32 60 / 22%);
-  --shadow-pop: 0 32px 72px -30px rgb(20 28 55 / 34%);
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 56px;
+
+  --control-height-compact: 32px;
+  --control-height-secondary: 36px;
+  --control-height-default: 40px;
+  --control-height-touch: 44px;
+
+  --radius-xs: 6px;
+  --radius-control: 8px;
+  --radius-card: 16px;
+  --radius-modal: 16px;
+  --radius-pill: 999px;
+  /* 旧圆角变量映射到语义档位，供既有页面平滑复用。 */
+  --radius-sm: var(--radius-control);
+  --radius-md: var(--radius-card);
+  --radius-lg: var(--radius-modal);
+
+  --shadow-xs: 0 1px 2px rgb(29 45 80 / 4%);
+  --shadow-sm: 0 6px 16px -12px rgb(29 45 80 / 24%);
+  --shadow-md: 0 12px 32px -16px rgb(20 40 80 / 28%);
+  --shadow-pop: 0 24px 56px -24px rgb(20 40 80 / 32%);
+
+  --page-width-s: 880px;
+  --page-width-m: 1120px;
+  --page-width-l: 1240px;
+  --reading-width: 720px;
+
+  --z-sticky: 20;
+  --z-dropdown: 30;
+  --z-popover: 40;
+  --z-modal: 60;
+  --z-toast: 80;
 
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
@@ -54,7 +114,7 @@
 /* 可复用的表面样式 */
 .surface {
   border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-card);
   background: var(--surface);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-xs);
 }

@@ -36,6 +36,7 @@ export const useReviewStore = defineStore("review", () => {
   // 当前过滤条件
   const filterDue = ref<"today" | "overdue" | "upcoming" | "all">("all");
   const filterStatus = ref<string>("");
+  const filterProjectId = ref("");
 
   const selected = computed(
     () => items.value.find((item) => item.id === selectedId.value) ?? null,
@@ -55,6 +56,7 @@ export const useReviewStore = defineStore("review", () => {
         page: 1,
         page_size: 100,
         due: filterDue.value === "all" ? undefined : filterDue.value,
+        project_id: filterProjectId.value || undefined,
       };
       if (filterStatus.value !== "") {
         query.status = filterStatus.value as ReviewItem["status"];
@@ -211,6 +213,7 @@ export const useReviewStore = defineStore("review", () => {
     submitting,
     filterDue,
     filterStatus,
+    filterProjectId,
     todayCount,
     loadItems,
     selectItem,

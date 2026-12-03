@@ -105,6 +105,19 @@ async fn lifecycle_actions_follow_the_matrix(pool: PgPool) {
     let token = register_user(&app, "proj-lifecycle@example.com").await;
     let pid = create_project(&app, &token, "生命周期").await;
 
+    let (status, envelope) = send_json::<Value>(
+        &app,
+        Method::GET,
+        &format!("/api/v1/projects/{pid}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let project = envelope.data.unwrap();
+    assert_eq!(project["theory_enabled"], true);
+    assert_eq!(project["practice_enabled"], true);
+
     let base = format!("/api/v1/projects/{pid}");
 
     // draft 不能 pause（未定义迁移）

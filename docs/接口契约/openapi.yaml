@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.1.0"
+  version: "2.14.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -47,6 +47,14 @@ info:
       依据见 docs/架构决策/ADR-011。系统评价按规则引擎打分（分内容类型阈值），
       AI 建议经 Schema + 业务规则双重校验；两者均只生成建议，需 `confirm` 才更新认定。
       证据不足明确返回不落行；`reject` 只打消费标记不动认定。
+    - 用户账号与数据权利（`/users/me` 系列）**后端已实现**（2026-12-01），依据见
+      docs/架构决策/ADR-027 与设计记录/用户账号与数据权利契约设计.md。注销是单事务物理删除，
+      依赖业务表 `owner_id ON DELETE CASCADE`；导出为只读 JSON 快照，不写任何表。
+    - AI 生成题（`/ai/questions/generate`）**后端已实现**（2026-12-02），依据见 ADR-028。
+      候选题只以 `source=ai_generated`、`review_status=pending_review` 落库，必须经用户
+      `POST /questions/{id}/review` approve 后才进入正式题库与掌握统计（PRD §9.4）。
+    - 所有 JSON 请求体在解析阶段失败也返回统一信封（ADR-029）：语法 / 字段类型错误 422、
+      缺少 `Content-Type` 415，均带真实 `request_id`。
     - 其余未确认业务接口（reviews / AI 提案 / 路线生成等）不收录于此。
   license:
     name: PolyForm Noncommercial 1.0.0
@@ -60,6 +68,8 @@ tags:
     description: 基础设施端点（不版本化）
   - name: auth
     description: 认证
+  - name: user
+    description: 当前用户资料、密码与账号数据权利（后端已实现 2026-12-01）
   - name: projects
     description: 学习项目（后端已实现 2026-11-27）
   - name: goals
@@ -72,6 +82,8 @@ tags:
     description: 里程碑（后端已实现 2026-11-27）
   - name: tasks
     description: 学习任务与前置依赖（后端已实现 2026-11-27）
+  - name: planning
+    description: 任务覆盖项目内容、计划活动与学习记录关联（后端已实现 2026-12-02）
   - name: contents
     description: 学习内容本体、内容关系与正文（后端已实现 2026-11-28）
   - name: content-tags
@@ -160,17 +172,132 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationError"
 
+  # ==================== 用户账号与数据权利（M01，2026-12-01） ====================
+
+  /api/v1/users/me:
+    x-learna-module: user
+    x-learna-status: implemented
+    get:
+      tags: [user]
+      summary: 读取当前用户资料
+      responses:
+        "200":
+          description: 当前用户资料（不含密码哈希）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfileEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [user]
+      summary: 更新当前用户资料
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProfileRequest"
+      responses:
+        "200":
+          description: 更新后的用户资料
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfileEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [user]
+      summary: 注销当前账号（单事务物理删除）
+      description: |
+        需同时提交密码与完整邮箱确认。注销在单个事务内把 status 置为 deleting 后删除 users 行，
+        全部 owner_id 关联业务数据由外键级联清理。审计表尚未设计，当前只写结构化 WARN 日志。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteAccountRequest"
+      responses:
+        "200":
+          description: 注销成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/users/me/password:
+    x-learna-module: user
+    x-learna-status: implemented
+    post:
+      tags: [user]
+      summary: 修改当前用户密码
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+      responses:
+        "200":
+          description: 密码已更新
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyEnvelope"
+        "401":
+          description: "旧密码错误（code: UNAUTHORIZED）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/users/me/export:
+    x-learna-module: user
+    x-learna-status: implemented
+    get:
+      tags: [user]
+      summary: 导出当前用户的个人数据（只读 JSON 快照）
+      responses:
+        "200":
+          description: 个人数据快照
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserExportEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   # ==================== 学习记录（过渡实现）已于 2026-11-28 下线 ====================
   # `/api/v1/records` 5 个操作随 M05 正式实现一并移除：
   # 数据一次性迁入 learning_sessions（migration 0007），表由 0008 删除，前端切至 /sessions。
   # 依据 ADR-010 §6。此处不保留路径条目，避免契约里存在「已下线但可调用」的假承诺。
 
   # ==================== 学习规划模块（已设计，未实现） ====================
-  # 统一标记 x-learna-status: designed；已设计端点全部收录，无 ❓ 端点（设计记录 §10）。
+  # 统一标记 x-learna-status: implemented；已设计端点全部收录，无 ❓ 端点（设计记录 §10）。
 
   /api/v1/projects:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     get:
       tags: [projects]
       summary: 项目列表
@@ -225,9 +352,37 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationError"
 
+  /api/v1/projects/task-summaries:
+    x-learna-module: learning-planning
+    x-learna-status: implemented
+    post:
+      tags: [tasks, projects]
+      summary: 批量项目任务摘要
+      description: |
+        项目列表卡片一次性查询多个项目的任务总数、完成数与下一步任务；
+        仅返回当前用户拥有的项目，未拥有的 id 直接忽略。最多 100 个 id。
+        下一步任务按 priority DESC、due_at 升序、created_at 升序选取。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskSummaryQuery"
+      responses:
+        "200":
+          description: 批量任务摘要
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskSummaryListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
   /api/v1/projects/{project_id}:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     get:
@@ -297,7 +452,7 @@ paths:
 
   /api/v1/projects/{project_id}/activate:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     post:
@@ -319,7 +474,7 @@ paths:
 
   /api/v1/projects/{project_id}/pause:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     post:
@@ -341,7 +496,7 @@ paths:
 
   /api/v1/projects/{project_id}/resume:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     post:
@@ -363,7 +518,7 @@ paths:
 
   /api/v1/projects/{project_id}/complete:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     post:
@@ -385,7 +540,7 @@ paths:
 
   /api/v1/projects/{project_id}/reopen:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     post:
@@ -408,7 +563,7 @@ paths:
 
   /api/v1/projects/{project_id}/archive:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     post:
@@ -431,7 +586,7 @@ paths:
 
   /api/v1/projects/{project_id}/extend-deadline:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     post:
@@ -465,7 +620,7 @@ paths:
 
   /api/v1/projects/{project_id}/purge:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     post:
@@ -500,9 +655,294 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationError"
 
+  /api/v1/projects/{project_id}/priority-overrides:
+    x-learna-module: learning-planning
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    get:
+      tags: [projects]
+      summary: 项目临时标记列表
+      description: |
+        PRD §5.3 / ERD §5.6。读取前把已到期但仍为 active 的行追平为 expired，
+        避免「库里 active、API 说过期」。`conflicts` 是软警告，用于提示用户调整，
+        不改变任何配置（ADR-021 D-112 / D-113）。
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: 按状态过滤；缺省返回全部历史标记
+          schema:
+            $ref: "#/components/schemas/PriorityOverrideStatus"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: 临时标记列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PriorityOverrideListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [projects]
+      summary: 创建临时标记
+      description: |
+        同项目同类型同时只允许一条 active（部分唯一索引兜底，冲突返回 409）。
+        与其他标记或投入保障规则冲突时仍创建成功，响应 `conflicts` 提示用户自行调整。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePriorityOverrideRequest"
+      responses:
+        "200":
+          description: 创建成功（可能带软告警）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PriorityOverrideResultEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/projects/{project_id}/priority-overrides/{override_id}:
+    x-learna-module: learning-planning
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - $ref: "#/components/parameters/PriorityOverrideId"
+    patch:
+      tags: [projects]
+      summary: 修改临时标记
+      description: 仅 active 可修改，只允许改 `effective_until` 与 `note`（ADR-021 D-112）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePriorityOverrideRequest"
+      responses:
+        "200":
+          description: 修改后的标记与当前冲突
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PriorityOverrideResultEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/projects/{project_id}/priority-overrides/{override_id}/cancel:
+    x-learna-module: learning-planning
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - $ref: "#/components/parameters/PriorityOverrideId"
+    post:
+      tags: [projects]
+      summary: 取消临时标记
+      description: 置 `cancelled` 并保留历史；重复取消幂等返回 200（ADR-021 D-112）。
+      responses:
+        "200":
+          description: 取消后的标记
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PriorityOverrideResultEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/projects/{project_id}/commitment-rules:
+    x-learna-module: learning-planning
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    get:
+      tags: [projects]
+      summary: 投入保障规则列表
+      description: 包含停用规则；多条规则独立统计，不设唯一约束（ADR-021 D-115）。
+      parameters:
+        - name: enabled
+          in: query
+          required: false
+          description: 按启停状态过滤；缺省返回全部
+          schema:
+            type: boolean
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: 规则列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommitmentRuleListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [projects]
+      summary: 创建投入保障规则
+      description: |
+        周期口径：Asia/Shanghai、周一为周起始、自然月。`learning_days` 目标值受周期自然上界约束
+        （daily ≤ 1、weekly ≤ 7、monthly ≤ 31）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCommitmentRuleRequest"
+      responses:
+        "200":
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommitmentRuleEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/projects/{project_id}/commitment-rules/{rule_id}:
+    x-learna-module: learning-planning
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - $ref: "#/components/parameters/CommitmentRuleId"
+    patch:
+      tags: [projects]
+      summary: 修改投入保障规则
+      description: 系统不会自动改动规则；`enabled` 只由用户操作改变（ADR-021 D-115）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCommitmentRuleRequest"
+      responses:
+        "200":
+          description: 修改后的规则
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommitmentRuleEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [projects]
+      summary: 删除投入保障规则
+      description: 用户显式删除；删除前把规则快照写入 `project_events`。
+      responses:
+        "200":
+          description: 删除成功（data 为 null）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/projects/{project_id}/commitment-status:
+    x-learna-module: learning-planning
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    get:
+      tags: [projects]
+      summary: 投入保障当前周期进度
+      description: |
+        只计算当前生效（enabled 且日期范围内）的规则。已投入量按 `learning_sessions`
+        实时聚合，只统计 `primary_project_id`；`learning_days` 首期 `metric_basis=raw_activity_days`
+        （原始学习天数，非 AI 有效学习日）。`conflicts` 为软警告。
+      responses:
+        "200":
+          description: 各规则进度与冲突提示
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommitmentStatusEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/projects/{project_id}/events:
+    x-learna-module: learning-planning
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    get:
+      tags: [projects]
+      summary: 项目事件时间线
+      description: |
+        只读、追加写的业务事件（ADR-021 D-116 / D-117）。按 `occurred_at DESC, id DESC`
+        分页；可按事件类型与时间区间过滤。`deleted` 类型保留但不产生记录（事件随项目级联删除）。
+      parameters:
+        - name: event_type
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/ProjectEventType"
+        - name: from
+          in: query
+          required: false
+          description: 起始时间（RFC 3339）
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          description: 结束时间（RFC 3339），不得早于 from
+          schema:
+            type: string
+            format: date-time
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: 事件列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectEventListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
   /api/v1/projects/{project_id}/goals:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     get:
@@ -550,7 +990,7 @@ paths:
 
   /api/v1/projects/{project_id}/goals/{goal_id}:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/GoalId"
@@ -625,7 +1065,7 @@ paths:
 
   /api/v1/projects/{project_id}/goals/{goal_id}/stages:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/GoalId"
@@ -674,7 +1114,7 @@ paths:
 
   /api/v1/projects/{project_id}/roadmaps:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     get:
@@ -722,7 +1162,7 @@ paths:
 
   /api/v1/projects/{project_id}/roadmaps/{roadmap_id}:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/RoadmapId"
@@ -794,7 +1234,7 @@ paths:
 
   /api/v1/projects/{project_id}/roadmaps/{roadmap_id}/confirm:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/RoadmapId"
@@ -820,7 +1260,7 @@ paths:
 
   /api/v1/projects/{project_id}/roadmaps/{roadmap_id}/stages:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/RoadmapId"
@@ -868,7 +1308,7 @@ paths:
 
   /api/v1/projects/{project_id}/roadmaps/{roadmap_id}/stages/{stage_id}:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/RoadmapId"
@@ -939,7 +1379,7 @@ paths:
 
   /api/v1/projects/{project_id}/roadmaps/{roadmap_id}/stages/{stage_id}/start:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/RoadmapId"
@@ -966,7 +1406,7 @@ paths:
 
   /api/v1/projects/{project_id}/roadmaps/{roadmap_id}/stages/{stage_id}/complete:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/RoadmapId"
@@ -993,7 +1433,7 @@ paths:
 
   /api/v1/projects/{project_id}/roadmaps/{roadmap_id}/stages/{stage_id}/skip:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/RoadmapId"
@@ -1021,7 +1461,7 @@ paths:
 
   /api/v1/projects/{project_id}/roadmaps/{roadmap_id}/stages/{stage_id}/reactivate:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/RoadmapId"
@@ -1048,7 +1488,7 @@ paths:
 
   /api/v1/projects/{project_id}/milestones:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     get:
@@ -1103,7 +1543,7 @@ paths:
 
   /api/v1/projects/{project_id}/milestones/{milestone_id}:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/MilestoneId"
@@ -1174,7 +1614,7 @@ paths:
 
   /api/v1/projects/{project_id}/tasks:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
     get:
@@ -1242,7 +1682,7 @@ paths:
 
   /api/v1/projects/{project_id}/tasks/{task_id}:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/TaskId"
@@ -1308,7 +1748,7 @@ paths:
 
   /api/v1/projects/{project_id}/tasks/{task_id}/dependencies:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/TaskId"
@@ -1357,7 +1797,7 @@ paths:
 
   /api/v1/projects/{project_id}/tasks/{task_id}/dependencies/{depends_on_task_id}:
     x-learna-module: learning-planning
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectId"
       - $ref: "#/components/parameters/TaskId"
@@ -1377,11 +1817,88 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/v1/projects/{project_id}/tasks/{task_id}/contents:
+    x-learna-module: learning-planning
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - $ref: "#/components/parameters/TaskId"
+    get:
+      tags: [planning]
+      summary: 任务覆盖的项目内容列表
+      description: 返回任务关联的项目内容摘要，按 sequence_no 升序（ADR-033 D-183）。
+      responses:
+        "200":
+          description: 关联列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskContentListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [planning]
+      summary: 关联项目内容到任务
+      description: |
+        校验 task.project_id = project_content.project_id，禁止跨项目关联；
+        relation_type 省略默认 required，sequence_no 省略默认 1（ADR-033 D-181/D-182）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTaskContentRequest"
+      responses:
+        "200":
+          description: 关联已建立
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskContentEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/projects/{project_id}/tasks/{task_id}/contents/{project_content_id}:
+    x-learna-module: learning-planning
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - $ref: "#/components/parameters/TaskId"
+      - name: project_content_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      tags: [planning]
+      summary: 解除任务与项目内容的关联
+      description: 删除关联行，任务与项目内容本身按各自规则处理（ADR-033 D-181）。
+      responses:
+        "200":
+          description: 解除成功（data 为 null）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   # ==================== M03 学习内容域 ====================
 
   /api/v1/learning-contents:
     x-learna-module: learning-content
-    x-learna-status: designed
+    x-learna-status: implemented
     get:
       tags: [contents]
       summary: 内容列表
@@ -1460,7 +1977,7 @@ paths:
 
   /api/v1/learning-contents/{content_id}:
     x-learna-module: learning-content
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ContentId"
     get:
@@ -1536,7 +2053,7 @@ paths:
 
   /api/v1/learning-contents/{content_id}/relations:
     x-learna-module: learning-content
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ContentId"
     get:
@@ -1598,7 +2115,7 @@ paths:
 
   /api/v1/learning-contents/{content_id}/relations/{relation_id}:
     x-learna-module: learning-content
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ContentId"
       - $ref: "#/components/parameters/RelationId"
@@ -1620,7 +2137,7 @@ paths:
 
   /api/v1/learning-contents/{content_id}/tags:
     x-learna-module: learning-content
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ContentId"
     get:
@@ -1666,7 +2183,7 @@ paths:
 
   /api/v1/content-tags:
     x-learna-module: learning-content
-    x-learna-status: designed
+    x-learna-status: implemented
     get:
       tags: [content-tags]
       summary: 标签列表
@@ -1717,7 +2234,7 @@ paths:
 
   /api/v1/content-tags/{tag_id}:
     x-learna-module: learning-content
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ContentTagId"
     patch:
@@ -1763,7 +2280,7 @@ paths:
 
   /api/v1/project-contents:
     x-learna-module: learning-content
-    x-learna-status: designed
+    x-learna-status: implemented
     get:
       tags: [project-contents]
       summary: 项目内容关联列表
@@ -1831,7 +2348,7 @@ paths:
 
   /api/v1/project-contents/{project_content_id}:
     x-learna-module: learning-content
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/ProjectContentId"
     get:
@@ -1896,7 +2413,7 @@ paths:
 
   /api/v1/learning-sessions:
     x-learna-module: learning-activity
-    x-learna-status: designed
+    x-learna-status: implemented
     get:
       tags: [learning-sessions]
       summary: 学习活动列表
@@ -1974,7 +2491,7 @@ paths:
 
   /api/v1/learning-sessions/{session_id}:
     x-learna-module: learning-activity
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/SessionId"
     get:
@@ -2037,7 +2554,7 @@ paths:
 
   /api/v1/learning-sessions/{session_id}/contents:
     x-learna-module: learning-activity
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/SessionId"
     put:
@@ -2068,7 +2585,7 @@ paths:
 
   /api/v1/learning-sessions/{session_id}/projects:
     x-learna-module: learning-activity
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/SessionId"
     put:
@@ -2099,7 +2616,7 @@ paths:
 
   /api/v1/learning-sessions/{session_id}/tasks:
     x-learna-module: learning-activity
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/SessionId"
     put:
@@ -2130,7 +2647,7 @@ paths:
 
   /api/v1/evidence:
     x-learna-module: learning-activity
-    x-learna-status: designed
+    x-learna-status: implemented
     get:
       tags: [evidence]
       summary: 学习证据列表
@@ -2200,7 +2717,7 @@ paths:
 
   /api/v1/evidence/{evidence_id}:
     x-learna-module: learning-activity
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/EvidenceId"
     get:
@@ -2235,7 +2752,7 @@ paths:
 
   /api/v1/mastery-assessments:
     x-learna-module: mastery
-    x-learna-status: designed
+    x-learna-status: implemented
     get:
       tags: [mastery-assessments]
       summary: 掌握度评价历史
@@ -2314,7 +2831,7 @@ paths:
 
   /api/v1/mastery-assessments/{assessment_id}:
     x-learna-module: mastery
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/AssessmentId"
     get:
@@ -2334,7 +2851,7 @@ paths:
 
   /api/v1/mastery-assessments/{assessment_id}/confirm:
     x-learna-module: mastery
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/AssessmentId"
     post:
@@ -2367,7 +2884,7 @@ paths:
 
   /api/v1/mastery-assessments/{assessment_id}/reject:
     x-learna-module: mastery
-    x-learna-status: designed
+    x-learna-status: implemented
     parameters:
       - $ref: "#/components/parameters/AssessmentId"
     post:
@@ -2410,7 +2927,7 @@ paths:
 
   /api/v1/mastery-assessments/system-evaluations:
     x-learna-module: mastery
-    x-learna-status: designed
+    x-learna-status: implemented
     post:
       tags: [mastery-assessments]
       summary: 生成系统评价（规则引擎）
@@ -2447,7 +2964,7 @@ paths:
 
   /api/v1/mastery-assessments/ai-suggestions:
     x-learna-module: mastery
-    x-learna-status: designed
+    x-learna-status: implemented
     post:
       tags: [mastery-assessments]
       summary: 生成 AI 掌握度建议
@@ -2492,9 +3009,81 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
 
+  /api/v1/overall-mastery:
+    x-learna-module: mastery
+    x-learna-status: implemented
+    get:
+      tags: [mastery-assessments]
+      summary: 个人总体掌握列表
+      description: |
+        读取 `overall_mastery` 当前快照，不在 GET 上实时聚合（ADR-022 D-121）。
+        `weighted-recency-v1`：每个项目取最近认定，90 天半衰期 + 证据可信度加权。
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: 总体掌握快照列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OverallMasteryListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/overall-mastery/{content_id}:
+    x-learna-module: mastery
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ContentId"
+    get:
+      tags: [mastery-assessments]
+      summary: 单内容总体掌握详情
+      description: |
+        当前快照 + 最近 50 次历史。内容存在但尚无快照时返回 200 + `current=null` +
+        `history=[]`，区分「没算过」与「算出来是空」。
+      responses:
+        "200":
+          description: 当前快照与历史
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OverallMasteryDetailEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/overall-mastery/{content_id}/evaluate:
+    x-learna-module: mastery
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ContentId"
+    post:
+      tags: [mastery-assessments]
+      summary: 重算个人总体掌握
+      description: |
+        用户主动重算：聚合各项目最近认定 → 追加 `overall_mastery_assessments` →
+        UPSERT `overall_mastery`（单事务）。没有可聚合的项目级认定时返回 422，不伪造 L0。
+      responses:
+        "200":
+          description: 重算后的总体掌握
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OverallMasteryEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/v1/ai/status:
     x-learna-module: ai-service
-    x-learna-status: designed
+    x-learna-status: implemented
     get:
       tags: [ai]
       summary: AI 能力状态
@@ -2514,7 +3103,7 @@ paths:
 
   /api/v1/ai/analysis:
     x-learna-module: ai-service
-    x-learna-status: designed
+    x-learna-status: implemented
     post:
       tags: [ai]
       summary: 发起一次学习分析
@@ -2556,6 +3145,80 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/ai/roadmaps/generate:
+    x-learna-module: ai-service
+    x-learna-status: implemented
+    post:
+      tags: [ai]
+      summary: 生成学习路线草案
+      description: |
+        同步调用 ai-service 生成路线草案；**只写 `roadmaps(draft, source=ai)` + `stages(pending)`**，
+        不自动 confirm、不写任务/依赖/完成条件。输出经 Python 严格 schema 与 Rust 二次校验，
+        结构不合预期一律 502 且不落库。用户需到规划工作台手动确认草稿。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiRoadmapGenerateRequest"
+      responses:
+        "200":
+          description: 生成后的草稿路线与阶段
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiRoadmapDraftEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/ai/questions/generate:
+    x-learna-module: ai-service
+    x-learna-status: implemented
+    post:
+      tags: [ai]
+      summary: AI 生成候选题目
+      description: |
+        同步调用 ai-service 生成题目候选；只写 `questions(source=ai_generated,
+        review_status=pending_review)` + 版本 + 选项 + 审核留痕，**不 approve、不进入正式统计**。
+        输出经 Python 严格 schema 与 Rust 题库规则二次校验，结构或答案不一致一律 502 且不落库。
+        首版支持 single_choice / multiple_choice / true_false / fill_blank / short_answer 五类；
+        候选题必须经用户 `POST /questions/{id}/review` approve 后才能进入正式题库与掌握统计。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiQuestionsGenerateRequest"
+      responses:
+        "200":
+          description: 已落库的待审核候选题目
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiQuestionBatchEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "content_id / project_id 不存在或不属于当前用户"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
         "502":
           $ref: "#/components/responses/UpstreamError"
         "503":
@@ -3164,6 +3827,154 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationError"
 
+  /api/v1/question-sets:
+    x-learna-module: question
+    x-learna-status: implemented
+    get:
+      tags: [questions]
+      summary: 题组列表
+      description: 题组是有序试卷（manual）；wrong_book 是错题动态视图，不落成员行。
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: project_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: set_type
+          in: query
+          schema:
+            $ref: "#/components/schemas/QuestionSetType"
+      responses:
+        "200":
+          description: 题组列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuestionSetListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [questions]
+      summary: 创建题组
+      description: 仅创建 `manual` 题组；`question_ids` 按数组顺序写入成员（1–200 道）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateQuestionSetRequest"
+      responses:
+        "200":
+          description: 题组详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuestionSetDetailEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/question-sets/{set_id}:
+    x-learna-module: question
+    x-learna-status: implemented
+    parameters:
+      - name: set_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [questions]
+      summary: 题组详情
+      responses:
+        "200":
+          description: 题组详情（含按顺序的题目）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuestionSetDetailEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [questions]
+      summary: 修改题组
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateQuestionSetRequest"
+      responses:
+        "200":
+          description: 修改后的题组
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuestionSetDetailEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [questions]
+      summary: 删除题组
+      description: 成员级联删除；历史练习的 question_set_id 置 NULL。
+      responses:
+        "200":
+          description: 删除成功（data 为 null）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/question-sets/{set_id}/items:
+    x-learna-module: question
+    x-learna-status: implemented
+    parameters:
+      - name: set_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [questions]
+      summary: 整体替换题组成员
+      description: 空数组即清空；数组顺序即试卷顺序。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReplaceQuestionSetItemsRequest"
+      responses:
+        "200":
+          description: 替换后的题组详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuestionSetDetailEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
   /api/v1/practice-sessions:
     x-learna-module: practice
     x-learna-status: implemented
@@ -3204,10 +4015,10 @@ paths:
       tags: [practice-sessions]
       summary: 开始练习
       description: |
-        Phase 1 支持 `knowledge_point` / `random` / `custom` / `wrong_question`；
-        `question_set` / `timed` 返回 422。抽题只取未归档题，`knowledge_point` 与 `random`
-        只取 `approved` 题；`custom` 允许指定未审核题作临时练习。
-        返回题目**不含答案、解析与选项正确性**。
+        支持 `knowledge_point` / `random` / `custom` / `wrong_question` / `question_set` / `timed`。
+        `question_set` 必须有 `question_set_id`；`timed` 必须有 `time_limit_seconds` 且提供
+        `question_set_id` 或 `question_ids`。服务端以 `started_at + time_limit_seconds` 判定超时，
+        不依赖前端倒计时。返回题目**不含答案、解析与选项正确性**。
       requestBody:
         required: true
         content:
@@ -3294,7 +4105,7 @@ paths:
     post:
       tags: [practice-sessions]
       summary: 交卷
-      description: 仅 `in_progress` 会话可交卷；重复交卷返回 409。
+      description: 仅 `in_progress` 会话可交卷；超时已自动 abandoned 的会话返回 409。
       responses:
         "200":
           description: 已交卷的会话
@@ -3308,6 +4119,68 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+
+  /api/v1/practice-sessions/{session_id}/abandon:
+    x-learna-module: practice
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/PracticeSessionId"
+    post:
+      tags: [practice-sessions]
+      summary: 放弃练习
+      description: 仅 `in_progress` 会话可放弃，终态为 `abandoned`。
+      responses:
+        "200":
+          description: 已放弃的会话
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PracticeSessionEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/practice-sessions/{session_id}/answers/{question_id}/grade:
+    x-learna-module: practice
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/PracticeSessionId"
+      - name: question_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [practice-sessions]
+      summary: 主观题自评评分
+      description: |
+        0–1 连续分，保留两位小数；仅主观题且已提交作答后可评分。
+        `graded_by` 为 `self`（首次自评）或 `user_corrected`（改判）；不改变答对计数。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GradeAnswerRequest"
+      responses:
+        "200":
+          description: 自评结果
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GradeAnswerResultEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
 
   /api/v1/wrong-questions:
     x-learna-module: question
@@ -3571,6 +4444,103 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationError"
 
+  /api/v1/artifacts/{artifact_id}/attachments:
+    x-learna-module: artifact
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ArtifactId"
+    get:
+      tags: [artifacts]
+      summary: 成果附件列表
+      responses:
+        "200":
+          description: 附件列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtifactAssetListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [artifacts]
+      summary: 上传成果附件
+      description: |
+        multipart：`file` 必填，`asset_role` 可选。单文件 ≤20MB；允许图片/文档/音频/视频/zip。
+        先写对象存储、后登记数据库；登记失败尽力清理对象。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                asset_role:
+                  $ref: "#/components/schemas/ArtifactAssetRole"
+      responses:
+        "200":
+          description: 上传后的附件元数据
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtifactAssetEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/artifacts/{artifact_id}/attachments/{asset_id}/download:
+    x-learna-module: artifact
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ArtifactId"
+      - $ref: "#/components/parameters/ArtifactAssetId"
+    get:
+      tags: [artifacts]
+      summary: 下载成果附件
+      description: 鉴权下载；按 artifact_id + asset_id + owner_id 校验，不暴露 storage_key。
+      responses:
+        "200":
+          description: 二进制文件
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/artifacts/{artifact_id}/attachments/{asset_id}:
+    x-learna-module: artifact
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ArtifactId"
+      - $ref: "#/components/parameters/ArtifactAssetId"
+    delete:
+      tags: [artifacts]
+      summary: 删除成果附件
+      description: 删除数据库行后尽力清理对象存储文件。
+      responses:
+        "200":
+          description: 删除成功（data 为 null）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   # ==================== 数据分析（M11 Phase 1，2026-11-30） ====================
 
   /api/v1/analytics/dashboard:
@@ -3580,7 +4550,7 @@ paths:
       tags: [analytics]
       summary: 个人总览
       description: |
-        总学习时长、按日趋势与活跃项目。`from` / `to` 为 `YYYY-MM-DD`（Asia/Shanghai），
+        总学习时长、按日 / 周 / 月趋势与活跃项目。`from` / `to` 为 `YYYY-MM-DD`（Asia/Shanghai），
         默认最近 7 天（含当天）；跨度超过 365 天返回 422。无数据返回 200 + 零值。
       parameters:
         - name: from
@@ -3593,6 +4563,15 @@ paths:
           schema:
             type: string
             format: date
+        - name: granularity
+          in: query
+          description: |
+            趋势粒度：`day`（默认）、`week`（周一起点）、`month`（自然月起点）。
+            统计区间仍由 `from` / `to` 裁剪，桶日期可能早于 `from`。
+          schema:
+            type: string
+            enum: [day, week, month]
+            default: day
       responses:
         "200":
           description: 个人总览
@@ -3627,6 +4606,15 @@ paths:
           schema:
             type: string
             format: date
+        - name: granularity
+          in: query
+          description: |
+            趋势粒度：`day`（默认）、`week`（周一起点）、`month`（自然月起点）。
+            统计区间仍由 `from` / `to` 裁剪。
+          schema:
+            type: string
+            enum: [day, week, month]
+            default: day
       responses:
         "200":
           description: 项目分析
@@ -3776,6 +4764,12 @@ paths:
           in: query
           schema:
             $ref: "#/components/schemas/ScheduleActivityStatus"
+        - name: project_id
+          in: query
+          description: 按项目过滤（ADR-034 D-185）
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: 计划活动列表
@@ -3882,6 +4876,137 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /api/v1/scheduled-activities/{scheduled_activity_id}/sessions:
+    x-learna-module: schedule
+    x-learna-status: implemented
+    parameters:
+      - name: scheduled_activity_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [schedule]
+      summary: 计划活动已关联的学习记录
+      description: 返回该计划活动关联的学习记录摘要（Session 起止 / 时长 / 主要项目，ADR-035 D-191）。
+      responses:
+        "200":
+          description: 关联学习记录列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledActivitySessionListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [schedule]
+      summary: 关联学习记录到计划活动
+      description: |
+        校验计划活动与学习记录同属当前用户；关联不代表计划完成，不改变学习时长归属（ADR-035 D-192/D-193）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LinkActivitySessionRequest"
+      responses:
+        "200":
+          description: 关联已建立
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledActivitySessionEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/scheduled-activities/{scheduled_activity_id}/sessions/{session_id}:
+    x-learna-module: schedule
+    x-learna-status: implemented
+    parameters:
+      - name: scheduled_activity_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      tags: [schedule]
+      summary: 解除计划活动与学习记录的关联
+      description: 只删除链接，保留计划活动与学习记录（ADR-035 D-194）。
+      responses:
+        "200":
+          description: 解除成功（data 为 null）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/scheduling/priorities:
+    x-learna-module: schedule
+    x-learna-status: implemented
+    get:
+      tags: [schedule]
+      summary: 动态优先级评分
+      description: |
+        可解释规则评分：基础重要程度、截止紧迫度、阶段/任务缺口、近 7 天投入、
+        M02 临时标记与投入保障风险。分数只用于推荐，不覆盖用户设置的 importance_level。
+      responses:
+        "200":
+          description: 优先级列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SchedulingPriorityListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/scheduling/suggestions:
+    x-learna-module: schedule
+    x-learna-status: implemented
+    get:
+      tags: [schedule]
+      summary: 按日超载建议
+      description: |
+        比较当日每日目标与已安排计划活动，按优先级比例分配剩余分钟；不写任何计划活动。
+      parameters:
+        - name: date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+          description: 缺省为上海时区今天
+      responses:
+        "200":
+          description: 建议
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduleSuggestionEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
   /api/v1/analytics/plans:
     x-learna-module: report
     x-learna-status: implemented
@@ -3902,6 +5027,15 @@ paths:
           schema:
             type: string
             format: date
+        - name: granularity
+          in: query
+          description: |
+            趋势粒度：`day`（默认）、`week`（周一起点）、`month`（自然月起点）。
+            统计区间仍由 `from` / `to` 裁剪。
+          schema:
+            type: string
+            enum: [day, week, month]
+            default: day
       responses:
         "200":
           description: 计划分析
@@ -4236,6 +5370,15 @@ paths:
           in: query
           schema:
             $ref: "#/components/schemas/ProposalStatus"
+        - name: project_id
+          in: query
+          description: |
+            按项目过滤提案：`schedule_change` 匹配其目标计划活动的 project_id；
+            `roadmap_change` 匹配其目标路线或 payload 中的 project_id；
+            其它类型在指定 project_id 时不返回。项目必须属于当前用户，越权视为无匹配。
+          schema:
+            type: string
+            format: uuid
         - name: page
           in: query
           schema:
@@ -4382,6 +5525,22 @@ components:
       schema:
         type: string
         format: uuid
+    PriorityOverrideId:
+      name: override_id
+      in: path
+      required: true
+      description: 临时标记 UUID
+      schema:
+        type: string
+        format: uuid
+    CommitmentRuleId:
+      name: rule_id
+      in: path
+      required: true
+      description: 投入保障规则 UUID
+      schema:
+        type: string
+        format: uuid
     GoalId:
       name: goal_id
       in: path
@@ -4523,6 +5682,14 @@ components:
       in: path
       required: true
       description: 实践成果 UUID
+      schema:
+        type: string
+        format: uuid
+    ArtifactAssetId:
+      name: asset_id
+      in: path
+      required: true
+      description: 成果附件 UUID
       schema:
         type: string
         format: uuid
@@ -4719,7 +5886,9 @@ components:
           format: email
         password:
           type: string
-          minLength: 1
+          minLength: 8
+          maxLength: 72
+          description: 至少 8 个字符；bcrypt 只处理前 72 字节，超出拒绝
         display_name:
           type: string
 
@@ -4732,6 +5901,222 @@ components:
           format: email
         password:
           type: string
+
+    # ==================== 用户账号与数据权利（M01） ====================
+
+    UserProfile:
+      type: object
+      required: [id, email, display_name, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    UserProfileEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/UserProfile"
+
+    UpdateProfileRequest:
+      type: object
+      required: [display_name]
+      properties:
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: trim 后长度必须在 1–100 之间
+
+    ChangePasswordRequest:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          type: string
+        new_password:
+          type: string
+          minLength: 8
+          maxLength: 72
+          description: 新密码不得与当前密码相同；bcrypt 只处理前 72 字节
+
+    DeleteAccountRequest:
+      type: object
+      required: [password, confirm_email]
+      properties:
+        password:
+          type: string
+        confirm_email:
+          type: string
+          format: email
+          description: 必须与账号当前邮箱完全一致
+
+    UserExportEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/UserExportData"
+
+    UserExportData:
+      type: object
+      description: |
+        个人数据只读快照。空分类一律返回空数组（life_records 返回空类别对象），不返回 null。
+        生活记录四类表结构不同，按类别聚合而非 UNION。
+      required:
+        - exported_at
+        - user
+        - projects
+        - project_goals
+        - roadmaps
+        - stages
+        - milestones
+        - tasks
+        - contents
+        - project_contents
+        - sessions
+        - evidence
+        - mastery_assessments
+        - overall_mastery
+        - review_items
+        - questions
+        - practice_sessions
+        - artifacts
+        - life_records
+        - proposals
+      properties:
+        exported_at:
+          type: string
+          format: date-time
+        user:
+          $ref: "#/components/schemas/UserProfile"
+        projects:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        project_goals:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        roadmaps:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        stages:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        milestones:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        tasks:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        contents:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        project_contents:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        sessions:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        evidence:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        mastery_assessments:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        overall_mastery:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        review_items:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        questions:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        practice_sessions:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        artifacts:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        life_records:
+          type: object
+          required: [sleep, exercise, meal, body]
+          properties:
+            sleep:
+              type: array
+              items:
+                type: object
+                additionalProperties: true
+            exercise:
+              type: array
+              items:
+                type: object
+                additionalProperties: true
+            meal:
+              type: array
+              items:
+                type: object
+                additionalProperties: true
+            body:
+              type: array
+              items:
+                type: object
+                additionalProperties: true
+        proposals:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
 
     # ==================== 学习规划模块：枚举 ====================
 
@@ -4803,7 +6188,7 @@ components:
     ProjectItem:
       type: object
       description: 学习项目（ERD §5.1）；owner_id 不外露（隐含为当前用户）
-      required: [id, name, project_type, status, importance_level, deadline_type, created_at, updated_at]
+      required: [id, name, theory_enabled, practice_enabled, project_type, status, importance_level, deadline_type, created_at, updated_at]
       properties:
         id:
           type: string
@@ -4812,6 +6197,12 @@ components:
           type: string
         description:
           type: ["string", "null"]
+        theory_enabled:
+          type: boolean
+          description: 理论模块是否开启；关闭只停新增，不删除历史
+        practice_enabled:
+          type: boolean
+          description: 实践模块是否开启；关闭只停新增，不删除历史
         project_type:
           $ref: "#/components/schemas/ProjectType"
         status:
@@ -4950,6 +6341,376 @@ components:
           minLength: 1
           maxLength: 160
           description: 必须与项目 `name` 完全一致，否则返回 422
+
+    # ==================== 项目调度配置与业务事件（M02 Phase 2） ====================
+
+    PriorityMarkerType:
+      type: string
+      description: 临时标记类型（PRD §5.3；ADR-021 D-113）
+      enum: [this_week_focus, sprint, minimum_commitment, reduced_commitment, paused_commitment]
+
+    PriorityOverrideStatus:
+      type: string
+      description: 临时标记状态；到期由 effective_until 实时判定
+      enum: [active, expired, cancelled]
+
+    CommitmentPeriodType:
+      type: string
+      description: 投入保障周期（Asia/Shanghai，周一为周起始）
+      enum: [daily, weekly, monthly]
+
+    CommitmentMetricType:
+      type: string
+      enum: [learning_days, learning_minutes]
+
+    ProjectEventType:
+      type: string
+      description: 项目业务事件类型；`deleted` 保留但当前不写入
+      enum:
+        - created
+        - status_changed
+        - importance_changed
+        - deadline_changed
+        - module_toggled
+        - priority_override_changed
+        - commitment_rule_changed
+        - archived
+        - reopened
+        - deleted
+
+    ProjectEventActor:
+      type: string
+      enum: [user, system, ai]
+
+    PriorityOverrideItem:
+      type: object
+      required: [id, project_id, marker_type, effective_from, status, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        marker_type:
+          $ref: "#/components/schemas/PriorityMarkerType"
+        effective_from:
+          type: string
+          format: date-time
+        effective_until:
+          type: ["string", "null"]
+          format: date-time
+        status:
+          $ref: "#/components/schemas/PriorityOverrideStatus"
+        note:
+          type: ["string", "null"]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    SchedulingConflict:
+      type: object
+      description: 调度配置冲突（软警告，不阻断保存）
+      required: [kind, message, related_type, related_id]
+      properties:
+        kind:
+          type: string
+          description: 冲突类型，如 paused_vs_commitment_rule
+        message:
+          type: string
+        related_type:
+          type: string
+          enum: [priority_override, commitment_rule]
+        related_id:
+          type: string
+          format: uuid
+
+    PriorityOverrideListData:
+      type: object
+      required: [items, total, conflicts]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PriorityOverrideItem"
+        total:
+          type: integer
+          format: int64
+        conflicts:
+          type: array
+          items:
+            $ref: "#/components/schemas/SchedulingConflict"
+
+    PriorityOverrideResult:
+      type: object
+      required: [item, conflicts]
+      properties:
+        item:
+          $ref: "#/components/schemas/PriorityOverrideItem"
+        conflicts:
+          type: array
+          items:
+            $ref: "#/components/schemas/SchedulingConflict"
+
+    CreatePriorityOverrideRequest:
+      type: object
+      required: [marker_type, effective_from]
+      properties:
+        marker_type:
+          $ref: "#/components/schemas/PriorityMarkerType"
+        effective_from:
+          type: string
+          format: date-time
+        effective_until:
+          type: ["string", "null"]
+          format: date-time
+          description: 为空表示持续生效直到取消；非空时必须晚于 effective_from
+        note:
+          type: string
+          maxLength: 500
+
+    UpdatePriorityOverrideRequest:
+      type: object
+      description: 至少提供一个字段；三态：缺失=不改、null=清空
+      properties:
+        effective_until:
+          type: ["string", "null"]
+          format: date-time
+        note:
+          type: ["string", "null"]
+          maxLength: 500
+
+    CommitmentRuleItem:
+      type: object
+      required: [id, project_id, period_type, metric_type, target_value, effective_from, enabled, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        period_type:
+          $ref: "#/components/schemas/CommitmentPeriodType"
+        metric_type:
+          $ref: "#/components/schemas/CommitmentMetricType"
+        target_value:
+          type: integer
+          minimum: 1
+        effective_from:
+          type: string
+          format: date
+        effective_until:
+          type: ["string", "null"]
+          format: date
+        enabled:
+          type: boolean
+        note:
+          type: ["string", "null"]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CommitmentRuleListData:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommitmentRuleItem"
+        total:
+          type: integer
+          format: int64
+
+    CreateCommitmentRuleRequest:
+      type: object
+      required: [period_type, metric_type, target_value, effective_from]
+      properties:
+        period_type:
+          $ref: "#/components/schemas/CommitmentPeriodType"
+        metric_type:
+          $ref: "#/components/schemas/CommitmentMetricType"
+        target_value:
+          type: integer
+          minimum: 1
+          description: learning_days 时 daily ≤ 1、weekly ≤ 7、monthly ≤ 31
+        effective_from:
+          type: string
+          format: date
+        effective_until:
+          type: ["string", "null"]
+          format: date
+        note:
+          type: string
+          maxLength: 500
+
+    UpdateCommitmentRuleRequest:
+      type: object
+      description: 至少提供一个字段；三态：缺失=不改、null=清空
+      properties:
+        target_value:
+          type: integer
+          minimum: 1
+        effective_until:
+          type: ["string", "null"]
+          format: date
+        enabled:
+          type: boolean
+        note:
+          type: ["string", "null"]
+          maxLength: 500
+
+    CommitmentProgressItem:
+      type: object
+      required: [rule_id, period_type, metric_type, target_value, achieved_value, remaining_value,
+                 period_start, period_end, elapsed_days, total_days, metric_basis, risk]
+      properties:
+        rule_id:
+          type: string
+          format: uuid
+        period_type:
+          $ref: "#/components/schemas/CommitmentPeriodType"
+        metric_type:
+          $ref: "#/components/schemas/CommitmentMetricType"
+        target_value:
+          type: integer
+        achieved_value:
+          type: integer
+          format: int64
+        remaining_value:
+          type: integer
+          format: int64
+        period_start:
+          type: string
+          format: date
+        period_end:
+          type: string
+          format: date
+        elapsed_days:
+          type: integer
+          format: int64
+        total_days:
+          type: integer
+          format: int64
+        metric_basis:
+          type: string
+          enum: [learning_minutes, raw_activity_days]
+          description: raw_activity_days = 原始学习天数，非 AI 有效学习日
+        risk:
+          type: string
+          enum: [met, on_track, at_risk]
+
+    CommitmentStatusData:
+      type: object
+      required: [items, conflicts, computed_at]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommitmentProgressItem"
+        conflicts:
+          type: array
+          items:
+            $ref: "#/components/schemas/SchedulingConflict"
+        computed_at:
+          type: string
+          format: date-time
+
+    ProjectEventItem:
+      type: object
+      required: [id, event_type, actor, occurred_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        event_type:
+          $ref: "#/components/schemas/ProjectEventType"
+        from_value:
+          type: ["object", "null"]
+          additionalProperties: true
+        to_value:
+          type: ["object", "null"]
+          additionalProperties: true
+        reason:
+          type: ["string", "null"]
+        actor:
+          $ref: "#/components/schemas/ProjectEventActor"
+        occurred_at:
+          type: string
+          format: date-time
+
+    ProjectEventListData:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectEventItem"
+        total:
+          type: integer
+          format: int64
+
+    PriorityOverrideListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/PriorityOverrideListData"
+
+    PriorityOverrideResultEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/PriorityOverrideResult"
+
+    CommitmentRuleEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/CommitmentRuleItem"
+
+    CommitmentRuleListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/CommitmentRuleListData"
+
+    CommitmentStatusEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/CommitmentStatusData"
+
+    ProjectEventListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ProjectEventListData"
 
     # ==================== 学习规划模块：目标 ====================
 
@@ -5437,6 +7198,77 @@ components:
             data:
               $ref: "#/components/schemas/TaskListData"
 
+    TaskSummaryNext:
+      type: object
+      required: [id, title, status, priority]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 5
+        due_at:
+          type: ["string", "null"]
+          format: date-time
+        estimated_minutes:
+          type: ["integer", "null"]
+          minimum: 0
+
+    TaskSummaryItem:
+      type: object
+      required: [project_id, total, done, next_task]
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        total:
+          type: integer
+          format: int64
+          description: 非 cancelled 且未软删的任务数。
+        done:
+          type: integer
+          format: int64
+          description: 已完成任务数。
+        next_task:
+          oneOf:
+            - $ref: "#/components/schemas/TaskSummaryNext"
+            - type: "null"
+
+    TaskSummaryQuery:
+      type: object
+      required: [project_ids]
+      properties:
+        project_ids:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            format: uuid
+
+    TaskSummaryListData:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaskSummaryItem"
+
+    TaskSummaryListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/TaskSummaryListData"
+
     CreateTaskRequest:
       type: object
       description: |
@@ -5547,6 +7379,93 @@ components:
           format: uuid
         dependency_type:
           $ref: "#/components/schemas/DependencyType"
+
+    TaskContentRelationType:
+      type: string
+      description: |
+        任务与项目内容的关联类型，只表达计划意图，不等同掌握等级或任务完成条件（ADR-033 D-182）。
+      enum: [required, supporting, practice]
+
+    TaskContentItem:
+      type: object
+      description: 任务覆盖的项目内容摘要（ADR-033 D-183）
+      required:
+        - project_content_id
+        - content_id
+        - title
+        - current_status
+        - relation_type
+        - sequence_no
+        - created_at
+      properties:
+        project_content_id:
+          type: string
+          format: uuid
+        content_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        target_mastery_level:
+          type: ["integer", "null"]
+        current_status:
+          $ref: "#/components/schemas/ProjectContentStatus"
+        relation_type:
+          $ref: "#/components/schemas/TaskContentRelationType"
+        sequence_no:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+
+    TaskContentListData:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaskContentItem"
+        total:
+          type: integer
+          format: int64
+
+    TaskContentEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/TaskContentItem"
+
+    TaskContentListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/TaskContentListData"
+
+    CreateTaskContentRequest:
+      type: object
+      description: |
+        关联一个项目内容到任务；项目、任务、内容归属全部校验，禁止跨项目关联（ADR-033 D-181）。
+        relation_type 省略默认 required，sequence_no 省略默认 1。
+      required: [project_content_id]
+      properties:
+        project_content_id:
+          type: string
+          format: uuid
+        relation_type:
+          $ref: "#/components/schemas/TaskContentRelationType"
+          default: required
+        sequence_no:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 1
 
     # ==================== 学习内容域：枚举 ====================
 
@@ -6597,6 +8516,118 @@ components:
             data:
               $ref: "#/components/schemas/MasteryAssessmentListData"
 
+    OverallMasteryItem:
+      type: object
+      required: [content_id, content_title, content_type, latest_assessment_id, current_level,
+                 confidence, evaluated_at, assessment_method]
+      properties:
+        content_id:
+          type: string
+          format: uuid
+        content_title:
+          type: string
+        content_type:
+          $ref: "#/components/schemas/ContentType"
+        latest_assessment_id:
+          type: string
+          format: uuid
+        current_level:
+          type: integer
+          minimum: 0
+          maximum: 4
+        confidence:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        evaluated_at:
+          type: string
+          format: date-time
+        assessment_method:
+          type: string
+          description: 当前为 weighted-recency-v1
+        explanation:
+          type: ["string", "null"]
+
+    OverallMasteryListData:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OverallMasteryItem"
+        total:
+          type: integer
+          format: int64
+
+    OverallMasteryHistoryItem:
+      type: object
+      required: [id, system_level, confidence, assessment_method, evidence_cutoff_at, evaluated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        system_level:
+          type: integer
+          minimum: 0
+          maximum: 4
+        confidence:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        assessment_method:
+          type: string
+        evidence_cutoff_at:
+          type: string
+          format: date-time
+        explanation:
+          type: ["string", "null"]
+        evaluated_at:
+          type: string
+          format: date-time
+
+    OverallMasteryDetailData:
+      type: object
+      required: [current, history]
+      properties:
+        current:
+          oneOf:
+            - $ref: "#/components/schemas/OverallMasteryItem"
+            - type: "null"
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/OverallMasteryHistoryItem"
+
+    OverallMasteryEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/OverallMasteryItem"
+
+    OverallMasteryListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/OverallMasteryListData"
+
+    OverallMasteryDetailEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/OverallMasteryDetailData"
+
     EvidenceAdequacy:
       type: string
       enum: [insufficient, limited, fairly_sufficient, sufficient]
@@ -6894,6 +8925,98 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/AiStatus"
+
+    AiRoadmapGenerateRequest:
+      type: object
+      required: [project_id, goal_description]
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        goal_description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+
+    AiRoadmapDraft:
+      type: object
+      required: [roadmap, stages, model, generated_at]
+      properties:
+        roadmap:
+          $ref: "#/components/schemas/RoadmapItem"
+        stages:
+          type: array
+          items:
+            $ref: "#/components/schemas/StageItem"
+        model:
+          type: string
+        generated_at:
+          type: string
+          format: date-time
+
+    AiRoadmapDraftEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AiRoadmapDraft"
+
+    AiQuestionsGenerateRequest:
+      type: object
+      required: [question_type]
+      description: |
+        `topic` / `reference_text` / `content_id` / `project_id` 至少提供一项作为生成上下文。
+        `content_id` 同时会作为知识点关联到每道生成的题目；`project_id` 只提供上下文，不写练习记录。
+      properties:
+        question_type:
+          type: string
+          enum: [single_choice, multiple_choice, true_false, fill_blank, short_answer]
+        count:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 3
+        difficulty:
+          type: ["integer", "null"]
+          minimum: 1
+          maximum: 5
+        content_id:
+          type: ["string", "null"]
+          format: uuid
+        project_id:
+          type: ["string", "null"]
+          format: uuid
+        topic:
+          type: ["string", "null"]
+          maxLength: 500
+        reference_text:
+          type: ["string", "null"]
+          maxLength: 8000
+
+    AiQuestionBatch:
+      type: object
+      required: [items, model, generated_at]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuestionDetail"
+        model:
+          type: string
+        generated_at:
+          type: string
+          format: date-time
+
+    AiQuestionBatchEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AiQuestionBatch"
 
     # ==================== M07 复习管理 ====================
 
@@ -7661,6 +9784,186 @@ components:
         total:
           type: integer
 
+    QuestionSetType:
+      type: string
+      enum: [manual, auto, wrong_book]
+
+    QuestionSetItem:
+      type: object
+      required: [question_id, question_type, stem, sequence_no]
+      properties:
+        question_id:
+          type: string
+          format: uuid
+        question_type:
+          $ref: "#/components/schemas/QuestionType"
+        stem:
+          type: string
+        sequence_no:
+          type: integer
+
+    QuestionSetSummary:
+      type: object
+      required: [id, title, set_type, item_count, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: ["string", "null"]
+          format: uuid
+        title:
+          type: string
+        description:
+          type: ["string", "null"]
+        set_type:
+          $ref: "#/components/schemas/QuestionSetType"
+        item_count:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    QuestionSetDetail:
+      type: object
+      required: [id, title, set_type, items, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: ["string", "null"]
+          format: uuid
+        title:
+          type: string
+        description:
+          type: ["string", "null"]
+        set_type:
+          $ref: "#/components/schemas/QuestionSetType"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuestionSetItem"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    QuestionSetListData:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuestionSetSummary"
+        total:
+          type: integer
+          format: int64
+
+    CreateQuestionSetRequest:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 5000
+        project_id:
+          type: string
+          format: uuid
+        question_ids:
+          type: array
+          maxItems: 200
+          items:
+            type: string
+            format: uuid
+
+    UpdateQuestionSetRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 160
+        description:
+          type: ["string", "null"]
+          maxLength: 5000
+        project_id:
+          type: ["string", "null"]
+          format: uuid
+
+    ReplaceQuestionSetItemsRequest:
+      type: object
+      required: [question_ids]
+      properties:
+        question_ids:
+          type: array
+          maxItems: 200
+          items:
+            type: string
+            format: uuid
+
+    QuestionSetDetailEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/QuestionSetDetail"
+
+    QuestionSetListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/QuestionSetListData"
+
+    GradeAnswerRequest:
+      type: object
+      required: [score]
+      properties:
+        score:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+
+    GradeAnswerResult:
+      type: object
+      required: [question_id, score, max_score, graded_by]
+      properties:
+        question_id:
+          type: string
+          format: uuid
+        score:
+          type: number
+          format: double
+        max_score:
+          type: number
+          format: double
+        graded_by:
+          $ref: "#/components/schemas/PracticeGradedBy"
+
+    GradeAnswerResultEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/GradeAnswerResult"
+
     PracticeSession:
       type: object
       required:
@@ -7681,6 +9984,9 @@ components:
           type: ["string", "null"]
           format: uuid
         content_id:
+          type: ["string", "null"]
+          format: uuid
+        question_set_id:
           type: ["string", "null"]
           format: uuid
         time_limit_seconds:
@@ -7755,6 +10061,19 @@ components:
           minimum: 1
           maximum: 100
           default: 20
+        question_set_id:
+          type: string
+          format: uuid
+          description: "`question_set` 模式必填；`timed` 可与 question_ids 二选一"
+        time_limit_seconds:
+          type: integer
+          minimum: 1
+          maximum: 86400
+          description: "仅 `timed` 模式必填"
+        learning_session_id:
+          type: string
+          format: uuid
+          description: 可选关联学习活动；不自动创建 M05 记录（D-50）
 
     PracticeStartData:
       type: object
@@ -7785,10 +10104,7 @@ components:
       type: object
       required:
         - question_id
-        - is_correct
-        - score
-        - max_score
-        - graded_by
+        - requires_self_grading
         - correct_answer
         - answered_count
         - correct_count
@@ -7798,13 +10114,19 @@ components:
           type: string
           format: uuid
         is_correct:
-          type: boolean
+          type: ["boolean", "null"]
+          description: 主观题未评分时为 null
         score:
-          type: number
+          type: ["number", "null"]
         max_score:
-          type: number
+          type: ["number", "null"]
         graded_by:
-          $ref: "#/components/schemas/PracticeGradedBy"
+          oneOf:
+            - $ref: "#/components/schemas/PracticeGradedBy"
+            - type: "null"
+        requires_self_grading:
+          type: boolean
+          description: 主观题提交后为 true，等待用户自评
         correct_answer:
           type: object
         analysis:
@@ -8221,6 +10543,66 @@ components:
         total:
           type: integer
 
+    ArtifactAssetRole:
+      type: string
+      enum: [screenshot, document, audio, video, archive, other]
+
+    ArtifactAsset:
+      type: object
+      required: [id, artifact_id, asset_role, size_bytes, sequence_no, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        artifact_id:
+          type: string
+          format: uuid
+        asset_role:
+          $ref: "#/components/schemas/ArtifactAssetRole"
+        file_name:
+          type: ["string", "null"]
+          maxLength: 255
+        mime_type:
+          type: ["string", "null"]
+        size_bytes:
+          type: integer
+          format: int64
+        sequence_no:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+
+    ArtifactAssetListData:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ArtifactAsset"
+        total:
+          type: integer
+          format: int64
+
+    ArtifactAssetEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ArtifactAsset"
+
+    ArtifactAssetListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ArtifactAssetListData"
+
     CreateArtifactRequest:
       type: object
       required: [project_id, title, artifact_type, links]
@@ -8239,8 +10621,9 @@ components:
           $ref: "#/components/schemas/ArtifactType"
         links:
           type: array
-          minItems: 1
+          minItems: 0
           maxItems: 20
+          description: Phase 2 起允许无外链成果（附件可后传）
           items:
             $ref: "#/components/schemas/ArtifactLinkInput"
 
@@ -8260,7 +10643,7 @@ components:
           $ref: "#/components/schemas/ArtifactType"
         links:
           type: array
-          minItems: 1
+          minItems: 0
           maxItems: 20
           items:
             $ref: "#/components/schemas/ArtifactLinkInput"
@@ -9385,6 +11768,9 @@ components:
         content_id:
           type: ["string", "null"]
           format: uuid
+        project_id:
+          type: ["string", "null"]
+          format: uuid
         title:
           type: ["string", "null"]
         status:
@@ -9430,6 +11816,9 @@ components:
         content_id:
           type: ["string", "null"]
           format: uuid
+        project_id:
+          type: ["string", "null"]
+          format: uuid
         allow_conflict:
           type: boolean
           default: false
@@ -9457,6 +11846,9 @@ components:
         allow_conflict:
           type: boolean
           default: false
+        project_id:
+          type: ["string", "null"]
+          format: uuid
 
     ScheduledActivityEnvelope:
       allOf:
@@ -9475,3 +11867,176 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/ScheduledActivityListData"
+
+    ScheduledActivitySessionItem:
+      type: object
+      description: 计划活动已关联的学习记录摘要（ADR-035 D-191）
+      required:
+        - learning_session_id
+        - linked_at
+        - started_at
+        - ended_at
+        - duration_minutes
+      properties:
+        learning_session_id:
+          type: string
+          format: uuid
+        linked_at:
+          type: string
+          format: date-time
+        title:
+          type: ["string", "null"]
+        started_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: string
+          format: date-time
+        duration_minutes:
+          type: integer
+        primary_project_id:
+          type: ["string", "null"]
+          format: uuid
+
+    ScheduledActivitySessionListData:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScheduledActivitySessionItem"
+
+    ScheduledActivitySessionEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ScheduledActivitySessionItem"
+
+    ScheduledActivitySessionListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ScheduledActivitySessionListData"
+
+    LinkActivitySessionRequest:
+      type: object
+      required: [learning_session_id]
+      properties:
+        learning_session_id:
+          type: string
+          format: uuid
+
+    SchedulingPriorityItem:
+      type: object
+      required: [project_id, project_name, status, importance_level, priority_score,
+                 priority_reasons, deadline_risk, commitment_risk, confidence]
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        project_name:
+          type: string
+        status:
+          type: string
+        importance_level:
+          type: integer
+          minimum: 1
+          maximum: 5
+        priority_score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        priority_reasons:
+          type: array
+          items:
+            type: string
+        deadline_risk:
+          type: string
+          enum: [none, low, medium, high]
+        commitment_risk:
+          type: string
+          enum: [none, low, medium, high]
+        confidence:
+          type: string
+          enum: [low, medium, high]
+
+    SchedulingPriorityListData:
+      type: object
+      required: [items, generated_at]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SchedulingPriorityItem"
+        generated_at:
+          type: string
+          format: date-time
+
+    ScheduleSuggestionItem:
+      type: object
+      required: [project_id, project_name, priority_score, suggested_minutes, reason]
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        project_name:
+          type: string
+        priority_score:
+          type: integer
+        suggested_minutes:
+          type: integer
+        reason:
+          type: string
+
+    ScheduleSuggestionData:
+      type: object
+      required: [date, target_minutes, scheduled_minutes, remaining_minutes, over_budget,
+                 items, advice, generated_at]
+      properties:
+        date:
+          type: string
+          format: date
+        target_minutes:
+          type: integer
+        scheduled_minutes:
+          type: integer
+        remaining_minutes:
+          type: integer
+        over_budget:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScheduleSuggestionItem"
+        advice:
+          type: array
+          items:
+            type: string
+        generated_at:
+          type: string
+          format: date-time
+
+    SchedulingPriorityListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/SchedulingPriorityListData"
+
+    ScheduleSuggestionEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ScheduleSuggestionData"

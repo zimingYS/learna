@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import {onMounted, ref} from "vue";
+import {computed, onMounted, ref} from "vue";
+import {RouterLink} from "vue-router";
 import {
   acceptProposal,
   fetchProposals,
   proposePlanAdjustment,
   rejectProposal,
   type ProposalItem,
+  type ProposalQuery,
   type ProposalStatus,
 } from "../api/proposals";
 import {describeError} from "../api/http";
+import {fetchProjects, type ProjectItem} from "../api/projects";
+import {useRefreshStore} from "../stores/refresh";
 import {
   PROPOSAL_STATUS_OPTIONS,
   canDecide,
@@ -21,25 +25,58 @@ import {
 
 const items = ref<ProposalItem[]>([]);
 const total = ref(0);
+const projects = ref<ProjectItem[]>([]);
+const refresh = useRefreshStore();
 const loading = ref(false);
 const error = ref("");
 const notice = ref("");
 const statusFilter = ref<ProposalStatus | "">("pending");
+const projectFilter = ref("");
 const periodDays = ref(7);
 const generating = ref(false);
 const busyId = ref<string | null>(null);
 
-onMounted(load);
+const projectNames = computed(() => {
+  const map = new Map<string, string>();
+  projects.value.forEach((project) => map.set(project.id, project.name));
+  return map;
+});
+
+function proposalProjectName(item: ProposalItem): string {
+  const projectId = (item.payload as {project_id?: string}).project_id;
+  if (projectId && projectNames.value.has(projectId)) {
+    return projectNames.value.get(projectId) ?? "—";
+  }
+  return "—";
+}
+
+function impactText(item: ProposalItem): string {
+  if (item.proposal_type === "schedule_change") return "影响范围：调整一条计划活动的时间 / 时长 / 状态";
+  if (item.proposal_type === "roadmap_change") return "影响范围：在所属项目中新增一条任务";
+  return "影响范围：未知";
+}
+
+onMounted(async () => {
+  await Promise.all([loadProjects(), load()]);
+});
+
+async function loadProjects(): Promise<void> {
+  try {
+    const data = await fetchProjects({page: 1, page_size: 100});
+    projects.value = data.items;
+  } catch (err: unknown) {
+    error.value = describeError(err);
+  }
+}
 
 async function load(): Promise<void> {
   loading.value = true;
   error.value = "";
   try {
-    const data = await fetchProposals(
-      statusFilter.value === ""
-        ? {page: 1, page_size: 50}
-        : {status: statusFilter.value, page: 1, page_size: 50},
-    );
+    const query: ProposalQuery = {page: 1, page_size: 50};
+    if (statusFilter.value !== "") query.status = statusFilter.value;
+    if (projectFilter.value !== "") query.project_id = projectFilter.value;
+    const data = await fetchProposals(query);
     items.value = data.items;
     total.value = data.total;
   } catch (err: unknown) {
@@ -73,6 +110,7 @@ async function accept(item: ProposalItem): Promise<void> {
   if (!window.confirm("接受后会立即应用到学习数据，确认接受？")) return;
   await decide(item.id, async () => {
     await acceptProposal(item.id);
+    refresh.invalidate("plans", "sessions", "reports");
     notice.value = "提案已应用";
   });
 }
@@ -104,7 +142,7 @@ async function decide(id: string, action: () => Promise<void>): Promise<void> {
     <div class="proposals-container">
       <header class="page-header">
         <div>
-          <h1>AI 提案</h1>
+          <h1>提案中心</h1>
           <p>
             AI 只提出建议，不会直接修改学习数据。逐条接受后才由后端按领域规则应用；
             接受失败时提案保持待处理，不会产生半截变更。
@@ -135,13 +173,37 @@ async function decide(id: string, action: () => Promise<void>): Promise<void> {
             </option>
           </select>
         </label>
+        <label class="filter-field">
+          <span>项目</span>
+          <select v-model="projectFilter" class="pf-input" @change="load">
+            <option value="">全部项目</option>
+            <option v-for="project in projects" :key="project.id" :value="project.id">
+              {{ project.name }}
+            </option>
+          </select>
+        </label>
         <span class="filter-hint">共 {{ total }} 条</span>
       </section>
 
       <p v-if="loading" class="panel-state">加载中…</p>
-      <p v-else-if="items.length === 0" class="panel-state">
-        暂无提案。建议先记录计划与任务，再点击「生成建议」。
-      </p>
+      <section v-else-if="items.length === 0" class="panel-state empty-proposals">
+        <h2>{{ statusFilter === "pending" ? "当前没有待处理提案" : "还没有提案" }}</h2>
+        <p>
+          没有提案可能是还没有可调整的计划/任务，也可能只是尚未生成。
+          先确认计划与任务，再点击右上角「生成建议」。
+        </p>
+        <div class="empty-actions">
+          <RouterLink class="pf-btn pf-btn--ghost" to="/today">去今日计划</RouterLink>
+          <button
+            class="pf-btn pf-btn--primary"
+            type="button"
+            :disabled="generating"
+            @click="generate"
+          >
+            {{ generating ? "生成中…" : "生成建议" }}
+          </button>
+        </div>
+      </section>
 
       <section v-else class="proposal-list">
         <article v-for="item in items" :key="item.id" class="proposal-card">
@@ -157,6 +219,10 @@ async function decide(id: string, action: () => Promise<void>): Promise<void> {
 
           <p class="card-reason">{{ item.reason }}</p>
           <p class="card-summary">{{ proposalSummary(item) }}</p>
+          <div class="card-facts">
+            <span>所属项目：{{ proposalProjectName(item) }}</span>
+            <span>{{ impactText(item) }}</span>
+          </div>
           <p v-for="line in payloadDetail(item)" :key="line" class="card-detail">{{ line }}</p>
 
           <footer class="card-foot">
@@ -202,7 +268,7 @@ async function decide(id: string, action: () => Promise<void>): Promise<void> {
   flex-direction: column;
   gap: 14px;
   width: 100%;
-  max-width: 1000px;
+  max-width: var(--page-width-m);
   margin: 0 auto;
 }
 
@@ -243,10 +309,10 @@ async function decide(id: string, action: () => Promise<void>): Promise<void> {
 .error-banner {
   margin: 0;
   padding: 10px 14px;
-  border: 1px solid #f3c9cc;
+  border: 1px solid var(--rose-line-soft);
   border-radius: var(--radius-md);
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 12.5px;
 }
 
@@ -256,7 +322,7 @@ async function decide(id: string, action: () => Promise<void>): Promise<void> {
   border: 1px solid #cfe8db;
   border-radius: var(--radius-md);
   background: #eefaf3;
-  color: #12855a;
+  color: var(--success-ink);
   font-size: 12.5px;
 }
 
@@ -299,6 +365,31 @@ async function decide(id: string, action: () => Promise<void>): Promise<void> {
   text-align: center;
 }
 
+.empty-proposals h2 {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.empty-proposals p {
+  max-width: 56ch;
+  margin: 8px auto 0;
+  line-height: 1.7;
+}
+
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.empty-actions .pf-btn {
+  text-decoration: none;
+}
+
 .proposal-list {
   display: flex;
   flex-direction: column;
@@ -339,7 +430,7 @@ async function decide(id: string, action: () => Promise<void>): Promise<void> {
 
 .tag--expired {
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 }
 
 .card-time {
@@ -358,6 +449,15 @@ async function decide(id: string, action: () => Promise<void>): Promise<void> {
   margin: 6px 0 0;
   color: var(--ink-2);
   font-size: 12.5px;
+}
+
+.card-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 8px;
+  color: var(--ink-3);
+  font-size: 11.5px;
 }
 
 .card-detail {

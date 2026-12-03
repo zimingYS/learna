@@ -21,6 +21,10 @@ struct ActivityLockRow {
     ends_at: Option<DateTime<Utc>>,
     planned_minutes: i32,
     status: String,
+    task_id: Option<Uuid>,
+    review_item_id: Option<Uuid>,
+    content_id: Option<Uuid>,
+    project_id: Option<Uuid>,
 }
 
 pub async fn list(
@@ -38,7 +42,7 @@ pub async fn list(
 
     let rows = sqlx::query_as::<_, ScheduledActivityRow>(
         "SELECT sa.id, sa.scheduled_date, sa.starts_at, sa.ends_at, sa.planned_minutes, \
-                sa.activity_type, sa.task_id, sa.review_item_id, sa.content_id, \
+                sa.activity_type, sa.task_id, sa.review_item_id, sa.content_id, sa.project_id, \
                 COALESCE(lt.title, lc.title, rlc.title) AS title, \
                 sa.status, sa.source \
          FROM scheduled_activities sa \
@@ -48,12 +52,14 @@ pub async fn list(
          LEFT JOIN learning_contents rlc ON rlc.id = ri.content_id \
          WHERE sa.owner_id = $1 AND sa.scheduled_date BETWEEN $2 AND $3 \
            AND ($4::text IS NULL OR sa.status = $4) \
+           AND ($5::uuid IS NULL OR sa.project_id = $5) \
          ORDER BY sa.scheduled_date, sa.starts_at NULLS LAST, sa.id",
     )
     .bind(owner_id)
     .bind(range.from)
     .bind(range.to)
     .bind(status.as_deref())
+    .bind(query.project_id)
     .fetch_all(&mut *conn)
     .await?;
 
@@ -71,7 +77,7 @@ pub async fn fetch(
 ) -> AppResult<ScheduledActivityDto> {
     let row = sqlx::query_as::<_, ScheduledActivityRow>(
         "SELECT sa.id, sa.scheduled_date, sa.starts_at, sa.ends_at, sa.planned_minutes, \
-                sa.activity_type, sa.task_id, sa.review_item_id, sa.content_id, \
+                sa.activity_type, sa.task_id, sa.review_item_id, sa.content_id, sa.project_id, \
                 COALESCE(lt.title, lc.title, rlc.title) AS title, \
                 sa.status, sa.source \
          FROM scheduled_activities sa \
@@ -122,6 +128,16 @@ pub async fn create(
     )
     .await?;
 
+    let project_id = resolve_project_id(
+        &mut tx,
+        owner_id,
+        req.task_id,
+        req.review_item_id,
+        req.content_id,
+        req.project_id.map(Some),
+    )
+    .await?;
+
     if !req.allow_conflict.unwrap_or(false) {
         ensure_no_conflict(&mut tx, owner_id, scheduled_date, starts_at, ends_at, None).await?;
     }
@@ -129,8 +145,8 @@ pub async fn create(
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO scheduled_activities \
          (owner_id, scheduled_date, starts_at, ends_at, planned_minutes, activity_type, \
-          task_id, review_item_id, content_id, status, source) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'scheduled', 'user') \
+          task_id, review_item_id, content_id, project_id, status, source) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'scheduled', 'user') \
          RETURNING id",
     )
     .bind(owner_id)
@@ -142,6 +158,7 @@ pub async fn create(
     .bind(req.task_id)
     .bind(req.review_item_id)
     .bind(req.content_id)
+    .bind(project_id)
     .fetch_one(&mut *tx)
     .await?;
 
@@ -171,13 +188,15 @@ pub async fn update(
         && req.ends_at.is_none()
         && req.planned_minutes.is_none()
         && req.status.is_none()
+        && req.project_id.is_none()
     {
         return Err(AppError::Validation("至少提供一个可更新字段".to_string()));
     }
 
     let mut tx = pool.begin().await?;
     let current = sqlx::query_as::<_, ActivityLockRow>(
-        "SELECT scheduled_date, starts_at, ends_at, planned_minutes, status \
+        "SELECT scheduled_date, starts_at, ends_at, planned_minutes, status, \
+                task_id, review_item_id, content_id, project_id \
          FROM scheduled_activities WHERE id = $1 AND owner_id = $2 FOR UPDATE",
     )
     .bind(id)
@@ -203,10 +222,27 @@ pub async fn update(
     let has_non_status_change = req.scheduled_date.is_some()
         || req.starts_at.is_some()
         || req.ends_at.is_some()
-        || req.planned_minutes.is_some();
+        || req.planned_minutes.is_some()
+        || req.project_id.is_some();
     if has_non_status_change {
         rules::ensure_editable(current_status)?;
     }
+
+    // 引用不可修改，用当前记录的引用校验新项目的一致性
+    let project_id = match req.project_id {
+        None => current.project_id,
+        Some(_) => {
+            resolve_project_id(
+                &mut tx,
+                owner_id,
+                current.task_id,
+                current.review_item_id,
+                current.content_id,
+                req.project_id,
+            )
+            .await?
+        }
+    };
 
     let scheduled_date = match req.scheduled_date.as_deref() {
         Some(value) => rules::parse_date_arg(value)?,
@@ -231,7 +267,8 @@ pub async fn update(
         || starts_at != current.starts_at
         || ends_at != current.ends_at
         || planned_minutes != current.planned_minutes
-        || status != current_status;
+        || status != current_status
+        || project_id != current.project_id;
     if !changed {
         tx.commit().await?;
         let mut conn = pool.acquire().await?;
@@ -252,14 +289,16 @@ pub async fn update(
 
     sqlx::query(
         "UPDATE scheduled_activities SET \
-         scheduled_date = $1, starts_at = $2, ends_at = $3, planned_minutes = $4, status = $5 \
-         WHERE id = $6",
+         scheduled_date = $1, starts_at = $2, ends_at = $3, planned_minutes = $4, status = $5, \
+         project_id = $6 \
+         WHERE id = $7",
     )
     .bind(scheduled_date)
     .bind(starts_at)
     .bind(ends_at)
     .bind(planned_minutes)
     .bind(status.as_str())
+    .bind(project_id)
     .bind(id)
     .execute(&mut *tx)
     .await?;
@@ -400,8 +439,92 @@ fn row_to_dto(row: ScheduledActivityRow) -> AppResult<ScheduledActivityDto> {
         task_id: row.task_id,
         review_item_id: row.review_item_id,
         content_id: row.content_id,
+        project_id: row.project_id,
         title: row.title,
         status: ScheduleActivityStatus::parse(&row.status)?,
         source: row.source,
     })
+}
+/// 解析并校验计划活动的项目上下文。
+///
+/// - 显式 `project_id` 必须属于当前用户；
+/// - 关联任务时项目必须等于 `task.project_id`，未显式传时由任务推导；
+/// - 关联复习项时项目必须等于其 `project_content.project_id`；
+/// - 仅内容 / 自由学习且显式传项目时，内容必须已关联到该项目；
+/// - 自由学习允许无项目。
+///
+/// `explicit` 为 `None` 表示未提供（保留推导），`Some(None)` 表示显式清空。
+async fn resolve_project_id(
+    tx: &mut Transaction<'_, Postgres>,
+    owner_id: Uuid,
+    task_id: Option<Uuid>,
+    review_item_id: Option<Uuid>,
+    content_id: Option<Uuid>,
+    explicit: Option<Option<Uuid>>,
+) -> AppResult<Option<Uuid>> {
+    let has_explicit = explicit.is_some();
+    let explicit_value = explicit.flatten();
+
+    if let Some(project_id) = explicit_value {
+        let owned: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM learning_projects WHERE id = $1 AND owner_id = $2)",
+        )
+        .bind(project_id)
+        .bind(owner_id)
+        .fetch_one(&mut **tx)
+        .await?;
+        if !owned {
+            return Err(AppError::Validation(
+                "项目不存在或不属于当前用户".to_string(),
+            ));
+        }
+    }
+
+    let resolved = if let Some(task_id) = task_id {
+        let task_project: Uuid =
+            sqlx::query_scalar("SELECT project_id FROM learning_tasks WHERE id = $1")
+                .bind(task_id)
+                .fetch_optional(&mut **tx)
+                .await?
+                .ok_or_else(|| AppError::Validation("关联任务不存在或已删除".to_string()))?;
+        if has_explicit && explicit_value != Some(task_project) {
+            return Err(AppError::Validation(
+                "project_id 与任务所属项目不一致".to_string(),
+            ));
+        }
+        Some(task_project)
+    } else if let Some(review_item_id) = review_item_id {
+        let review_project: Option<Uuid> = sqlx::query_scalar(
+            "SELECT pc.project_id FROM review_items ri \
+             LEFT JOIN project_contents pc ON pc.id = ri.project_content_id \
+             WHERE ri.id = $1",
+        )
+        .bind(review_item_id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or_else(|| AppError::Validation("关联复习项不存在".to_string()))?;
+        if has_explicit && explicit_value != review_project {
+            return Err(AppError::Validation(
+                "project_id 与复习项所属项目不一致".to_string(),
+            ));
+        }
+        review_project
+    } else {
+        explicit_value
+    };
+
+    if let (Some(content_id), Some(project_id)) = (content_id, explicit_value) {
+        let linked: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM project_contents WHERE project_id = $1 AND content_id = $2)",
+        )
+        .bind(project_id)
+        .bind(content_id)
+        .fetch_one(&mut **tx)
+        .await?;
+        if !linked {
+            return Err(AppError::Validation("内容未关联到指定项目".to_string()));
+        }
+    }
+
+    Ok(resolved)
 }

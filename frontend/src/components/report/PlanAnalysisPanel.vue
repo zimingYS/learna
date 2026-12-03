@@ -158,11 +158,11 @@ function rateText(rate: number): string {
 }
 
 .summary-value--up {
-  color: #12855a;
+  color: var(--success-ink);
 }
 
 .summary-value--down {
-  color: #bf3a40;
+  color: var(--rose-ink);
 }
 
 .status-row {

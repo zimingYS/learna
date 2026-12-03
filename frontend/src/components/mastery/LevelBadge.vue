@@ -33,7 +33,7 @@ defineProps<{level: number | null}>();
 .level-badge--warning {
   border-color: #f0dcb4;
   background: var(--amber-soft);
-  color: #8a5f08;
+  color: var(--amber-ink);
 }
 
 .level-badge--primary {
@@ -45,6 +45,6 @@ defineProps<{level: number | null}>();
 .level-badge--success {
   border-color: #cdeed9;
   background: var(--green-soft);
-  color: #0d7a3e;
+  color: var(--green-ink);
 }
 </style>

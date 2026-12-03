@@ -5,12 +5,15 @@
 //! 2. **任务不随上层结构消失**：删阶段 / 里程碑 / 路线只解挂引用，行保留（L3）；
 //! 3. **依赖成环检测在事务内加行锁后执行**，否则两个并发请求各自检测通过、组合成环。
 
+use std::collections::{HashMap, HashSet};
+
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::modules::task::dto::{
     CreateTaskDependencyRequest, CreateTaskRequest, TaskDependencyItem, TaskDependencyListData,
-    TaskDependencyRow, TaskItem, TaskListData, TaskQuery, TaskRow, UpdateTaskRequest,
+    TaskDependencyRow, TaskItem, TaskListData, TaskQuery, TaskRow, TaskSummaryCountRow,
+    TaskSummaryItem, TaskSummaryListData, TaskSummaryNext, TaskSummaryNextRow, UpdateTaskRequest,
 };
 use crate::modules::task::graph;
 use crate::modules::task::rules::{self, TransitionOutcome};
@@ -21,7 +24,11 @@ const TASK_COLUMNS: &str = r#"
     due_at, estimated_minutes, completed_at, created_source, created_at, updated_at
 "#;
 
-async fn ensure_project(pool: &PgPool, owner_id: Uuid, project_id: Uuid) -> AppResult<()> {
+pub(super) async fn ensure_project(
+    pool: &PgPool,
+    owner_id: Uuid,
+    project_id: Uuid,
+) -> AppResult<()> {
     let exists = sqlx::query_scalar::<_, i32>(
         "SELECT 1 FROM learning_projects WHERE id = $1 AND owner_id = $2",
     )
@@ -37,7 +44,7 @@ async fn ensure_project(pool: &PgPool, owner_id: Uuid, project_id: Uuid) -> AppR
     Ok(())
 }
 
-async fn fetch_row(
+pub(super) async fn fetch_row(
     pool: &PgPool,
     owner_id: Uuid,
     project_id: Uuid,
@@ -132,6 +139,115 @@ async fn ensure_stage_milestone_consistent(
     }
 
     Ok(())
+}
+
+/// 批量项目任务摘要：一次查询多个项目的任务总数、完成数与下一步任务。
+///
+/// 仅返回 owner 拥有的项目；未拥有的 id 直接忽略，不泄露存在性。
+pub async fn summaries(
+    pool: &PgPool,
+    owner_id: Uuid,
+    project_ids: Vec<Uuid>,
+) -> AppResult<TaskSummaryListData> {
+    const MAX_PROJECTS: usize = 100;
+
+    let mut seen = HashSet::new();
+    let unique: Vec<Uuid> = project_ids
+        .into_iter()
+        .filter(|id| seen.insert(*id))
+        .collect();
+
+    if unique.is_empty() {
+        return Ok(TaskSummaryListData { items: vec![] });
+    }
+    if unique.len() > MAX_PROJECTS {
+        return Err(AppError::Validation(format!(
+            "一次最多查询 {MAX_PROJECTS} 个项目的任务摘要"
+        )));
+    }
+
+    let owned: HashSet<Uuid> = sqlx::query_scalar::<_, Uuid>(
+        "SELECT id FROM learning_projects WHERE owner_id = $1 AND id = ANY($2)",
+    )
+    .bind(owner_id)
+    .bind(&unique)
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .collect();
+
+    let counts = sqlx::query_as::<_, TaskSummaryCountRow>(
+        r#"
+        SELECT t.project_id,
+               COUNT(*) FILTER (WHERE t.status <> 'cancelled')::bigint AS total,
+               COUNT(*) FILTER (WHERE t.status = 'completed')::bigint AS done
+        FROM learning_tasks t
+        JOIN learning_projects p ON p.id = t.project_id
+        WHERE t.deleted_at IS NULL
+          AND p.owner_id = $1
+          AND t.project_id = ANY($2)
+        GROUP BY t.project_id
+        "#,
+    )
+    .bind(owner_id)
+    .bind(&unique)
+    .fetch_all(pool)
+    .await?;
+
+    let next_rows = sqlx::query_as::<_, TaskSummaryNextRow>(
+        r#"
+        SELECT DISTINCT ON (t.project_id)
+               t.project_id, t.id, t.title, t.status, t.priority,
+               t.due_at, t.estimated_minutes
+        FROM learning_tasks t
+        JOIN learning_projects p ON p.id = t.project_id
+        WHERE t.deleted_at IS NULL
+          AND p.owner_id = $1
+          AND t.project_id = ANY($2)
+          AND t.status IN ('todo', 'in_progress', 'blocked')
+        ORDER BY t.project_id, t.priority DESC, t.due_at ASC NULLS LAST, t.created_at ASC
+        "#,
+    )
+    .bind(owner_id)
+    .bind(&unique)
+    .fetch_all(pool)
+    .await?;
+
+    let mut count_by = HashMap::new();
+    for row in counts {
+        count_by.insert(row.project_id, (row.total, row.done));
+    }
+
+    let mut next_by = HashMap::new();
+    for row in next_rows {
+        next_by.insert(
+            row.project_id,
+            TaskSummaryNext {
+                id: row.id,
+                title: row.title,
+                status: TaskStatus::parse(&row.status)?,
+                priority: row.priority,
+                due_at: row.due_at,
+                estimated_minutes: row.estimated_minutes,
+            },
+        );
+    }
+
+    let items = unique
+        .into_iter()
+        .filter(|id| owned.contains(id))
+        .map(|project_id| {
+            let (total, done) = count_by.get(&project_id).copied().unwrap_or((0, 0));
+            TaskSummaryItem {
+                project_id,
+                total,
+                done,
+                next_task: next_by.remove(&project_id),
+            }
+        })
+        .collect();
+
+    Ok(TaskSummaryListData { items })
 }
 
 /// 任务列表（不含软删行；排序 priority DESC, created_at DESC, id DESC）
@@ -386,6 +502,12 @@ pub async fn delete(
     .bind(task_id)
     .execute(&mut *tx)
     .await?;
+
+    // 软删不触发 ON DELETE CASCADE，任务内容关联同样需要显式清理
+    sqlx::query("DELETE FROM task_contents WHERE task_id = $1")
+        .bind(task_id)
+        .execute(&mut *tx)
+        .await?;
 
     sqlx::query("UPDATE learning_tasks SET deleted_at = now(), updated_at = now() WHERE id = $1")
         .bind(task_id)

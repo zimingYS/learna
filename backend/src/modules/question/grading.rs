@@ -1,6 +1,6 @@
-//! 客观题判分与答案结构解析（纯函数，无 SQL）。
+//! 题目答案结构解析与客观题判分（纯函数，无 SQL）。
 //!
-//! Phase 1 只处理单选 / 多选 / 判断 / 填空（ADR-013 D-47 / D-49）。
+//! Phase 1 处理四类客观题；Phase 2 追加五类主观题的参考结构校验（ADR-013 D-47 / D-49）。
 //! 解析失败的错误信息由调用方映射：写入校验 → 422，读库异常 → 500。
 
 use serde_json::Value;
@@ -28,6 +28,9 @@ pub enum AnswerKey {
     FillBlank {
         blanks: Vec<String>,
         case_sensitive: bool,
+    },
+    Subjective {
+        reference_answer: String,
     },
 }
 
@@ -110,8 +113,57 @@ pub fn parse_answer_key(question_type: QuestionType, payload: &Value) -> Result<
                 case_sensitive,
             })
         }
-        other => Err(format!("题型 {} 不在 Phase 1 范围", other)),
+        QuestionType::ShortAnswer | QuestionType::Calculation => {
+            let object = ensure_object(payload, &["reference_answer", "scoring_points"])?;
+            let reference_answer =
+                non_empty_string(object.get("reference_answer"), "reference_answer")?;
+            optional_string_array(object.get("scoring_points"), "scoring_points", 50)?;
+            Ok(AnswerKey::Subjective { reference_answer })
+        }
+        QuestionType::Essay | QuestionType::Translation => {
+            let object = ensure_object(
+                payload,
+                &["reference_answer", "scoring_points", "dimensions"],
+            )?;
+            let reference_answer =
+                non_empty_string(object.get("reference_answer"), "reference_answer")?;
+            optional_string_array(object.get("scoring_points"), "scoring_points", 50)?;
+            validate_dimensions(object.get("dimensions"))?;
+            Ok(AnswerKey::Subjective { reference_answer })
+        }
+        QuestionType::Programming => {
+            let object = ensure_object(payload, &["language", "reference_solution", "test_cases"])?;
+            let reference_answer =
+                non_empty_string(object.get("reference_solution"), "reference_solution")?;
+            if object.get("language").is_some() {
+                non_empty_string(object.get("language"), "language")?;
+            }
+            validate_test_cases(object.get("test_cases"))?;
+            Ok(AnswerKey::Subjective { reference_answer })
+        }
     }
+}
+
+/// 主观题不自动判分；Practice 层根据题型走自评。
+pub fn is_subjective(question_type: QuestionType) -> bool {
+    matches!(
+        question_type,
+        QuestionType::ShortAnswer
+            | QuestionType::Calculation
+            | QuestionType::Programming
+            | QuestionType::Essay
+            | QuestionType::Translation
+    )
+}
+
+/// 校验主观题作答结构：统一为 `{"text": "..."}`（ADR-023 D-125）。
+pub fn validate_subjective_answer(answer: &Value) -> Result<String, String> {
+    let object = ensure_object(answer, &["text"])?;
+    let text = non_empty_string(object.get("text"), "text")?;
+    if text.chars().count() > 20000 {
+        return Err("主观题作答不能超过 20000 字".to_string());
+    }
+    Ok(text)
 }
 
 /// 按题型判分；提交结构不符返回错误信息（调用方转 422）。
@@ -170,10 +222,104 @@ pub fn grade(
                     }
                 })
         }
+        (
+            QuestionType::ShortAnswer
+            | QuestionType::Calculation
+            | QuestionType::Programming
+            | QuestionType::Essay
+            | QuestionType::Translation,
+            AnswerKey::Subjective { .. },
+        ) => {
+            return Err("主观题不自动判分，请使用自评评分".to_string());
+        }
         _ => return Err("题型与答案结构不匹配".to_string()),
     };
 
     Ok(GradedAnswer::binary(is_correct))
+}
+
+fn ensure_object<'a>(
+    payload: &'a Value,
+    allowed: &[&str],
+) -> Result<&'a serde_json::Map<String, Value>, String> {
+    let object = payload
+        .as_object()
+        .ok_or_else(|| "答案结构必须是 JSON 对象".to_string())?;
+    if let Some(field) = object.keys().find(|key| !allowed.contains(&key.as_str())) {
+        return Err(format!("不支持的答案字段: {field}"));
+    }
+    Ok(object)
+}
+
+fn non_empty_string(value: Option<&Value>, field: &str) -> Result<String, String> {
+    value
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| format!("{field} 必须是非空字符串"))
+}
+
+fn optional_string_array(value: Option<&Value>, field: &str, max: usize) -> Result<(), String> {
+    let Some(value) = value else {
+        return Ok(());
+    };
+    let array = value
+        .as_array()
+        .ok_or_else(|| format!("{field} 必须是数组"))?;
+    if array.len() > max {
+        return Err(format!("{field} 不能超过 {max} 项"));
+    }
+    for item in array {
+        non_empty_string(Some(item), field)?;
+    }
+    Ok(())
+}
+
+fn validate_dimensions(value: Option<&Value>) -> Result<(), String> {
+    let Some(value) = value else {
+        return Ok(());
+    };
+    let array = value
+        .as_array()
+        .ok_or_else(|| "dimensions 必须是数组".to_string())?;
+    if array.len() > 20 {
+        return Err("dimensions 不能超过 20 项".to_string());
+    }
+    for item in array {
+        let object = item
+            .as_object()
+            .ok_or_else(|| "dimensions 每项必须是对象".to_string())?;
+        non_empty_string(object.get("name"), "dimensions.name")?;
+        let weight = object
+            .get("weight")
+            .and_then(Value::as_f64)
+            .ok_or_else(|| "dimensions.weight 必须是数字".to_string())?;
+        if !(0.0..=1.0).contains(&weight) {
+            return Err("dimensions.weight 必须在 0–1 之间".to_string());
+        }
+    }
+    Ok(())
+}
+
+fn validate_test_cases(value: Option<&Value>) -> Result<(), String> {
+    let Some(value) = value else {
+        return Ok(());
+    };
+    let array = value
+        .as_array()
+        .ok_or_else(|| "test_cases 必须是数组".to_string())?;
+    if array.len() > 100 {
+        return Err("test_cases 不能超过 100 项".to_string());
+    }
+    for item in array {
+        let object = item
+            .as_object()
+            .ok_or_else(|| "test_cases 每项必须是对象".to_string())?;
+        non_empty_string(object.get("input"), "test_cases.input")?;
+        non_empty_string(object.get("expected"), "test_cases.expected")?;
+    }
+    Ok(())
 }
 
 fn string_array(value: Option<&Value>, field: &str) -> Result<Vec<String>, String> {
@@ -336,7 +482,69 @@ mod tests {
     }
 
     #[test]
-    fn parse_rejects_non_phase1_type() {
-        assert!(parse_answer_key(QuestionType::Essay, &json!({"reference_answer": "x"})).is_err());
+    fn subjective_reference_payloads_are_parsed() {
+        let short = parse_answer_key(
+            QuestionType::ShortAnswer,
+            &json!({"reference_answer": "参考", "scoring_points": ["要点一"]}),
+        )
+        .unwrap();
+        assert_eq!(
+            short,
+            AnswerKey::Subjective {
+                reference_answer: "参考".to_string()
+            }
+        );
+
+        assert!(
+            parse_answer_key(
+                QuestionType::Programming,
+                &json!({"reference_solution": "fn main() {}", "language": "rust"})
+            )
+            .is_ok()
+        );
+        assert!(
+            parse_answer_key(
+                QuestionType::Essay,
+                &json!({"reference_answer": "论述", "dimensions": [{"name": "结构", "weight": 0.4}]})
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn subjective_payload_rejects_unknown_fields_and_bad_shapes() {
+        assert!(
+            parse_answer_key(
+                QuestionType::ShortAnswer,
+                &json!({"reference_answer": "x", "unknown": true})
+            )
+            .is_err()
+        );
+        assert!(
+            parse_answer_key(
+                QuestionType::Programming,
+                &json!({"reference_solution": ""})
+            )
+            .is_err()
+        );
+        assert!(
+            parse_answer_key(
+                QuestionType::Essay,
+                &json!({"reference_answer": "x", "dimensions": [{"name": "", "weight": 0.4}]})
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn subjective_answer_requires_text() {
+        assert_eq!(
+            validate_subjective_answer(&json!({"text": " 作答 "})).unwrap(),
+            "作答"
+        );
+        assert!(validate_subjective_answer(&json!({"text": " "})).is_err());
+        assert!(validate_subjective_answer(&json!({"answer": "x"})).is_err());
+        assert!(is_subjective(QuestionType::Translation));
+        assert!(!is_subjective(QuestionType::FillBlank));
     }
 }

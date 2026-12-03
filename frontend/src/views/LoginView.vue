@@ -50,8 +50,8 @@
         </p>
 
         <!-- 提交 -->
-        <button type="submit" class="submit-btn">
-          {{ isRegister ? "注册" : "登录" }}
+        <button type="submit" class="submit-btn" :disabled="submitting">
+          {{ submitting ? "处理中…" : isRegister ? "注册" : "登录" }}
         </button>
       </form>
 
@@ -87,10 +87,16 @@ const form = {
 };
 
 const errorMessage = ref("");
+const submitting = ref(false);
 
 /// 提交登录/注册
 async function handleSubmit(): Promise<void> {
+  if (submitting.value) {
+    return;
+  }
+
   errorMessage.value = "";
+  submitting.value = true;
 
   try {
     if (isRegister.value) {
@@ -109,6 +115,8 @@ async function handleSubmit(): Promise<void> {
     await router.push("/dashboard");
   } catch (e: unknown) {
     errorMessage.value = e instanceof ApiError ? e.message : "请求失败";
+  } finally {
+    submitting.value = false;
   }
 }
 
@@ -171,8 +179,8 @@ onMounted(() => {
 
   border-radius: 9px;
 
-  background: linear-gradient(140deg, #6d6df6, var(--brand));
-  box-shadow: 0 6px 14px -6px rgb(79 70 229 / 55%);
+  background: var(--brand-grad);
+  box-shadow: 0 8px 18px -8px rgb(59 130 246 / 60%);
   color: #fff;
 }
 
@@ -262,8 +270,8 @@ onMounted(() => {
   border: none;
   border-radius: var(--radius-pill);
 
-  background: linear-gradient(135deg, #6d6df6, var(--brand));
-  box-shadow: 0 10px 22px -12px rgb(79 70 229 / 85%);
+  background: var(--brand-grad);
+  box-shadow: 0 12px 24px -12px rgb(59 130 246 / 80%);
   color: #fff;
 
   font-size: 14px;
@@ -274,7 +282,7 @@ onMounted(() => {
 }
 
 .submit-btn:hover {
-  box-shadow: 0 14px 26px -12px rgb(79 70 229 / 90%);
+  box-shadow: 0 16px 28px -12px rgb(59 130 246 / 85%);
   transform: translateY(-1px);
 }
 
@@ -282,11 +290,11 @@ onMounted(() => {
   padding: 9px 12px;
   margin: 0;
 
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: var(--radius-sm);
 
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 
   font-size: 12px;
   line-height: 1.5;

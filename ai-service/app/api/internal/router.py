@@ -7,6 +7,7 @@ from app.api.internal import (
     learning,
     mastery,
     plans,
+    questions,
     reports,
     roadmaps,
     status,
@@ -18,5 +19,5 @@ router = APIRouter(
     dependencies=[Depends(require_internal_token)],
 )
 
-for sub in (roadmaps, learning, plans, reports, documents, status, mastery):
+for sub in (roadmaps, questions, learning, plans, reports, documents, status, mastery):
     router.include_router(sub.router, tags=["internal"])

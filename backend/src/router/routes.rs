@@ -1,7 +1,7 @@
 use crate::app_state::AppState;
 use crate::router::{
     ai, artifact, auth, content, health, life_log, mastery, planning, practice, project, proposal,
-    question, report, review, schedule, session,
+    question, report, review, schedule, session, user,
 };
 use crate::shared::middleware::{auth_middleware, request_id_middleware};
 use axum::{Router, middleware};
@@ -23,16 +23,20 @@ pub fn build_router(state: AppState) -> Router {
         .nest("/content-tags", content::tags_router())
         .nest("/project-contents", content::project_contents_router())
         .nest("/mastery-assessments", mastery::router())
+        .nest("/overall-mastery", mastery::overall_router())
         .nest("/reviews", review::router())
         .nest("/review-policies", review::policy_router())
         .nest("/review-shares", review::share_router())
         .nest("/questions", question::router())
         .nest("/wrong-questions", question::wrong_question_router())
+        .nest("/question-sets", question::question_sets_router())
         .nest("/practice-sessions", practice::router())
         .nest("/artifacts", artifact::router())
         .nest("/analytics", report::router())
         .nest("/daily-goals", schedule::goals_router())
         .nest("/scheduled-activities", schedule::activities_router())
+        .nest("/scheduling", schedule::scheduling_router())
+        .nest("/users", user::router())
         .nest("/projects", projects)
         .layer(middleware::from_fn_with_state(
             state.clone(),

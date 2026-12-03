@@ -91,4 +91,13 @@ pub fn router() -> Router<AppState> {
             "/{project_id}/tasks/{task_id}/dependencies/{depends_on_task_id}",
             axum::routing::delete(tk::delete_dependency),
         )
+        // 任务覆盖的项目内容
+        .route(
+            "/{project_id}/tasks/{task_id}/contents",
+            get(tk::list_contents).post(tk::create_content),
+        )
+        .route(
+            "/{project_id}/tasks/{task_id}/contents/{project_content_id}",
+            axum::routing::delete(tk::delete_content),
+        )
 }

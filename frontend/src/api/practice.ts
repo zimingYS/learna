@@ -19,6 +19,7 @@ export interface PracticeSession {
   mode: PracticeMode;
   project_id: string | null;
   content_id: string | null;
+  question_set_id: string | null;
   time_limit_seconds: number | null;
   status: PracticeSessionStatus;
   started_at: string;
@@ -53,15 +54,23 @@ export interface PracticeStartData {
 
 export interface SubmitAnswerResult {
   question_id: string;
-  is_correct: boolean;
-  score: number;
-  max_score: number;
-  graded_by: PracticeGradedBy;
+  is_correct: boolean | null;
+  score: number | null;
+  max_score: number | null;
+  graded_by: PracticeGradedBy | null;
+  requires_self_grading: boolean;
   correct_answer: Record<string, unknown>;
   analysis: string | null;
   answered_count: number;
   correct_count: number;
   session_status: PracticeSessionStatus;
+}
+
+export interface GradeAnswerResult {
+  question_id: string;
+  score: number;
+  max_score: number;
+  graded_by: PracticeGradedBy;
 }
 
 export interface PracticeAnswerDetail {
@@ -99,6 +108,9 @@ export interface StartPracticeInput {
   project_id?: string;
   question_ids?: string[];
   question_count?: number;
+  question_set_id?: string;
+  time_limit_seconds?: number;
+  learning_session_id?: string;
 }
 
 export interface SubmitAnswerInput {
@@ -158,5 +170,23 @@ export function submitPracticeSession(id: string): Promise<PracticeSession> {
   return request<PracticeSession>({
     url: `/practice-sessions/${id}/submit`,
     method: "POST",
+  });
+}
+export function abandonPracticeSession(id: string): Promise<PracticeSession> {
+  return request<PracticeSession>({
+    url: `/practice-sessions/${id}/abandon`,
+    method: "POST",
+  });
+}
+
+export function gradePracticeAnswer(
+  sessionId: string,
+  questionId: string,
+  score: number,
+): Promise<GradeAnswerResult> {
+  return request<GradeAnswerResult>({
+    url: `/practice-sessions/${sessionId}/answers/${questionId}/grade`,
+    method: "POST",
+    data: {score},
   });
 }

@@ -37,24 +37,38 @@ pub async fn list(
     let offset = (page - 1) * page_size;
 
     let now = Utc::now();
-    let end_of_today = now.date_naive().and_hms_opt(23, 59, 59).unwrap().and_utc();
+    // 与报表一致采用 Asia/Shanghai（中国无夏令时，固定 +8）的“今天”边界，
+    // 避免服务端 UTC 日界与前端展示的本地日界错开。
+    let shanghai_offset = Duration::hours(8);
+    let end_of_today = ((now + shanghai_offset)
+        .date_naive()
+        .and_hms_opt(23, 59, 59)
+        .unwrap()
+        - shanghai_offset)
+        .and_utc();
 
     let mut conditions = vec!["ri.owner_id = $1".to_string()];
     let mut binds: Vec<String> = vec![];
 
     match query.due.as_deref() {
         Some("today") => {
-            conditions.push("ri.next_review_at IS NOT NULL AND ri.next_review_at <= $2".into());
+            conditions.push(
+                "ri.next_review_at IS NOT NULL AND ri.next_review_at <= $2::timestamptz".into(),
+            );
             binds.push(end_of_today.to_rfc3339());
             conditions.push("ri.status = 'active'".into());
         }
         Some("overdue") => {
-            conditions.push("ri.next_review_at IS NOT NULL AND ri.next_review_at < $2".into());
+            conditions.push(
+                "ri.next_review_at IS NOT NULL AND ri.next_review_at < $2::timestamptz".into(),
+            );
             binds.push(now.to_rfc3339());
             conditions.push("ri.status = 'active'".into());
         }
         Some("upcoming") => {
-            conditions.push("ri.next_review_at IS NOT NULL AND ri.next_review_at > $2".into());
+            conditions.push(
+                "ri.next_review_at IS NOT NULL AND ri.next_review_at > $2::timestamptz".into(),
+            );
             binds.push(end_of_today.to_rfc3339());
             conditions.push("ri.status = 'active'".into());
         }
@@ -67,9 +81,25 @@ pub async fn list(
         conditions.push(format!("ri.status = '{}'", status.as_str()));
     }
 
+    if let Some(project_id) = query.project_id {
+        let parameter = binds.len() + 2;
+        conditions.push(format!(
+            "ri.project_content_id IN (SELECT id FROM project_contents WHERE project_id = ${parameter}::uuid)"
+        ));
+        binds.push(project_id.to_string());
+    }
+
+    if let Some(content_type) = query.content_type {
+        conditions.push(format!("lc.content_type = '{}'", content_type.as_str()));
+    }
+
     let where_clause = conditions.join(" AND ");
 
-    let count_sql = format!("SELECT COUNT(*) FROM review_items ri WHERE {where_clause}");
+    let count_sql = format!(
+        "SELECT COUNT(*) FROM review_items ri \
+         JOIN learning_contents lc ON lc.id = ri.content_id \
+         WHERE {where_clause}"
+    );
     let mut count_q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(count_sql)).bind(owner_id);
     for b in &binds {
         count_q = count_q.bind(b.as_str());
@@ -126,9 +156,11 @@ pub async fn create(
 
     let (scope_type, project_content_id, content_id) = if let Some(pc_id) = req.project_content_id {
         let pc_row =
-            sqlx::query("SELECT content_id FROM project_contents WHERE id = $1 AND owner_id = $2")
-                .bind(pc_id)
-                .bind(owner_id)
+            sqlx::query(
+                "SELECT pc.content_id FROM project_contents pc                  JOIN learning_projects p ON p.id = pc.project_id                  WHERE pc.id = $1 AND p.owner_id = $2",
+            )
+            .bind(pc_id)
+            .bind(owner_id)
                 .fetch_optional(&mut *conn)
                 .await?
                 .ok_or_else(|| AppError::NotFound("项目内容关联不存在".to_string()))?;

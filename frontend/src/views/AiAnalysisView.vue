@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, onMounted} from "vue";
+import {RouterLink} from "vue-router";
 
 import AnalysisResultPanel from "../components/ai/AnalysisResultPanel.vue";
 import {
@@ -11,6 +12,7 @@ import {
 const store = useAiStore();
 
 const canRun = computed(() => !store.running && store.status?.available === true);
+const notConfigured = computed(() => store.status?.reason?.includes("未配置") ?? false);
 
 function refreshStatus(): void {
   void store.loadStatus();
@@ -26,7 +28,7 @@ onMounted(async () => {
     <div class="ai-container">
       <header class="page-header">
         <div>
-          <h1>AI 分析</h1>
+          <h1>AI 助手</h1>
           <p>
             基于你真实的学习活动、学习内容与证据，生成结构化的观察、问题与建议。
             AI 只读不写：它不会修改你的学习记录、内容或掌握度，是否采纳由你决定。
@@ -54,9 +56,10 @@ onMounted(async () => {
         </svg>
 
         <span>
-          <strong>AI 能力暂不可用。</strong>
+          <strong>{{ notConfigured ? "AI 服务尚未配置。" : "AI 服务暂不可用。" }}</strong>
           {{ store.status.reason }}
           学习记录、项目、内容等核心功能不受影响。
+          <RouterLink class="status-link" to="/settings">前往设置查看</RouterLink>
         </span>
       </p>
 
@@ -112,6 +115,10 @@ onMounted(async () => {
             </label>
           </div>
 
+          <p class="data-note">
+            将读取：所选时间范围内的学习活动记录、学习内容与证据、相关任务；AI 不会写入或修改任何业务数据。
+          </p>
+
           <label class="field">
             <span>额外关注点（可选）</span>
             <input
@@ -133,6 +140,24 @@ onMounted(async () => {
         </article>
 
         <AnalysisResultPanel v-if="store.result" :result="store.result"/>
+
+        <div
+          v-else-if="store.status && !store.status.available"
+          class="empty-card empty-card--blocked"
+        >
+          <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
+               stroke-linejoin="round" stroke-width="1.5" viewBox="0 0 24 24">
+            <path d="M12 9v4M12 17h.01"/>
+            <path d="M10.3 3.9 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>
+          </svg>
+
+          <p class="empty-title">AI 服务尚未配置</p>
+          <p class="empty-desc">
+            {{ store.status.reason }}
+            AI 不可用不影响学习记录、项目、复习与练习。
+          </p>
+          <RouterLink class="empty-action" to="/settings">前往设置查看</RouterLink>
+        </div>
 
         <div v-else class="empty-card">
           <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
@@ -162,7 +187,7 @@ onMounted(async () => {
 
 .ai-container {
   width: 100%;
-  max-width: 1240px;
+  max-width: var(--page-width-l);
   margin: 0 auto;
 }
 
@@ -201,7 +226,7 @@ onMounted(async () => {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 
   font-size: 12.5px;
@@ -233,7 +258,7 @@ onMounted(async () => {
   border-radius: var(--radius-md);
 
   background: var(--amber-soft);
-  color: #8a5f08;
+  color: var(--amber-ink);
 
   font-size: 12.5px;
   line-height: 1.65;
@@ -251,21 +276,35 @@ onMounted(async () => {
   font-weight: 700;
 }
 
+.status-link {
+  margin-left: 6px;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.data-note {
+  margin: 0 0 12px;
+  color: var(--ink-4);
+  font-size: 11.5px;
+  line-height: 1.7;
+}
+
 .status-banner--ok {
   border-color: #cdeed9;
   background: var(--green-soft);
-  color: #0d7a3e;
+  color: var(--green-ink);
 }
 
 .error-banner {
   padding: 11px 14px;
   margin: 0 0 16px;
 
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: 10px;
 
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 
   font-size: 13px;
   line-height: 1.6;
@@ -284,7 +323,7 @@ onMounted(async () => {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
 
-  background: #fff;
+  background: var(--surface);
 }
 
 .card-title {
@@ -379,7 +418,7 @@ onMounted(async () => {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-1);
 
   font-family: inherit;
@@ -402,7 +441,7 @@ onMounted(async () => {
   border: none;
   border-radius: var(--radius-sm);
 
-  background: linear-gradient(140deg, #6d6df6, var(--brand));
+  background: var(--brand-grad);
   color: #fff;
 
   font-family: inherit;
@@ -453,6 +492,37 @@ onMounted(async () => {
   height: 34px;
 
   color: var(--ink-4);
+}
+
+.empty-card--blocked {
+  border-color: var(--amber-line);
+  background: var(--amber-soft);
+}
+
+.empty-card--blocked svg {
+  color: var(--amber-ink);
+}
+
+.empty-card--blocked .empty-title {
+  color: var(--amber-ink);
+}
+
+.empty-card--blocked .empty-desc {
+  color: var(--amber-ink);
+}
+
+.empty-action {
+  margin-top: 4px;
+  padding: 7px 15px;
+
+  border-radius: var(--radius-pill);
+
+  background: var(--surface);
+  color: var(--brand-strong);
+
+  font-size: 12.5px;
+  font-weight: 650;
+  text-decoration: none;
 }
 
 .empty-title {

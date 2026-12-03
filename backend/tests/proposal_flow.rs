@@ -124,6 +124,27 @@ async fn create_activity(
     .expect("插入计划活动")
 }
 
+async fn create_activity_in_project(
+    pool: &PgPool,
+    owner_id: Uuid,
+    project_id: Uuid,
+    date: &str,
+    minutes: i32,
+) -> Uuid {
+    sqlx::query_scalar(
+        "INSERT INTO scheduled_activities \
+         (owner_id, project_id, scheduled_date, starts_at, ends_at, planned_minutes, activity_type, status) \
+         VALUES ($1, $2, $3::date, NULL, NULL, $4, 'free_learning', 'scheduled') RETURNING id",
+    )
+    .bind(owner_id)
+    .bind(project_id)
+    .bind(date)
+    .bind(minutes)
+    .fetch_one(pool)
+    .await
+    .expect("插入项目计划活动")
+}
+
 async fn insert_proposal(
     pool: &PgPool,
     owner_id: Uuid,
@@ -144,6 +165,34 @@ async fn insert_proposal(
     .fetch_one(pool)
     .await
     .expect("插入提案")
+}
+
+async fn insert_roadmap_proposal(
+    pool: &PgPool,
+    owner_id: Uuid,
+    project_id: Uuid,
+    title: &str,
+) -> Uuid {
+    let payload = json!({
+        "action": "create_task",
+        "project_id": project_id,
+        "title": title,
+        "description": null,
+        "stage_id": null,
+        "priority": 3,
+        "estimated_minutes": 60
+    });
+    sqlx::query_scalar(
+        "INSERT INTO change_proposals \
+         (owner_id, proposal_type, target_type, target_id, payload, reason, status) \
+         VALUES ($1, 'roadmap_change', 'learning_task', NULL, $2, '测试路线提案', 'pending') \
+         RETURNING id",
+    )
+    .bind(owner_id)
+    .bind(sqlx::types::Json(&payload))
+    .fetch_one(pool)
+    .await
+    .expect("插入路线提案")
 }
 
 fn reschedule_payload(activity_id: Uuid, date: &str) -> Value {
@@ -223,6 +272,15 @@ async fn generate_persists_pending_and_accept_reschedules(pool: PgPool) {
     .unwrap();
     assert_eq!(date, "2026-12-02");
     assert_eq!(proposal_ref, Some(proposal_id.parse().unwrap()));
+
+    let audit_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM audit_events WHERE action = 'proposal.apply' AND target_id = $1",
+    )
+    .bind(proposal_id.parse::<Uuid>().unwrap())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(audit_count, 1, "接受提案必须写审计");
 }
 
 #[sqlx::test]
@@ -499,6 +557,118 @@ async fn proposal_is_owner_scoped(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(envelope.data.unwrap()["total"], 1);
+}
+
+#[sqlx::test]
+async fn list_filters_schedule_proposals_by_project(pool: PgPool) {
+    let app = support::build_app(pool.clone());
+    let (token, owner_id) = user(&app, "proposal-project-filter@example.com").await;
+    let project_a = create_project(&pool, owner_id, "项目 A").await;
+    let project_b = create_project(&pool, owner_id, "项目 B").await;
+    let activity_a = create_activity_in_project(&pool, owner_id, project_a, "2026-12-01", 60).await;
+    let activity_b = create_activity_in_project(&pool, owner_id, project_b, "2026-12-01", 60).await;
+    let proposal_a = insert_proposal(
+        &pool,
+        owner_id,
+        activity_a,
+        reschedule_payload(activity_a, "2026-12-02"),
+        0,
+    )
+    .await;
+    let proposal_b = insert_proposal(
+        &pool,
+        owner_id,
+        activity_b,
+        reschedule_payload(activity_b, "2026-12-02"),
+        0,
+    )
+    .await;
+
+    let (status, envelope) = send_json::<Value>(
+        &app,
+        Method::GET,
+        &format!("/api/v1/proposals?project_id={project_a}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let data = envelope.data.expect("列表应返回数据");
+    assert_eq!(data["total"], 1);
+    assert_eq!(data["items"][0]["id"], proposal_a.to_string());
+
+    let (_, envelope) = send_json::<Value>(
+        &app,
+        Method::GET,
+        &format!("/api/v1/proposals?project_id={project_b}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    let data = envelope.data.expect("列表应返回数据");
+    assert_eq!(data["total"], 1);
+    assert_eq!(data["items"][0]["id"], proposal_b.to_string());
+
+    let (_, envelope) =
+        send_json::<Value>(&app, Method::GET, "/api/v1/proposals", Some(&token), None).await;
+    assert_eq!(envelope.data.unwrap()["total"], 2);
+
+    let missing = Uuid::new_v4();
+    let (_, envelope) = send_json::<Value>(
+        &app,
+        Method::GET,
+        &format!("/api/v1/proposals?project_id={missing}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    let data = envelope.data.expect("列表应返回数据");
+    assert_eq!(data["total"], 0);
+    assert!(data["items"].as_array().unwrap().is_empty());
+
+    let (_, other_id) = user(&app, "proposal-project-filter-other@example.com").await;
+    let other_project = create_project(&pool, other_id, "他人项目").await;
+    let (_, envelope) = send_json::<Value>(
+        &app,
+        Method::GET,
+        &format!("/api/v1/proposals?project_id={other_project}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(envelope.data.unwrap()["total"], 0);
+}
+
+#[sqlx::test]
+async fn list_filters_roadmap_proposals_by_payload_project(pool: PgPool) {
+    let app = support::build_app(pool.clone());
+    let (token, owner_id) = user(&app, "proposal-roadmap-filter@example.com").await;
+    let project_a = create_project(&pool, owner_id, "项目 A").await;
+    let project_b = create_project(&pool, owner_id, "项目 B").await;
+    let proposal_a = insert_roadmap_proposal(&pool, owner_id, project_a, "完成项目 A 的任务").await;
+
+    let (status, envelope) = send_json::<Value>(
+        &app,
+        Method::GET,
+        &format!("/api/v1/proposals?project_id={project_a}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let data = envelope.data.expect("列表应返回数据");
+    assert_eq!(data["total"], 1);
+    assert_eq!(data["items"][0]["id"], proposal_a.to_string());
+
+    let (_, envelope) = send_json::<Value>(
+        &app,
+        Method::GET,
+        &format!("/api/v1/proposals?project_id={project_b}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(envelope.data.unwrap()["total"], 0);
 }
 
 #[sqlx::test]

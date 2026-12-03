@@ -20,7 +20,7 @@ const emit = defineEmits<{ purge: [] }>();
   border: 1px solid #f3dede;
   border-radius: var(--radius-lg);
 
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
 
@@ -47,7 +47,7 @@ const emit = defineEmits<{ purge: [] }>();
   border-radius: var(--radius-pill);
 
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 
   font-size: 13.5px;
   font-weight: 600;

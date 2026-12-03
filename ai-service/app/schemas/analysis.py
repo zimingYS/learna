@@ -91,6 +91,91 @@ class TaskDigest(BaseModel):
     project_name: str | None = None
 
 
+class GoalDigest(BaseModel):
+    """项目目标; 与 Rust `GoalDigest` 严格同名"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str
+    description: str | None = None
+    goal_type: str
+    status: str
+    target_at: str | None = None
+
+
+class RoadmapDigest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: int
+    status: str
+    source: str
+    change_summary: str | None = None
+
+
+class StageDigest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    description: str | None = None
+    sequence_no: int
+    status: str
+
+
+class MasteryDigest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    content_title: str
+    current_status: str
+    target_mastery_level: int | None = None
+    recognized_level: int | None = None
+    self_level: int | None = None
+    system_level: int | None = None
+    assessed_at: str | None = None
+    assessment_method: str | None = None
+
+
+class ReviewDigest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    content_title: str
+    review_type: str
+    status: str
+    next_review_at: str | None = None
+    interval_seconds: int
+    repetition_count: int
+
+
+class ArtifactDigest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str
+    artifact_type: str
+    description: str | None = None
+
+
+class ProjectContext(BaseModel):
+    """项目级结构上下文; Rust 已按 owner/project 过滤并限量.
+
+    活动, 内容, 任务在 `LearningContext` 顶层, 此处只补充目标/路线/阶段/
+    掌握/复习/成果, 避免同一份数据在提示词里重复.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    description: str | None = None
+    project_type: str
+    status: str
+    deadline_type: str
+    deadline_at: str | None = None
+    goals: list[GoalDigest] = Field(default_factory=list)
+    roadmap: RoadmapDigest | None = None
+    stages: list[StageDigest] = Field(default_factory=list)
+    mastery: list[MasteryDigest] = Field(default_factory=list)
+    reviews: list[ReviewDigest] = Field(default_factory=list)
+    artifacts: list[ArtifactDigest] = Field(default_factory=list)
+
+
 class LearningContext(BaseModel):
     """Rust 侧按 owner 过滤 + 限量后送来的学习数据快照"""
 
@@ -103,6 +188,7 @@ class LearningContext(BaseModel):
     contents: list[ContentDigest]
     evidence: list[EvidenceDigest]
     tasks: list[TaskDigest]
+    project: ProjectContext | None = None
 
 
 class AnalysisRequest(BaseModel):

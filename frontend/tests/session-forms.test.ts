@@ -108,6 +108,71 @@ describe("创建活动请求体", () => {
   });
 });
 
+describe("从计划开始学习的关联写入", () => {
+  it("带入项目、任务、内容与来源，任务按时长全额分摊", () => {
+    const built = buildSessionCreatePayload(
+      {
+        ...emptySessionForm(),
+        startedAt: localInput(9),
+        endedAt: localInput(11),
+      },
+      {
+        projectId: "p-1",
+        taskId: "t-1",
+        contentId: "c-1",
+        createdSource: "user",
+      },
+    );
+
+    expect(built.ok).toBe(true);
+
+    if (built.ok) {
+      expect(built.value.primary_project_id).toBe("p-1");
+      expect(built.value.created_source).toBe("user");
+      expect(built.value.contents).toEqual([
+        {content_id: "c-1", contribution_type: "covered", note: null},
+      ]);
+      expect(built.value.tasks).toEqual([
+        {task_id: "t-1", contribution_minutes: 120, note: null},
+      ]);
+    }
+  });
+
+  it("用户改了主要项目就不再自动分摊来源任务", () => {
+    const built = buildSessionCreatePayload(
+      {
+        ...emptySessionForm(),
+        startedAt: localInput(9),
+        endedAt: localInput(11),
+        primaryProjectId: "p-2",
+      },
+      {projectId: "p-1", taskId: "t-1"},
+    );
+
+    expect(built.ok).toBe(true);
+
+    if (built.ok) {
+      expect(built.value.primary_project_id).toBe("p-2");
+      expect(built.value.tasks).toBeUndefined();
+    }
+  });
+
+  it("计时来源仍写 timer，不因上下文预填改成 user", () => {
+    const built = buildSessionCreatePayload(
+      {
+        ...emptySessionForm({startedAt: localInput(9), endedAt: localInput(10)}),
+      },
+      {projectId: "p-1", createdSource: "timer"},
+    );
+
+    expect(built.ok).toBe(true);
+
+    if (built.ok) {
+      expect(built.value.created_source).toBe("timer");
+    }
+  });
+});
+
 describe("更新活动请求体（三态）", () => {
   it("没改任何字段就提交空对象，避免无谓的 updated_at 变更", () => {
     const current = detail();

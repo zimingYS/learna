@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {onMounted, ref} from "vue";
+import {computed, onMounted, ref} from "vue";
+import {RouterLink, useRoute} from "vue-router";
 import type {ContentDetailItem} from "../api/contents";
 import ContentDetailPanel from "../components/contents/ContentDetailPanel.vue";
 import ContentFormDialog from "../components/contents/ContentFormDialog.vue";
@@ -10,10 +11,13 @@ import ProjectLinkPanel from "../components/contents/ProjectLinkPanel.vue";
 import {useContentsStore} from "../stores/contents";
 import {formatSimilarity} from "./contents/contents-rules";
 
+const route = useRoute();
 const store = useContentsStore();
 
 const formOpen = ref(false);
 const editing = ref<ContentDetailItem | null>(null);
+const isEmpty = computed(() => !store.loading && store.items.length === 0);
+const hasKeyword = computed(() => store.keyword.trim() !== "");
 
 function openCreate(): void {
   editing.value = null;
@@ -30,6 +34,10 @@ async function openItem(id: string): Promise<void> {
 }
 
 onMounted(async () => {
+  const q = route.query.q;
+  if (typeof q === "string" && q.trim() !== "") {
+    store.keyword = q.trim();
+  }
   await Promise.all([store.load(), store.loadVocabulary()]);
 });
 </script>
@@ -39,7 +47,7 @@ onMounted(async () => {
     <div class="contents-container">
       <header class="page-header">
         <div>
-          <h1>学习内容</h1>
+          <h1>知识库</h1>
           <p>
             知识点、技能点与语言项的统一内容库。同一份内容可以被多个项目复用，
             每个项目各自维护进度，互不影响。
@@ -68,7 +76,20 @@ onMounted(async () => {
         <button class="hint-close" type="button" @click="store.clearHints()">知道了</button>
       </section>
 
-      <div class="contents-body">
+      <section v-if="isEmpty" class="empty-library">
+        <h2>{{ hasKeyword ? "没有找到匹配的内容" : "知识库还是空的" }}</h2>
+        <p v-if="hasKeyword">换一个关键词，或直接新建一份内容。</p>
+        <p v-else>
+          先创建一份内容，或从题库导入题目作为知识资产。项目引用内容后，各自维护学习状态。
+        </p>
+        <div class="empty-actions">
+          <button class="pf-btn pf-btn--primary" type="button" @click="openCreate">新建内容</button>
+          <RouterLink class="pf-btn pf-btn--ghost" to="/questions">去题库</RouterLink>
+          <RouterLink class="pf-btn pf-btn--ghost" to="/projects">去我的项目</RouterLink>
+        </div>
+      </section>
+
+      <div v-else class="contents-body">
         <article class="column-card">
           <ContentTreePanel @create="openCreate" @open="openItem"/>
         </article>
@@ -101,7 +122,7 @@ onMounted(async () => {
 
 .contents-container {
   width: 100%;
-  max-width: 1240px;
+  max-width: var(--page-width-l);
   margin: 0 auto;
 }
 
@@ -128,11 +149,11 @@ onMounted(async () => {
   padding: 11px 14px;
   margin: 0 0 16px;
 
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: 10px;
 
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 
   font-size: 13px;
   line-height: 1.6;
@@ -210,12 +231,49 @@ onMounted(async () => {
   border: 1px solid #f0dcbb;
   border-radius: var(--radius-pill);
 
-  background: #fff;
+  background: var(--surface);
   color: #8a5a12;
 
   font-family: inherit;
   font-size: 12px;
   cursor: pointer;
+}
+
+.empty-library {
+  padding: 44px 28px;
+
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+
+  background: var(--surface);
+  text-align: center;
+}
+
+.empty-library h2 {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.empty-library p {
+  max-width: 58ch;
+  margin: 9px auto 0;
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.empty-library .empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.empty-library .empty-actions .pf-btn {
+  text-decoration: none;
 }
 
 .contents-body {
@@ -231,7 +289,7 @@ onMounted(async () => {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
 
-  background: #fff;
+  background: var(--surface);
 }
 
 .detail-column {

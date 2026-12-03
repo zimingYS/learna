@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {computed} from "vue";
 import type {ReviewLoadData, ReviewLoadItem} from "../../api/analytics";
 import {
   barPercent,
@@ -10,13 +11,17 @@ const props = defineProps<{
   loading: boolean;
 }>();
 
-function barHeight(count: number): number {
+const maxDueCount = computed(() => {
   if (props.data === null) return 0;
-  const max = props.data.daily_series.reduce(
+  return props.data.daily_series.reduce(
     (current, point) => Math.max(current, point.due_count),
     0,
   );
-  return barPercent(count, max);
+});
+
+function barHeight(count: number): number {
+  if (props.data === null) return 0;
+  return barPercent(count, maxDueCount.value);
 }
 
 function dueText(item: ReviewLoadItem): string {
@@ -66,7 +71,8 @@ function formatDueAt(value: string): string {
 
       <div class="trend-block">
         <h3>每日到期</h3>
-        <div class="bars">
+        <p v-if="maxDueCount === 0" class="muted">未来 7 天暂无到期复习，暂不绘制趋势图。</p>
+        <div v-else class="bars">
           <div v-for="point in data.daily_series" :key="point.date" class="bar-column">
             <div class="bar-track">
               <div
@@ -264,7 +270,7 @@ h3 {
 }
 
 .item-due--overdue {
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-weight: 600;
 }
 

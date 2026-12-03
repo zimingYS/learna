@@ -8,6 +8,7 @@ use axum::http::{Method, Request, StatusCode};
 use backend::app_state::AppState;
 use backend::config::AppConfig;
 use backend::infrastructure::ai_client::AiClient;
+use backend::infrastructure::storage::LocalStorage;
 use backend::router::routes::build_router;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -74,6 +75,7 @@ pub fn build_app_with_ai(pool: PgPool, ai_base_url: &str, ai_token: Option<&str>
         db: pool,
         config: Arc::new(config),
         ai_client,
+        storage: Arc::new(LocalStorage::new(PathBuf::from("./data/test"))),
     })
 }
 
@@ -85,9 +87,9 @@ pub async fn send_json<T: DeserializeOwned>(
     token: Option<&str>,
     body: Option<Value>,
 ) -> (StatusCode, Envelope<T>) {
-    let (status, value) = send_raw(app, method, uri, token, body).await;
-    let envelope =
-        serde_json::from_value(value).unwrap_or_else(|e| panic!("响应体不是合法信封: {e}"));
+    let (status, value) = send_raw(app, method.clone(), uri, token, body).await;
+    let envelope = serde_json::from_value(value)
+        .unwrap_or_else(|e| panic!("响应体不是合法信封: {e}; {method} {uri}"));
 
     (status, envelope)
 }
@@ -100,17 +102,33 @@ pub async fn send_raw(
     token: Option<&str>,
     body: Option<Value>,
 ) -> (StatusCode, Value) {
+    let text = body.map(|value| value.to_string()).unwrap_or_default();
+    send_text(app, method, uri, token, Some("application/json"), &text).await
+}
+
+/// 发送任意文本请求；`content_type` 为 `None` 时不带 Content-Type，用于覆盖 JSON 提取器拒绝路径。
+pub async fn send_text(
+    app: &Router,
+    method: Method,
+    uri: &str,
+    token: Option<&str>,
+    content_type: Option<&str>,
+    body: &str,
+) -> (StatusCode, Value) {
     let mut builder = Request::builder().method(method).uri(uri);
 
     if let Some(token) = token {
         builder = builder.header("authorization", format!("Bearer {token}"));
     }
+    if let Some(content_type) = content_type {
+        builder = builder.header("content-type", content_type);
+    }
 
     let request = builder
-        .header("content-type", "application/json")
-        .body(match body {
-            Some(body) => Body::from(body.to_string()),
-            None => Body::empty(),
+        .body(if body.is_empty() {
+            Body::empty()
+        } else {
+            Body::from(body.to_string())
         })
         .expect("构建请求失败");
 

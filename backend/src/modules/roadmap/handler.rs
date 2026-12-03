@@ -2,8 +2,8 @@
 //!
 //! 路径参数按资源层级解构为元组，端点签名的嵌套深度即为资源的父链深度。
 
+use axum::Extension;
 use axum::extract::{Path, Query, State};
-use axum::{Extension, Json};
 use serde::Deserialize;
 use uuid::Uuid;
 
@@ -17,7 +17,7 @@ use crate::modules::roadmap::dto::{
 use crate::modules::roadmap::rules::StageAction;
 use crate::modules::roadmap::{goal_service, milestone_service, roadmap_service, stage_service};
 use crate::shared::types::UserId;
-use crate::shared::{ApiReply, RequestId};
+use crate::shared::{ApiJson, ApiReply, RequestId};
 
 /// 级联删除确认参数（D-21）
 #[derive(Debug, Deserialize)]
@@ -49,7 +49,7 @@ pub async fn create_goal(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(project_id): Path<Uuid>,
-    Json(payload): Json<CreateGoalRequest>,
+    ApiJson(payload): ApiJson<CreateGoalRequest>,
 ) -> ApiReply<GoalItem> {
     ApiReply(
         goal_service::create(&state.db, user_id.0, project_id, payload).await,
@@ -74,7 +74,7 @@ pub async fn update_goal(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path((project_id, goal_id)): Path<(Uuid, Uuid)>,
-    Json(payload): Json<UpdateGoalRequest>,
+    ApiJson(payload): ApiJson<UpdateGoalRequest>,
 ) -> ApiReply<GoalItem> {
     ApiReply(
         goal_service::update(&state.db, user_id.0, project_id, goal_id, payload).await,
@@ -112,7 +112,7 @@ pub async fn replace_goal_stages(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path((project_id, goal_id)): Path<(Uuid, Uuid)>,
-    Json(payload): Json<ReplaceGoalStageLinksRequest>,
+    ApiJson(payload): ApiJson<ReplaceGoalStageLinksRequest>,
 ) -> ApiReply<GoalStageListData> {
     ApiReply(
         goal_service::replace_goal_stages(&state.db, user_id.0, project_id, goal_id, payload).await,
@@ -143,7 +143,7 @@ pub async fn create_roadmap(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(project_id): Path<Uuid>,
-    Json(payload): Json<CreateRoadmapRequest>,
+    ApiJson(payload): ApiJson<CreateRoadmapRequest>,
 ) -> ApiReply<RoadmapItem> {
     ApiReply(
         roadmap_service::create(&state.db, user_id.0, project_id, payload).await,
@@ -168,7 +168,7 @@ pub async fn update_roadmap(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path((project_id, roadmap_id)): Path<(Uuid, Uuid)>,
-    Json(payload): Json<UpdateRoadmapRequest>,
+    ApiJson(payload): ApiJson<UpdateRoadmapRequest>,
 ) -> ApiReply<RoadmapItem> {
     ApiReply(
         roadmap_service::update(&state.db, user_id.0, project_id, roadmap_id, payload).await,
@@ -224,7 +224,7 @@ pub async fn create_stage(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path((project_id, roadmap_id)): Path<(Uuid, Uuid)>,
-    Json(payload): Json<CreateStageRequest>,
+    ApiJson(payload): ApiJson<CreateStageRequest>,
 ) -> ApiReply<StageItem> {
     ApiReply(
         stage_service::create(&state.db, user_id.0, project_id, roadmap_id, payload).await,
@@ -249,7 +249,7 @@ pub async fn update_stage(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path((project_id, roadmap_id, stage_id)): Path<(Uuid, Uuid, Uuid)>,
-    Json(payload): Json<UpdateStageRequest>,
+    ApiJson(payload): ApiJson<UpdateStageRequest>,
 ) -> ApiReply<StageItem> {
     ApiReply(
         stage_service::update(
@@ -329,7 +329,7 @@ pub async fn create_milestone(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path(project_id): Path<Uuid>,
-    Json(payload): Json<CreateMilestoneRequest>,
+    ApiJson(payload): ApiJson<CreateMilestoneRequest>,
 ) -> ApiReply<MilestoneItem> {
     ApiReply(
         milestone_service::create(&state.db, user_id.0, project_id, payload).await,
@@ -354,7 +354,7 @@ pub async fn update_milestone(
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
     Path((project_id, milestone_id)): Path<(Uuid, Uuid)>,
-    Json(payload): Json<UpdateMilestoneRequest>,
+    ApiJson(payload): ApiJson<UpdateMilestoneRequest>,
 ) -> ApiReply<MilestoneItem> {
     ApiReply(
         milestone_service::update(&state.db, user_id.0, project_id, milestone_id, payload).await,

@@ -47,6 +47,12 @@ services:
     environment:
       # 未配置即启动失败（fail-closed），不允许以无鉴权状态对外暴露 /internal
       AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?必须设置 AI_SERVICE_TOKEN（内部服务鉴权密钥，禁止留空）}
+      # LLM 三项从根 .env 透传；缺省为空等价于未配置，AI 功能降级但核心学习不受影响
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-60}
+      LLM_MAX_OUTPUT_TOKENS: ${LLM_MAX_OUTPUT_TOKENS:-2048}
     expose:
       - "8001"
     restart: unless-stopped

@@ -288,7 +288,7 @@ async fn json_and_csv_import_are_atomic(pool: PgPool) {
         {"record_date": "2026-12-01", "exercise_type": "跑步", "duration_minutes": 0}
     ])
     .to_string();
-    let (status, _) = send_raw(
+    let (status, envelope) = send_raw(
         &app,
         Method::POST,
         "/api/v1/life-records/import?type=exercise",
@@ -298,6 +298,12 @@ async fn json_and_csv_import_are_atomic(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        envelope["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("第 2 条记录")),
+        "导入错误必须带记录序号: {envelope}"
+    );
 
     let (_, envelope) = send_json::<Value>(
         &app,

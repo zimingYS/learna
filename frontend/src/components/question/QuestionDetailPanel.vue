@@ -372,7 +372,7 @@ h3 {
 
 .correct-flag {
   margin-left: auto;
-  color: #12855a;
+  color: var(--success-ink);
   font-size: 11.5px;
   font-weight: 600;
 }

@@ -180,12 +180,12 @@ function formatDate(value: string | null): string {
 
 .answer-verdict--correct {
   background: #e9f9f1;
-  color: #12855a;
+  color: var(--success-ink);
 }
 
 .answer-verdict--wrong {
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 }
 
 .answer-stem {

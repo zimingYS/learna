@@ -186,6 +186,101 @@ def test_real_data_reaches_the_prompt(monkeypatch: pytest.MonkeyPatch) -> None:
     assert payload["response_format"] == {"type": "json_object"}
 
 
+PROJECT_CONTEXT = {
+    "name": "考研数学",
+    "description": "基础阶段",
+    "project_type": "study",
+    "status": "active",
+    "deadline_type": "soft",
+    "deadline_at": "2027-06-01T00:00:00Z",
+    "goals": [
+        {
+            "title": "完成高数强化",
+            "description": "覆盖全部考点",
+            "goal_type": "outcome",
+            "status": "active",
+            "target_at": None,
+        }
+    ],
+    "roadmap": {
+        "version": 2,
+        "status": "active",
+        "source": "user",
+        "change_summary": "先基础后强化",
+    },
+    "stages": [
+        {
+            "name": "基础阶段",
+            "description": "教材与例题",
+            "sequence_no": 1,
+            "status": "completed",
+        }
+    ],
+    "mastery": [
+        {
+            "content_title": "数列的极限",
+            "current_status": "learning",
+            "target_mastery_level": 4,
+            "recognized_level": 3,
+            "self_level": 3,
+            "system_level": None,
+            "assessed_at": "2026-11-25T09:00:00Z",
+            "assessment_method": "self_report",
+        }
+    ],
+    "reviews": [
+        {
+            "content_title": "数列的极限",
+            "review_type": "spaced_repetition",
+            "status": "active",
+            "next_review_at": "2026-12-05T09:00:00Z",
+            "interval_seconds": 86400,
+            "repetition_count": 2,
+        }
+    ],
+    "artifacts": [
+        {"title": "高数错题集", "artifact_type": "writing", "description": "整理 40 题"}
+    ],
+}
+
+
+def test_project_context_reaches_the_prompt(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["payload"] = json.loads(request.content)
+        return _chat_response(VALID_RESULT)
+
+    _override_llm(_settings(), handler)
+
+    body = {
+        **REQUEST_BODY,
+        "context": {**REQUEST_BODY["context"], "project": PROJECT_CONTEXT},
+    }
+    _post(monkeypatch, body)
+
+    payload = captured["payload"]
+    assert isinstance(payload, dict)
+    _system, user_message = payload["messages"]  # type: ignore[misc]
+    prompt = user_message["content"]
+    for expected in ["完成高数强化", "先基础后强化", "基础阶段", "高数错题集"]:
+        assert expected in prompt
+
+
+def test_project_context_extra_field_is_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    broken_project = {**PROJECT_CONTEXT, "owner_id": "leak"}
+    body = {
+        **REQUEST_BODY,
+        "context": {**REQUEST_BODY["context"], "project": broken_project},
+    }
+
+    resp = _post(monkeypatch, body)
+
+    assert resp.status_code == 422
+
+
 def test_model_not_configured_returns_503(monkeypatch: pytest.MonkeyPatch) -> None:
     _override_llm(
         _settings(configured=False), lambda _request: _chat_response(VALID_RESULT)

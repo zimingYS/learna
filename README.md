@@ -4,6 +4,22 @@ Learna 是一款以**学习进度记录和学习计划管理**为核心的自托
 
 > 设计依据（正式文档）：`docs/产品需求/Learna产品需求规格说明书V1.0.md`（需求基线）、`docs/架构设计/Learna系统设计方案V1.0.md`（系统设计）、`docs/数据库设计/Learna领域模型与ERD设计文档V1.2.md`（领域模型与 ERD）。`docs/历史参考/` 下的早期文档仅作历史参考。
 
+**当前版本：v0.2.0（2026-12-03）**
+
+v0.2 完成项目中心化信息架构重构：项目成为主要学习工作上下文，全局层负责跨项目管理，两层共享同一批业务数据。发布说明见 `docs/发布说明/v0.2.0.md`，最终验收见 `docs/audit/PRODUCT_REFACTOR_FINAL_ACCEPTANCE.md`。
+
+## v0.2 范围
+
+- 项目工作空间：概览、规划、学习内容、学习执行、掌握与复习、练习与成果、项目分析、项目设置；
+- 项目深层路由 `/projects/:projectId/*`，刷新/直达/切换保持上下文；
+- TaskContent、计划项目上下文、计划-学习多对多关联；
+- 项目概览真实指标、项目内容/执行页、项目题池过滤、提案项目过滤；
+- AI 项目上下文补强；全局导航与旧路由兼容。
+
+## v0.1 历史范围
+
+v0.1 完成项目概念设计与核心学习闭环，是首个可运行基线。概念设计见 `docs/产品需求/项目概念设计-v0.1.md`，发布说明见 `docs/发布说明/v0.1.0.md`。
+
 ## 核心能力
 
 - **多项目并行**：每个项目可配置目标、阶段、里程碑、任务、理论/实践模块与投入保障规则。
@@ -125,7 +141,13 @@ docker compose --env-file .env -f deploy/compose.yaml up -d --build
 | `docs/README.md` | 文档导航 | docs 目录总索引与维护约定 |
 | `docs/AGENTS.md` | **硬约束** | Agent 开发硬约束，任务前必读（优先级高于 `docs/工程规范/`） |
 | `docs/工程规范/` | 工程规范 | 工作流、代码风格、架构边界、领域不变量、安全与 AI、数据库与 API、测试、变更管理、交付报告 |
-| `docs/产品需求/` | 确定文档 | 《Learna 产品需求规格说明书 V1.0》 |
+| `docs/产品需求/` | 确定文档 | 《Learna 产品需求规格说明书 V1.0》、v0.1 概念设计、功能地图与断点清单 |
+| `docs/产品需求/信息架构重构V2/` | 确定文档 | V0.2 项目中心工作空间：信息架构、项目工作空间、工作流、路由/API 映射、重构路线图 |
+| `docs/audit/` | 确定文档 | 仓库审计与 V0.2 最终验收报告 |
+| `docs/product/` | 确定文档 | V0.2 英文信息架构/项目工作空间/用户流程设计 |
+| `docs/architecture/` | 确定文档 | V0.2 应用流程与领域缺口审查 |
+| `docs/planning/` | 确定文档 | V0.2 重构路线图与任务清单 |
+| `docs/发布说明/` | 确定文档 | 版本发布说明（v0.1.0 起） |
 | `docs/架构设计/` | 确定文档 | 《Learna 系统设计方案 V1.0》 |
 | `docs/数据库设计/` | 确定文档 | 《Learna 领域模型与 ERD 设计文档 V1.0》 |
 | `docs/接口契约/` | 确定文档 | API 契约（随开发沉淀） |
@@ -163,6 +185,14 @@ docker compose --env-file .env -f deploy/compose.yaml up -d --build
 | ai-service (Python) | `uv sync --locked`（锁文件校验）+ `ruff format --check` / `ruff check` + `python -m compileall` + `pytest` |
 
 本地等价命令：`bash scripts/check/check.sh`（格式 / 静态检查）、`bash scripts/test/test.sh`（三栈测试）。
+
+## 版本与发布
+
+- 当前版本：v0.2.0（2026-12-03）
+- 版本记录：`CHANGELOG.md`
+- 发布说明：`docs/发布说明/v0.2.0.md`
+- 最终验收：`docs/audit/PRODUCT_REFACTOR_FINAL_ACCEPTANCE.md`
+- v0.1 概念设计基线：`docs/产品需求/项目概念设计-v0.1.md`
 
 ## 许可证
 

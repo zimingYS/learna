@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {onMounted, ref} from "vue";
+import {useRoute} from "vue-router";
 import {
   fetchArtifact,
   fetchArtifacts,
@@ -13,8 +14,16 @@ import ArtifactContentsDialog from "../components/artifact/ArtifactContentsDialo
 import ArtifactDetailPanel from "../components/artifact/ArtifactDetailPanel.vue";
 import ArtifactFormDialog from "../components/artifact/ArtifactFormDialog.vue";
 import ArtifactListPanel from "../components/artifact/ArtifactListPanel.vue";
+import ProjectSectionTabs from "../components/projects/ProjectSectionTabs.vue";
 import {ARTIFACT_TYPE_OPTIONS} from "./artifact/artifact-rules";
 
+const route = useRoute();
+const projectId =
+  typeof route.params.projectId === "string" ? route.params.projectId : "";
+const sectionTabs = [
+  {label: "练习", to: `/projects/${projectId}/practice`},
+  {label: "成果", to: `/projects/${projectId}/artifacts`},
+];
 const items = ref<ArtifactSummary[]>([]);
 const total = ref(0);
 const loading = ref(false);
@@ -34,6 +43,7 @@ const editing = ref<ArtifactDetail | null>(null);
 const contentsOpen = ref(false);
 
 onMounted(async () => {
+  projectFilter.value = projectId;
   await Promise.all([loadProjects(), loadList()]);
 });
 
@@ -136,9 +146,10 @@ function clearFilters(): void {
 <template>
   <main class="artifacts-page">
     <div class="artifacts-container">
+      <ProjectSectionTabs v-if="projectId" :items="sectionTabs"/>
       <header class="page-header">
         <div>
-          <h1>成果档案</h1>
+          <h1 :class="{'page-title--compact': projectId !== ''}">{{ projectId ? "项目成果" : "全部成果" }}</h1>
           <p>
             把做出来的东西存下来：Git 仓库、Commit、PR、演示链接、文档或作品地址。
             成果必须归属项目，可关联多个技能点；附件将在存储层就绪后开放。
@@ -149,7 +160,7 @@ function clearFilters(): void {
       <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
 
       <section class="filter-bar">
-        <select v-model="projectFilter" class="pf-input filter-select">
+        <select v-if="projectId === ''" v-model="projectFilter" class="pf-input filter-select">
           <option value="">全部项目</option>
           <option v-for="project in projects" :key="project.id" :value="project.id">
             {{ project.name }}
@@ -215,7 +226,7 @@ function clearFilters(): void {
 
 .artifacts-container {
   width: 100%;
-  max-width: 1240px;
+  max-width: var(--page-width-l);
   margin: 0 auto;
 }
 
@@ -231,6 +242,11 @@ function clearFilters(): void {
   letter-spacing: -0.5px;
 }
 
+.page-header h1.page-title--compact {
+  font-size: 20px;
+  letter-spacing: 0;
+}
+
 .page-header p {
   max-width: 780px;
   margin: 8px 0 0;
@@ -242,10 +258,10 @@ function clearFilters(): void {
 .error-banner {
   margin: 0 0 14px;
   padding: 10px 14px;
-  border: 1px solid #f3c9cc;
+  border: 1px solid var(--rose-line-soft);
   border-radius: var(--radius-md);
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 12.5px;
 }
 

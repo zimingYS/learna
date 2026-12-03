@@ -1,7 +1,7 @@
 # M12 AI 智能服务模块
 
-**契约状态：** 学习分析 2 端点 + AI 提案 5 端点 ✅ **已实现**（2026-11-30）；路线生成 / 报告 / 文档解析仍未设计或 501
-**实现状态：** Rust `ai_task` ✅ 分析链路可用；Rust `plan_change` ✅ 提案生成 / 列表 / 接受 / 拒绝（Migration `0018`）；Python `ai-service` ✅ 学习分析 + 提案生成；`AiClient` ✅ 90s 超时、GET/POST
+**契约状态：** 学习分析 2 端点 + AI 提案 5 端点 + 路线生成 1 端点 ✅ **已实现**（2026-12-01）；报告 / 文档解析仍 501
+**实现状态：** Rust `ai_task` ✅ 分析 + 路线生成；Rust `plan_change` ✅ 提案生成 / 列表 / 接受 / 拒绝（Migration `0018`）；Python `ai-service` ✅ 学习分析 + 提案生成 + 路线草案；`AiClient` ✅ 90s 超时、GET/POST
 **依据：** PRD §14（AI 能力与密钥管理）、§16.4（可解释性）、§3.2（AI 深度学习分析属后续版本）、§18 第 16 项；ERD §5.5 `ChangeProposal`；TAD §6.4；ADR-020（D-101 ~ D-110）
 
 ## 1. 职责与边界
@@ -91,7 +91,8 @@ ai-service/                         ✅ 学习分析可用
 │   ├── errors.py                   # LlmError → 统一信封；provider 原始响应只进日志
 │   ├── learning.py                 # POST /internal/learning/analyze   ✅ 真实实现
 │   ├── status.py                   # GET  /internal/status            ✅ 只回 llm_configured + model
-│   ├── roadmaps.py                 # POST /internal/roadmaps/generate        → 501
+│   ├── roadmaps.py                 # POST /internal/roadmaps/generate        ✅ 真实实现
+│   ├── questions.py                # POST /internal/questions/generate       ✅ 真实实现
 │   ├── plans.py                    # POST /internal/plans/propose-adjustment ✅ 真实实现
 │   ├── reports.py                  # POST /internal/reports/generate         → 501
 │   └── documents.py                # POST /internal/documents/parse          → 501
@@ -122,7 +123,8 @@ ai-service/                         ✅ 学习分析可用
 | GET | `/api/v1/proposals/{id}` | ✅ 已实现 |
 | POST | `/api/v1/proposals/{id}/accept` | ✅ 已实现（单事务应用） |
 | POST | `/api/v1/proposals/{id}/reject` | ✅ 已实现 |
-| POST | `/api/v1/ai/roadmaps/generate` | ❓ 未设计 |
+| POST | `/api/v1/ai/roadmaps/generate` | ✅ 已实现（生成 draft 路线 + stages，不自动 confirm） |
+| POST | `/api/v1/ai/questions/generate` | ✅ 已实现（候选题目 `pending_review`，不自动 approve，ADR-028） |
 
 **`POST /api/v1/ai/analysis` 要点**：
 
@@ -142,8 +144,9 @@ ai-service/                         ✅ 学习分析可用
 |---|---|
 | `POST /internal/learning/analyze` | ✅ 已实现 |
 | `GET /internal/status` | ✅ 已实现（只回 `llm_configured` + `model`，不回 key 连掩码都不回） |
-| `POST /internal/roadmaps/generate` | 501 |
-| `POST /internal/plans/propose-adjustment` | 501 |
+| `POST /internal/roadmaps/generate` | ✅ 已实现 |
+| `POST /internal/questions/generate` | ✅ 已实现（M08 Phase 3，严格 schema + 答案一致性校验） |
+| `POST /internal/plans/propose-adjustment` | ✅ 已实现 |
 | `/internal/reports/*` | 空 router |
 | `/internal/documents/*` | 空路由 |
 | `GET /healthz` | ✅ 返回 `{"status":"ok"}`（免鉴权，供存活探针） |
@@ -442,8 +445,8 @@ Rust 侧（对外信封）：
 
 | # | 缺口 | 影响 |
 |---|---|---|
-| 1 | **路线生成未实现** | `/ai/roadmaps/generate` 仍 501；它会写 `roadmaps` draft，需与提案边界分开 |
-| 2 | **提案未做真实模型回归** | 桩覆盖结构解析与领域校验；模型输出质量需真实使用观察 |
+| 1 | **提案未做真实模型回归** | 桩覆盖结构解析与领域校验；模型输出质量需真实使用观察 |
+| 2 | **路线生成未做真实模型回归** | 结构由 Python/Rust 双层校验；生成质量需真实使用观察 |
 | 3 | **无效输出不重试** | 结构不合直接 502，一次失败即一次付费调用浪费 |
 | 4 | **无成本上限** | 已有 token 用量日志，但无日限额或熔断 |
 | 5 | **分析结果不可回看** | 有意取舍，见 §5 |
@@ -452,8 +455,8 @@ Rust 侧（对外信封）：
 
 **下一阶段建议顺序**：
 
-1. 用真实模型试跑 `/internal/plans/propose-adjustment`，观察提案质量、引用 id 准确率与误报；
+1. 用真实模型试跑 `/internal/plans/propose-adjustment` 与 `/internal/roadmaps/generate`，观察质量与误报；
 2. 再决定是否做**输出修复重试**与**成本限额**；
-3. 最后才是 `roadmaps/generate`：它会写 `roadmaps` draft，必须与 `plan_change` 的提案应用路径分清。
+3. reports / documents 仍保持 501，待报告口径与附件/OCR 规格明确后再设计。
 
 **一条已经落实的工程约束**：Python 侧的结构化校验是**严格模式**（`extra="forbid"`）。若放宽，LLM 多返回一个字段就会被 Rust 的 `serde` 静默忽略——表现为「AI 说要改 3 个阶段，实际只改了 1 个」，比 502 难排查得多。Rust 侧再用 `deny_unknown_fields` 兜一层，两侧都不依赖「模型会守规矩」。

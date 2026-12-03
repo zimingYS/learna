@@ -454,7 +454,7 @@ function milestonesOf(stageId: string): MilestoneItem[] {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
 
-  background: #fff;
+  background: var(--surface);
 }
 
 .stage-seq {
@@ -517,7 +517,7 @@ function milestonesOf(stageId: string): MilestoneItem[] {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 
   font-size: 12px;
@@ -541,8 +541,8 @@ function milestonesOf(stageId: string): MilestoneItem[] {
 }
 
 .ghost-btn--danger {
-  border-color: #f7dada;
-  color: #bf3a40;
+  border-color: var(--rose-line);
+  color: var(--rose-ink);
 }
 
 .ghost-btn--danger:hover {
@@ -552,7 +552,7 @@ function milestonesOf(stageId: string): MilestoneItem[] {
 
 .stage-desc {
   margin: 0;
-  color: #6f7a8d;
+  color: var(--ink-4);
   font-size: 13px;
   line-height: 1.7;
   white-space: pre-wrap;
@@ -656,7 +656,7 @@ function milestonesOf(stageId: string): MilestoneItem[] {
   border: 1px solid var(--line-strong);
   border-radius: 6px;
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 
   font-family: inherit;
@@ -681,7 +681,7 @@ function milestonesOf(stageId: string): MilestoneItem[] {
 }
 
 .link-btn--danger {
-  color: #bf3a40;
+  color: var(--rose-ink);
 }
 
 .link-btn--danger:hover {

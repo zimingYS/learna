@@ -140,7 +140,7 @@ async function openPeer(relation: RelationItem): Promise<void> {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
 
-  background: #fff;
+  background: var(--surface);
 }
 
 .panel-head h2 {
@@ -240,7 +240,7 @@ async function openPeer(relation: RelationItem): Promise<void> {
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-3);
 
   font-family: inherit;
@@ -249,7 +249,7 @@ async function openPeer(relation: RelationItem): Promise<void> {
 }
 
 .relation-remove:hover {
-  border-color: #f7dada;
+  border-color: var(--rose-line);
   color: var(--rose);
 }
 

@@ -10,12 +10,14 @@ import {
   sessionToForm,
   type SessionFormFields,
 } from "../../views/sessions/session-forms";
+import type {SessionPreset} from "../../views/sessions/session-start";
 import {ACTIVITY_TYPE_OPTIONS, formatMinutes, intervalMinutes} from "../../views/sessions/session-rules";
 
 const props = defineProps<{
   open: boolean;
   session: SessionDetailItem | null;
-  preset?: {startedAt?: string; endedAt?: string; durationMinutes?: number} | null;
+  preset?: SessionPreset | null;
+  projectId?: string;
 }>();
 
 const emit = defineEmits<{ close: []; saved: [id: string] }>();
@@ -35,6 +37,20 @@ watch(
     fields.value = props.session
       ? sessionToForm(props.session)
       : emptySessionForm(props.preset ?? undefined);
+
+    if (!props.session) {
+      if (props.preset?.title) {
+        fields.value.title = props.preset.title;
+      }
+      if (props.preset?.activityType) {
+        fields.value.activityType = props.preset.activityType;
+      }
+      const primaryProject = props.projectId ?? props.preset?.projectId;
+      if (primaryProject) {
+        fields.value.primaryProjectId = primaryProject;
+      }
+    }
+
     localError.value = "";
   },
   {immediate: true},
@@ -62,12 +78,29 @@ const intervalHint = computed(() => {
     : `区间 ${span} 分钟；有效时长可以小于它（中间有暂停），不能大于`;
 });
 
+const zeroDuration = computed(() => {
+  const explicit = fields.value.durationMinutes.trim();
+  if (explicit !== "") {
+    const value = Number(explicit);
+    return Number.isSafeInteger(value) && value === 0;
+  }
+  return intervalMinutes(fields.value.startedAt, fields.value.endedAt) === 0;
+});
+
 async function submit(): Promise<void> {
   if (props.session) {
     const built = buildSessionUpdatePayload(props.session, fields.value);
 
     if (!built.ok) {
       localError.value = built.error;
+      return;
+    }
+
+    if (
+      zeroDuration.value &&
+      built.value.duration_minutes === 0 &&
+      !window.confirm("本次有效时长为 0 分钟。确认仍保存为一次学习活动？")
+    ) {
       return;
     }
 
@@ -83,10 +116,22 @@ async function submit(): Promise<void> {
     return;
   }
 
-  const built = buildSessionCreatePayload(fields.value);
+  const built = buildSessionCreatePayload(fields.value, {
+    projectId: props.projectId ?? props.preset?.projectId,
+    taskId: props.preset?.taskId,
+    contentId: props.preset?.contentId,
+    createdSource: props.preset?.source === "timer" ? "timer" : "user",
+  });
 
   if (!built.ok) {
     localError.value = built.error;
+    return;
+  }
+
+  if (
+    zeroDuration.value &&
+    !window.confirm("本次有效时长为 0 分钟。确认仍保存为一次学习活动？")
+  ) {
     return;
   }
 
@@ -168,6 +213,9 @@ async function submit(): Promise<void> {
           type="number"
         />
         <p v-if="intervalHint" class="pf-hint">{{ intervalHint }}</p>
+        <p v-if="zeroDuration" class="pf-hint pf-hint--warn">
+          有效时长为 0 分钟：会记为一次学习活动，但不会增加学习时长；请确认这是有意补录。
+        </p>
       </div>
 
       <div class="pf-group">
@@ -229,5 +277,10 @@ async function submit(): Promise<void> {
   margin: 0;
   color: var(--ink-4);
   font-size: 11.5px;
+}
+
+.pf-hint--warn {
+  color: var(--amber-ink);
+  font-weight: 600;
 }
 </style>

@@ -261,7 +261,7 @@ pub async fn create(
     }
 
     let question_type = rules::parse_question_type(&req.question_type)?;
-    rules::ensure_phase1_type(question_type)?;
+    rules::ensure_supported_type(question_type)?;
     let stem = rules::normalize_stem(&req.stem)?;
     let analysis = rules::normalize_analysis(req.analysis.as_deref())?;
     let difficulty = req
@@ -732,7 +732,7 @@ async fn load_stats(conn: &mut PgConnection, question_id: Uuid) -> AppResult<Sta
 
 // ==================== 写入辅助 ====================
 
-async fn ensure_contents_owned(
+pub(super) async fn ensure_contents_owned(
     tx: &mut Transaction<'_, Postgres>,
     owner_id: Uuid,
     content_ids: &[Uuid],
@@ -753,7 +753,7 @@ async fn ensure_contents_owned(
     Ok(())
 }
 
-async fn insert_options(
+pub(super) async fn insert_options(
     tx: &mut Transaction<'_, Postgres>,
     version_id: Uuid,
     options: &[NormalizedOption],
@@ -775,7 +775,7 @@ async fn insert_options(
     Ok(())
 }
 
-async fn insert_knowledge_points(
+pub(super) async fn insert_knowledge_points(
     tx: &mut Transaction<'_, Postgres>,
     question_id: Uuid,
     content_ids: &[Uuid],
@@ -795,7 +795,7 @@ async fn insert_knowledge_points(
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn insert_review_history(
+pub(super) async fn insert_review_history(
     tx: &mut Transaction<'_, Postgres>,
     question_id: Uuid,
     version_id: Option<Uuid>,

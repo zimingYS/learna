@@ -14,6 +14,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use uuid::Uuid;
 
 use support::{register_user, send_json, send_raw};
 
@@ -534,4 +535,233 @@ async fn unauthenticated_requests_are_rejected(pool: PgPool) {
 
     let (status, _) = get_json(&app, None, "/api/v1/ai/status").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+/// 为项目种一条覆盖目标/路线/阶段/任务/内容/活动/掌握/复习/成果的完整上下文。
+/// 直接写库是为了让每个维度的字符串都可被唯一识别，泄漏断言才不会被同名数据混淆。
+async fn seed_project_context(pool: &PgPool, owner_id: Uuid, project_id: Uuid, label: &str) {
+    sqlx::query(
+        "INSERT INTO project_goals (project_id, title, goal_type) VALUES ($1, $2, 'outcome')",
+    )
+    .bind(project_id)
+    .bind(format!("{label}目标"))
+    .execute(pool)
+    .await
+    .expect("插入项目目标");
+
+    let roadmap_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO roadmaps (project_id, version, status, source, change_summary) \
+         VALUES ($1, 1, 'active', 'user', $2) RETURNING id",
+    )
+    .bind(project_id)
+    .bind(format!("{label}路线摘要"))
+    .fetch_one(pool)
+    .await
+    .expect("插入路线");
+
+    sqlx::query(
+        "INSERT INTO stages (roadmap_id, name, description, sequence_no, status) \
+         VALUES ($1, $2, $3, 1, 'active')",
+    )
+    .bind(roadmap_id)
+    .bind(format!("{label}阶段"))
+    .bind(format!("{label}阶段描述"))
+    .execute(pool)
+    .await
+    .expect("插入阶段");
+
+    let content_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO learning_contents (owner_id, content_type, title) \
+         VALUES ($1, 'knowledge_point', $2) RETURNING id",
+    )
+    .bind(owner_id)
+    .bind(format!("{label}内容"))
+    .fetch_one(pool)
+    .await
+    .expect("插入内容");
+
+    let project_content_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO project_contents (project_id, content_id, target_mastery_level, current_status) \
+         VALUES ($1, $2, 4, 'learning') RETURNING id",
+    )
+    .bind(project_id)
+    .bind(content_id)
+    .fetch_one(pool)
+    .await
+    .expect("插入项目内容");
+
+    sqlx::query(
+        "INSERT INTO mastery_assessments \
+         (owner_id, project_content_id, recognized_level, assessment_method) \
+         VALUES ($1, $2, 3, $3)",
+    )
+    .bind(owner_id)
+    .bind(project_content_id)
+    .bind(format!("{label}掌握方法"))
+    .execute(pool)
+    .await
+    .expect("插入掌握评价");
+
+    sqlx::query(
+        "INSERT INTO review_items \
+         (owner_id, project_content_id, content_id, scope_type, review_type, status, \
+          next_review_at, algorithm_version) \
+         VALUES ($1, $2, $3, 'project_content', 'spaced_repetition', 'active', \
+                 now() + interval '2 days', 'v1')",
+    )
+    .bind(owner_id)
+    .bind(project_content_id)
+    .bind(content_id)
+    .execute(pool)
+    .await
+    .expect("插入复习项");
+
+    sqlx::query(
+        "INSERT INTO artifacts (owner_id, project_id, title, artifact_type, description) \
+         VALUES ($1, $2, $3, 'writing', $4)",
+    )
+    .bind(owner_id)
+    .bind(project_id)
+    .bind(format!("{label}成果"))
+    .bind(format!("{label}成果说明"))
+    .execute(pool)
+    .await
+    .expect("插入成果");
+
+    sqlx::query(
+        "INSERT INTO learning_tasks (project_id, title, status, priority) \
+         VALUES ($1, $2, 'todo', 3)",
+    )
+    .bind(project_id)
+    .bind(format!("{label}任务"))
+    .execute(pool)
+    .await
+    .expect("插入任务");
+
+    let session_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO learning_sessions \
+         (owner_id, primary_project_id, title, activity_type, started_at, ended_at, \
+          duration_minutes, summary) \
+         VALUES ($1, $2, $3, 'practice', now() - interval '90 minutes', \
+                 now() - interval '15 minutes', 45, $4) RETURNING id",
+    )
+    .bind(owner_id)
+    .bind(project_id)
+    .bind(format!("{label}活动"))
+    .bind(format!("{label}活动记录"))
+    .fetch_one(pool)
+    .await
+    .expect("插入活动");
+
+    sqlx::query(
+        "INSERT INTO learning_evidence \
+         (owner_id, session_id, evidence_type, title, description) \
+         VALUES ($1, $2, 'note', $3, $4)",
+    )
+    .bind(owner_id)
+    .bind(session_id)
+    .bind(format!("{label}证据"))
+    .bind(format!("{label}证据说明"))
+    .execute(pool)
+    .await
+    .expect("插入证据");
+}
+
+#[sqlx::test]
+async fn project_context_only_contains_requested_project(pool: PgPool) {
+    let (base_url, captured) = spawn_stub(analysis_data("next_steps"), ok_status()).await;
+    let app = support::build_app_with_ai(pool.clone(), &base_url, Some(INTERNAL_TOKEN));
+
+    let owner = register_user(&app, "ai-project-scope@example.com").await;
+    let other = register_user(&app, "ai-project-scope-other@example.com").await;
+
+    let project_a = create_project(&app, &owner, "项目A").await;
+    let project_b = create_project(&app, &owner, "项目B").await;
+    let project_c = create_project(&app, &other, "项目C").await;
+
+    let owner_id: Uuid = sqlx::query_scalar("SELECT owner_id FROM learning_projects WHERE id = $1")
+        .bind(Uuid::parse_str(&project_a).expect("项目 ID 应为 UUID"))
+        .fetch_one(&pool)
+        .await
+        .expect("读取项目 A 的 owner");
+    let other_id: Uuid = sqlx::query_scalar("SELECT owner_id FROM learning_projects WHERE id = $1")
+        .bind(Uuid::parse_str(&project_c).expect("项目 ID 应为 UUID"))
+        .fetch_one(&pool)
+        .await
+        .expect("读取项目 C 的 owner");
+
+    seed_project_context(
+        &pool,
+        owner_id,
+        Uuid::parse_str(&project_a).expect("项目 ID 应为 UUID"),
+        "A",
+    )
+    .await;
+    seed_project_context(
+        &pool,
+        owner_id,
+        Uuid::parse_str(&project_b).expect("项目 ID 应为 UUID"),
+        "B",
+    )
+    .await;
+    seed_project_context(
+        &pool,
+        other_id,
+        Uuid::parse_str(&project_c).expect("项目 ID 应为 UUID"),
+        "C",
+    )
+    .await;
+
+    let (status, body) = analyze(
+        &app,
+        &owner,
+        json!({ "analysis_type": "next_steps", "project_id": project_a }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "项目分析应成功: {body:?}");
+
+    let captured = captured.lock().expect("桩锁未中毒");
+    assert_eq!(captured.len(), 1);
+    let payload = &captured[0].payload;
+    let project = &payload["context"]["project"];
+
+    assert_eq!(project["name"], "项目A");
+    assert_eq!(project["goals"][0]["title"], "A目标");
+    assert_eq!(project["roadmap"]["change_summary"], "A路线摘要");
+    assert_eq!(project["stages"][0]["name"], "A阶段");
+    assert_eq!(project["mastery"][0]["assessment_method"], "A掌握方法");
+    assert_eq!(project["reviews"][0]["content_title"], "A内容");
+    assert_eq!(project["artifacts"][0]["title"], "A成果");
+
+    let text = payload.to_string();
+    for expected in [
+        "A目标",
+        "A路线摘要",
+        "A阶段",
+        "A掌握方法",
+        "A成果",
+        "A任务",
+        "A内容",
+        "A活动",
+        "A证据",
+    ] {
+        assert!(text.contains(expected), "项目 A 的 {expected} 应进入上下文");
+    }
+
+    // 同 owner 的其他项目与另一用户的项目都不得出现；证据也按 session 归属过滤
+    for leaked in [
+        "B目标",
+        "B路线摘要",
+        "B阶段",
+        "B掌握方法",
+        "B成果",
+        "B任务",
+        "B内容",
+        "B活动",
+        "B证据",
+        "C目标",
+        "C成果",
+        "C证据",
+    ] {
+        assert!(!text.contains(leaked), "不得跨项目/跨用户泄漏 {leaked}");
+    }
 }

@@ -194,7 +194,7 @@ async function remove(id: string, name: string): Promise<void> {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 
-  background: #fff;
+  background: var(--surface);
   cursor: pointer;
 }
 
@@ -272,7 +272,7 @@ async function remove(id: string, name: string): Promise<void> {
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-3);
 
   font-family: inherit;
@@ -286,7 +286,7 @@ async function remove(id: string, name: string): Promise<void> {
 }
 
 .row-btn--danger:hover {
-  border-color: #f7dada;
+  border-color: var(--rose-line);
   color: var(--rose);
 }
 </style>

@@ -13,6 +13,8 @@ use crate::shared::enums::{ContentType, ProjectContentStatus, ProjectStatus};
 pub struct RangeQuery {
     pub from: Option<String>,
     pub to: Option<String>,
+    /// 趋势粒度 day / week / month；生活统计固定按日，忽略该参数。
+    pub granularity: Option<String>,
 }
 
 /// 内容分析查询；`project_id` 必填，字符串接收后统一校验。

@@ -15,3 +15,4 @@ pub mod review;
 pub mod routes;
 pub mod schedule;
 pub mod session;
+pub mod user;

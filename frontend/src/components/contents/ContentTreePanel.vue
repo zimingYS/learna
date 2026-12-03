@@ -281,7 +281,7 @@ function openItem(id: string): void {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
 
-  background: #fff;
+  background: var(--surface);
 
   transition: border-color 0.18s var(--ease), box-shadow 0.18s var(--ease);
 }
@@ -388,7 +388,7 @@ function openItem(id: string): void {
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 
   font-family: inherit;

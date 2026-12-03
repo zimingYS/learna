@@ -163,7 +163,7 @@ function removeTag(tagId: string): void {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
 
-  background: #fff;
+  background: var(--surface);
 }
 
 .panel-head {
@@ -243,7 +243,7 @@ function removeTag(tagId: string): void {
 }
 
 .chip-remove:hover {
-  background: #fff;
+  background: var(--surface);
 }
 
 .chip-dot {
@@ -297,7 +297,7 @@ function removeTag(tagId: string): void {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 
-  background: #fff;
+  background: var(--surface);
   cursor: pointer;
 }
 </style>

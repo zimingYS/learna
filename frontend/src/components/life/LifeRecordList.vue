@@ -33,7 +33,8 @@ const emit = defineEmits<{
 
     <p v-if="loading" class="panel-state">加载中…</p>
     <p v-else-if="items.length === 0" class="panel-state">
-      暂无{{ LIFE_TYPE_LABELS[recordType] }}记录。生活记录是可选的，不影响学习功能。
+      暂无{{ LIFE_TYPE_LABELS[recordType] }}记录。可点击右上角「新建记录」逐条添加，或在工具栏使用「批量导入」。
+      生活记录是可选的，不影响学习功能。
     </p>
 
     <ul v-else class="item-list">
@@ -166,7 +167,7 @@ const emit = defineEmits<{
   padding: 5px 9px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
   font-size: 11.5px;
   cursor: pointer;
@@ -179,7 +180,7 @@ const emit = defineEmits<{
 }
 
 .mini-btn--danger:hover {
-  border-color: #f3c9cc;
-  color: #bf3a40;
+  border-color: var(--rose-line-soft);
+  color: var(--rose-ink);
 }
 </style>

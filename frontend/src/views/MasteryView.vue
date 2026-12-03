@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import {computed, onMounted, ref, watch} from "vue";
+import {useRoute} from "vue-router";
 
 import AssessmentHistory from "../components/mastery/AssessmentHistory.vue";
 import LevelBadge from "../components/mastery/LevelBadge.vue";
+import ProjectSectionTabs from "../components/projects/ProjectSectionTabs.vue";
 import {useMasteryStore} from "../stores/mastery";
 import {CONTENT_TYPE_LABELS, PROJECT_STATUS_LABELS} from "./contents/contents-rules";
 import {
@@ -12,7 +14,15 @@ import {
   validateSelfAssessment,
 } from "./mastery/mastery-rules";
 
+const route = useRoute();
 const store = useMasteryStore();
+const projectId =
+  typeof route.params.projectId === "string" ? route.params.projectId : "";
+
+const sectionTabs = [
+  {label: "掌握", to: `/projects/${projectId}/mastery`},
+  {label: "复习", to: `/projects/${projectId}/reviews`},
+];
 
 const formLevel = ref<number | null>(null);
 const formReason = ref("");
@@ -30,8 +40,23 @@ const targetLevel = computed(() => store.selectedRow?.link.target_mastery_level 
 // 没设目标才允许显式宣告达标；设了目标就由等级自动判定（后端同样会 422）
 const canDeclare = computed(() => targetLevel.value === null);
 
+// 薄弱内容：尚无认定，或认定低于目标等级的内容
+const weakRows = computed(() =>
+  store.rows.filter((row) => {
+    const recognized = store.recognizedByLink[row.link.id] ?? null;
+    if (recognized === null) return true;
+    const target = row.link.target_mastery_level;
+    if (target === null) return false;
+    return recognized < target;
+  }),
+);
+
 onMounted(async () => {
-  await Promise.all([store.loadProjects(), store.loadEvidenceOptions()]);
+  await store.loadProjects();
+  if (projectId !== "") {
+    await store.selectProject(projectId);
+  }
+  await store.loadEvidenceOptions();
 });
 
 // 换内容时清空草稿，避免把上一条内容的理由与等级带过去
@@ -149,16 +174,17 @@ async function onReject(id: string): Promise<void> {
 <template>
   <main class="mastery-page">
     <div class="mastery-container">
+      <ProjectSectionTabs v-if="projectId" :items="sectionTabs"/>
       <header class="page-header">
         <div>
-          <h1>掌握度评价</h1>
+          <h1 :class="{'page-title--compact': projectId !== ''}">掌握度评价</h1>
           <p>
             对每个项目里的学习内容做 L0–L4 自评。自评等级、系统评价等级与当前认定等级分开保存：
             系统评价暂缺时以自评作为认定，后续系统评价只生成建议，需你确认才改认定。
           </p>
         </div>
 
-        <label class="project-field">
+        <label v-if="projectId === ''" class="project-field">
           <span>学习项目</span>
           <select :value="store.projectId" @change="onProjectChange">
             <option v-if="store.projects.length === 0" value="">暂无项目</option>
@@ -180,8 +206,23 @@ async function onReject(id: string): Promise<void> {
 
           <p v-if="store.loadingRows" class="panel-state">加载中…</p>
           <p v-else-if="store.rows.length === 0" class="panel-state">
-            这个项目还没有关联学习内容。先到「学习内容」页把内容加入项目。
+            这个项目还没有关联学习内容。
+            <router-link v-if="projectId" class="empty-link" :to="`/projects/${projectId}/contents`">
+              去添加学习内容
+            </router-link>
+            <span v-else>先到「学习内容」页把内容加入项目。</span>
           </p>
+
+          <div v-if="weakRows.length > 0" class="weak-block">
+            <span class="weak-title">薄弱内容（{{ weakRows.length }}）</span>
+            <ul class="weak-list">
+              <li v-for="row in weakRows" :key="row.link.id">
+                <button class="weak-chip" type="button" @click="store.selectRow(row.link.id)">
+                  {{ row.title }}
+                </button>
+              </li>
+            </ul>
+          </div>
 
           <ul v-else class="row-list">
             <li v-for="row in store.rows" :key="row.link.id">
@@ -275,7 +316,7 @@ async function onReject(id: string): Promise<void> {
           <form class="assess-form" @submit.prevent="submit">
             <h3>记录一次自评</h3>
             <p class="form-hint">
-              自评会立刻成为当前认定等级。系统评价尚未启用，所以这里只有你自己的一方判断。
+              自评会立刻成为当前认定等级；也可以先用上方按钮生成系统评价或 AI 建议，作为参考。
             </p>
 
             <fieldset class="level-picker">
@@ -360,7 +401,7 @@ async function onReject(id: string): Promise<void> {
 }
 
 .mastery-container {
-  max-width: 1180px;
+  max-width: var(--page-width-m);
   margin: 0 auto;
 }
 
@@ -381,6 +422,11 @@ async function onReject(id: string): Promise<void> {
   font-size: 22px;
   font-weight: 700;
   letter-spacing: 0.2px;
+}
+
+.page-header h1.page-title--compact {
+  font-size: 20px;
+  letter-spacing: 0;
 }
 
 .page-header p {
@@ -419,11 +465,11 @@ async function onReject(id: string): Promise<void> {
   padding: 11px 14px;
   margin: 0 0 16px;
 
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: var(--radius-sm);
 
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 
   font-size: 13px;
   line-height: 1.6;
@@ -468,6 +514,63 @@ async function onReject(id: string): Promise<void> {
   color: var(--ink-3);
   font-size: 13px;
   line-height: 1.7;
+}
+
+.empty-link {
+  margin-left: 4px;
+  color: var(--brand-strong);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.empty-link:hover {
+  text-decoration: underline;
+}
+
+.weak-block {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+
+  background: var(--surface-sunken);
+}
+
+.weak-title {
+  display: block;
+  margin-bottom: 8px;
+
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.weak-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.weak-chip {
+  padding: 3px 9px;
+
+  border: 1px solid var(--amber-line);
+  border-radius: var(--radius-pill);
+
+  background: var(--amber-soft);
+  color: var(--amber-ink);
+
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.weak-chip:hover {
+  border-color: #d9a54a;
 }
 
 .row-list {
@@ -665,11 +768,11 @@ async function onReject(id: string): Promise<void> {
   margin: 10px 0 0;
   padding: 9px 13px;
 
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: var(--radius-sm);
 
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 
   font-size: 12.5px;
   line-height: 1.6;
@@ -845,14 +948,14 @@ async function onReject(id: string): Promise<void> {
 .form-error {
   margin: 0 0 10px;
 
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 12.5px;
 }
 
 .form-ok {
   margin: 0 0 10px;
 
-  color: #0d7a3e;
+  color: var(--green-ink);
   font-size: 12.5px;
 }
 

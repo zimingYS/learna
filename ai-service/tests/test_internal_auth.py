@@ -21,7 +21,6 @@ HEADER = "X-Internal-Token"
 ENVELOPE_KEYS = {"code", "message", "data", "request_id", "schema_version"}
 REQUEST_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 PLACEHOLDER_ENDPOINTS = [
-    "/internal/roadmaps/generate",
     "/internal/reports/generate",
     "/internal/documents/parse",
 ]
@@ -159,7 +158,7 @@ def test_token_with_surrounding_whitespace_is_normalized() -> None:
 
     resp = _post_without_lifespan("/internal/roadmaps/generate", {HEADER: TOKEN})
 
-    assert resp.status_code == 501
+    assert resp.status_code == 422
 
 
 def test_startup_fails_without_token(monkeypatch: pytest.MonkeyPatch) -> None:

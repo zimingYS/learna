@@ -1,7 +1,7 @@
 //! M05 学习证据 HTTP 层。
 
+use axum::Extension;
 use axum::extract::{Path, Query, State};
-use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::app_state::AppState;
@@ -10,7 +10,7 @@ use crate::modules::evidence::dto::{
 };
 use crate::modules::evidence::service;
 use crate::shared::types::UserId;
-use crate::shared::{ApiReply, RequestId};
+use crate::shared::{ApiJson, ApiReply, RequestId};
 
 pub async fn list_evidence(
     State(state): State<AppState>,
@@ -25,7 +25,7 @@ pub async fn create_evidence(
     State(state): State<AppState>,
     Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
-    Json(payload): Json<CreateEvidenceRequest>,
+    ApiJson(payload): ApiJson<CreateEvidenceRequest>,
 ) -> ApiReply<EvidenceItem> {
     ApiReply(service::create(&state.db, user_id.0, payload).await, req_id)
 }

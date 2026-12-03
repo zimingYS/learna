@@ -139,7 +139,7 @@ async function purge(): Promise<void> {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
 
-  background: #fff;
+  background: var(--surface);
 }
 
 .panel-state {

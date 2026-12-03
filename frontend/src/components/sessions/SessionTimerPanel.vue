@@ -91,7 +91,7 @@ function reset(): void {
     </div>
 
     <p class="timer-hint">
-      计时状态只保存在本页内存里，刷新会丢失；这是刻意的——服务端不存 timer（ADR-010 §2）。
+      未提交的计时只保存在本机草稿里，刷新可恢复；服务端仍不保存 timer（ADR-010 §2），提交后才成为 LearningSession。
     </p>
   </section>
 </template>

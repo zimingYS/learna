@@ -22,6 +22,7 @@ pub struct ActivityQuery {
     pub from: Option<String>,
     pub to: Option<String>,
     pub status: Option<String>,
+    pub project_id: Option<Uuid>,
 }
 
 /// 每日目标 upsert 请求。
@@ -42,6 +43,7 @@ pub struct CreateScheduledActivityRequest {
     pub task_id: Option<Uuid>,
     pub review_item_id: Option<Uuid>,
     pub content_id: Option<Uuid>,
+    pub project_id: Option<Uuid>,
     pub allow_conflict: Option<bool>,
 }
 
@@ -63,6 +65,8 @@ pub struct UpdateScheduledActivityRequest {
     pub task_id: Option<Uuid>,
     pub review_item_id: Option<Uuid>,
     pub content_id: Option<Uuid>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub project_id: Option<Option<Uuid>>,
 }
 
 // ==================== Row（DB 读取） ====================
@@ -87,6 +91,7 @@ pub struct ScheduledActivityRow {
     pub task_id: Option<Uuid>,
     pub review_item_id: Option<Uuid>,
     pub content_id: Option<Uuid>,
+    pub project_id: Option<Uuid>,
     pub title: Option<String>,
     pub status: String,
     pub source: String,
@@ -119,6 +124,7 @@ pub struct ScheduledActivityDto {
     pub task_id: Option<Uuid>,
     pub review_item_id: Option<Uuid>,
     pub content_id: Option<Uuid>,
+    pub project_id: Option<Uuid>,
     pub title: Option<String>,
     pub status: ScheduleActivityStatus,
     pub source: String,
@@ -127,4 +133,28 @@ pub struct ScheduledActivityDto {
 #[derive(Debug, Clone, Serialize)]
 pub struct ScheduledActivityListData {
     pub items: Vec<ScheduledActivityDto>,
+}
+// ==================== 计划-学习链接 ====================
+
+/// 建立关联请求：一次关联一条学习记录。
+#[derive(Debug, Clone, Deserialize)]
+pub struct LinkSessionRequest {
+    pub learning_session_id: Uuid,
+}
+
+/// 已关联学习记录摘要（Session 起止 / 时长 / 主要项目）。
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct ScheduledActivitySessionItem {
+    pub learning_session_id: Uuid,
+    pub linked_at: DateTime<Utc>,
+    pub title: Option<String>,
+    pub started_at: DateTime<Utc>,
+    pub ended_at: DateTime<Utc>,
+    pub duration_minutes: i32,
+    pub primary_project_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ScheduledActivitySessionListData {
+    pub items: Vec<ScheduledActivitySessionItem>,
 }

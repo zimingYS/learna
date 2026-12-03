@@ -183,6 +183,17 @@ string_enum! {
 }
 
 string_enum! {
+    /// 任务与项目内容的关联类型（ADR-033 D-182）。
+    ///
+    /// 只表达计划意图，不等同掌握等级或任务完成条件。
+    TaskContentRelationType {
+        Required => "required",
+        Supporting => "supporting",
+        Practice => "practice",
+    }
+}
+
+string_enum! {
     /// 学习内容类型（D-23：只保留 ERD 三值，子类型 v1 不入模型）
     ContentType {
         KnowledgePoint => "knowledge_point",
@@ -438,6 +449,17 @@ string_enum! {
 }
 
 string_enum! {
+    /// 题组类型（ERD V1.2 §5.7；ADR-013 D-54）。
+    ///
+    /// Phase 2 只开放 `manual`（有序试卷）；`wrong_book` 是错题动态视图，不落成员行。
+    QuestionSetType {
+        Manual => "manual",
+        Auto => "auto",
+        WrongBook => "wrong_book",
+    }
+}
+
+string_enum! {
     /// 题目版本创建者与审核操作者（ERD V1.2 §5.7）。
     ///
     /// 与 [`CreatedSource`] 区分：本枚举只有 `user` / `ai` 两值，不承载 `template`。
@@ -521,6 +543,18 @@ string_enum! {
         Other => "other",
     }
 }
+
+string_enum! {
+    /// 成果附件角色（ERD V1.2 §5.8）。
+    ArtifactAssetRole {
+        Screenshot => "screenshot",
+        Document => "document",
+        Audio => "audio",
+        Video => "video",
+        Archive => "archive",
+        Other => "other",
+    }
+}
 string_enum! {
     /// 计划活动类型（ERD V1.2 §5.5）。
     ///
@@ -598,5 +632,83 @@ string_enum! {
         Rejected => "rejected",
         Expired => "expired",
         Applied => "applied",
+    }
+}
+string_enum! {
+    /// 项目临时标记类型（PRD §5.3；ERD V1.2 §5.6）。
+    ///
+    /// 不同标记可并存，冲突只作提示，不静默覆盖（ADR-021 D-113）。
+    PriorityMarkerType {
+        ThisWeekFocus => "this_week_focus",
+        Sprint => "sprint",
+        MinimumCommitment => "minimum_commitment",
+        ReducedCommitment => "reduced_commitment",
+        PausedCommitment => "paused_commitment",
+    }
+}
+
+string_enum! {
+    /// 项目临时标记状态。
+    ///
+    /// 到期由 `effective_until` 实时判定，读取时追平为 `expired`；取消置 `cancelled`，不物理删除。
+    PriorityOverrideStatus {
+        Active => "active",
+        Expired => "expired",
+        Cancelled => "cancelled",
+    }
+}
+
+string_enum! {
+    /// 投入保障统计周期（PRD §5.4；ERD V1.2 §5.6）。
+    CommitmentPeriodType {
+        Daily => "daily",
+        Weekly => "weekly",
+        Monthly => "monthly",
+    }
+}
+
+string_enum! {
+    /// 投入保障指标类型。
+    CommitmentMetricType {
+        LearningDays => "learning_days",
+        LearningMinutes => "learning_minutes",
+    }
+}
+
+string_enum! {
+    /// 项目业务事件类型（ERD V1.2 §5.6）。
+    ///
+    /// `deleted` 保留但不写入：事件随项目级联删除，写入没有可查询价值（ADR-021 D-116）。
+    ProjectEventType {
+        Created => "created",
+        StatusChanged => "status_changed",
+        ImportanceChanged => "importance_changed",
+        DeadlineChanged => "deadline_changed",
+        ModuleToggled => "module_toggled",
+        PriorityOverrideChanged => "priority_override_changed",
+        CommitmentRuleChanged => "commitment_rule_changed",
+        Archived => "archived",
+        Reopened => "reopened",
+        Deleted => "deleted",
+    }
+}
+
+string_enum! {
+    /// 项目事件操作者。
+    ProjectEventActor {
+        User => "user",
+        System => "system",
+        Ai => "ai",
+    }
+}
+
+string_enum! {
+    /// 报表时间序列粒度（M11 Phase 4）。
+    ///
+    /// 周桶以周一为起点，月桶以自然月起点标记；统计区间仍由 from/to 裁剪。
+    TimeGranularity {
+        Day => "day",
+        Week => "week",
+        Month => "month",
     }
 }

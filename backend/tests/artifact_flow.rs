@@ -144,7 +144,7 @@ async fn artifact_type_and_link_validation(pool: PgPool) {
         "artifact_type": "writing",
         "links": []
     });
-    let (status, _) = send_json::<Value>(
+    let (status, envelope) = send_json::<Value>(
         &app,
         Method::POST,
         "/api/v1/artifacts",
@@ -152,7 +152,11 @@ async fn artifact_type_and_link_validation(pool: PgPool) {
         Some(empty_links),
     )
     .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "Phase 2 允许无外链成果（附件可后传）: {envelope:?}"
+    );
 
     for url in ["git@github.com:demo/repo.git", "ssh://github.com/demo/repo"] {
         let body = json!({

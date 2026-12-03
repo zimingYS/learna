@@ -6,6 +6,8 @@ from app.prompts.registry import (
     assert_templates_present,
     proposal_template,
     render_mastery_prompt,
+    render_question_prompt,
+    render_roadmap_prompt,
     render_user_prompt,
     system_prompt,
 )
@@ -16,6 +18,8 @@ __all__ = [
     "assert_templates_present",
     "proposal_template",
     "render_mastery_prompt",
+    "render_question_prompt",
+    "render_roadmap_prompt",
     "render_user_prompt",
     "system_prompt",
 ]

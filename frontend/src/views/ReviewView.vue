@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import {computed, onMounted, ref, watch} from "vue";
+import {useRoute} from "vue-router";
 
+import ReviewToolsPanel from "../components/review/ReviewToolsPanel.vue";
+import ProjectSectionTabs from "../components/projects/ProjectSectionTabs.vue";
+import {useRefreshStore} from "../stores/refresh";
 import {useReviewStore} from "../stores/review";
 import {
   dueStatus,
@@ -16,7 +20,16 @@ import {
 } from "./review/review-rules";
 import type {ReviewPerformance} from "../api/review";
 
+const route = useRoute();
 const store = useReviewStore();
+const projectId =
+  typeof route.params.projectId === "string" ? route.params.projectId : "";
+const sectionTabs = [
+  {label: "掌握", to: `/projects/${projectId}/mastery`},
+  {label: "复习", to: `/projects/${projectId}/reviews`},
+];
+const refresh = useRefreshStore();
+const tools = ref<InstanceType<typeof ReviewToolsPanel> | null>(null);
 
 // 反馈表单
 const formPerformance = ref<ReviewPerformance | null>(null);
@@ -29,11 +42,26 @@ const showReschedule = ref(false);
 const rescheduleDate = ref("");
 const rescheduleReason = ref("");
 
-const filterTab = ref<"today" | "overdue" | "all">("all");
+const filterTab = ref<"today" | "overdue" | "upcoming" | "all">("all");
 
 onMounted(() => {
+  store.filterProjectId = projectId;
   void store.loadItems();
 });
+
+watch(
+  () => refresh.versions.reviews,
+  () => {
+    void refreshAll();
+  },
+);
+
+async function refreshAll(): Promise<void> {
+  await store.loadItems();
+  if (store.selectedId !== "") {
+    await store.loadRecords();
+  }
+}
 
 watch(
   () => store.selectedId,
@@ -122,11 +150,20 @@ const filteredItems = computed(() => {
 <template>
   <main class="review-page">
     <div class="review-container">
+      <ProjectSectionTabs v-if="projectId" :items="sectionTabs"/>
       <header class="page-header">
         <div>
-          <h1>复习管理</h1>
-          <p>间隔重复复习队列。完成复习后提交反馈，系统自动计算下次复习时间。</p>
+          <h1 :class="{'page-title--compact': projectId !== ''}">{{ projectId ? "项目复习" : "复习中心" }}</h1>
+          <p v-if="projectId">当前项目的间隔重复复习队列。完成复习后提交反馈，系统自动计算下次复习时间。</p>
+          <p v-else>间隔重复复习队列。完成复习后提交反馈，系统自动计算下次复习时间。</p>
         </div>
+        <ReviewToolsPanel
+          ref="tools"
+          :selected="store.selected"
+          :records="store.records"
+          :project-id="projectId || undefined"
+          @refreshed="refreshAll"
+        />
       </header>
 
       <p v-if="store.error" class="error-banner" role="alert">{{ store.error }}</p>
@@ -138,12 +175,13 @@ const filteredItems = computed(() => {
             {key: 'all', label: '全部'},
             {key: 'today', label: '今日到期'},
             {key: 'overdue', label: '已逾期'},
+            {key: 'upcoming', label: '未来复习'},
           ]"
           :key="tab.key"
           class="filter-tab"
           :class="{'filter-tab--active': filterTab === tab.key}"
           type="button"
-          @click="setTab(tab.key as 'today' | 'overdue' | 'all')"
+          @click="setTab(tab.key as 'today' | 'overdue' | 'upcoming' | 'all')"
         >
           {{ tab.label }}
         </button>
@@ -159,7 +197,12 @@ const filteredItems = computed(() => {
 
           <p v-if="store.loading" class="panel-state">加载中…</p>
           <p v-else-if="filteredItems.length === 0" class="panel-state">
-            暂无复习项。完成学习后系统会自动创建。
+            <template v-if="filterTab === 'today'">今天没有到期复习。</template>
+            <template v-else-if="filterTab === 'overdue'">没有逾期复习，保持得不错。</template>
+            <template v-else-if="filterTab === 'upcoming'">暂无未来的复习安排。</template>
+            <template v-else>
+              还没有复习项。复习项需要手动新建（右上角「新建复习项」），或在项目内容中把内容加入复习队列后产生。
+            </template>
           </p>
 
           <ul v-else class="item-list">
@@ -205,6 +248,13 @@ const filteredItems = computed(() => {
               · {{ SCOPE_TYPE_LABELS[store.selected.scope_type] ?? store.selected.scope_type }}
               · {{ REVIEW_STATUS_LABELS[store.selected.status] ?? store.selected.status }}
             </p>
+            <router-link
+              v-if="projectId && store.selected.project_content_id"
+              class="content-link"
+              :to="`/projects/${projectId}/contents`"
+            >
+              查看项目内容
+            </router-link>
           </header>
 
           <!-- 调度状态 -->
@@ -334,8 +384,31 @@ const filteredItems = computed(() => {
           </section>
         </section>
 
-        <section v-else class="panel detail-panel panel-state">
-          左侧选择一个复习项，查看调度状态并提交反馈。
+        <section v-else class="panel detail-panel empty-detail">
+          <template v-if="store.items.length === 0">
+            <h2>还没有复习项</h2>
+            <p v-if="projectId">
+              当前项目还没有复习项。可以手动新建，或先在项目内容中把内容加入复习队列。
+            </p>
+            <p v-else>
+              复习项需要手动新建，或在项目内容中把内容加入复习队列后产生。
+            </p>
+            <div class="empty-actions">
+              <button class="pf-btn pf-btn--primary" type="button" @click="tools?.openCreate()">
+                新建复习项
+              </button>
+              <RouterLink
+                class="pf-btn pf-btn--ghost"
+                :to="projectId ? `/projects/${projectId}/contents` : '/knowledge'"
+              >
+                去添加内容
+              </RouterLink>
+            </div>
+          </template>
+          <template v-else>
+            <h2>选择复习项</h2>
+            <p>从左侧选择一项，查看调度状态并提交反馈。</p>
+          </template>
         </section>
       </div>
     </div>
@@ -350,7 +423,7 @@ const filteredItems = computed(() => {
 }
 
 .review-container {
-  max-width: 1180px;
+  max-width: var(--page-width-m);
   margin: 0 auto;
 }
 
@@ -370,6 +443,10 @@ const filteredItems = computed(() => {
   font-weight: 700;
 }
 
+.page-header h1.page-title--compact {
+  font-size: 20px;
+}
+
 .page-header p {
   max-width: 720px;
   margin: 6px 0 0;
@@ -381,10 +458,10 @@ const filteredItems = computed(() => {
 .error-banner {
   padding: 11px 14px;
   margin: 0 0 16px;
-  border: 1px solid #f7dada;
+  border: 1px solid var(--rose-line);
   border-radius: var(--radius-sm);
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 13px;
 }
 
@@ -446,6 +523,52 @@ const filteredItems = computed(() => {
   font-size: 13px;
 }
 
+.empty-detail {
+  margin: 0;
+  padding: 34px 24px;
+  text-align: center;
+}
+
+.empty-detail h2 {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.empty-detail p {
+  max-width: 52ch;
+  margin: 8px auto 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.empty-actions .pf-btn {
+  text-decoration: none;
+}
+
+.content-link {
+  display: inline-block;
+  margin-top: 6px;
+  color: var(--brand-strong);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.content-link:hover {
+  text-decoration: underline;
+}
+
 .item-list {
   display: grid;
   gap: 8px;
@@ -504,12 +627,12 @@ const filteredItems = computed(() => {
 
 .item-due--danger {
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 }
 
 .item-due--warning {
   background: var(--amber-soft);
-  color: #8a5f08;
+  color: var(--amber-ink);
 }
 
 .item-due--primary {
@@ -598,8 +721,8 @@ const filteredItems = computed(() => {
 }
 
 .action-btn--danger {
-  border-color: #f7dada;
-  color: #bf3a40;
+  border-color: var(--rose-line);
+  color: var(--rose-ink);
 }
 
 .reschedule-form {
@@ -718,13 +841,13 @@ const filteredItems = computed(() => {
 
 .form-error {
   margin: 0 0 10px;
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 12.5px;
 }
 
 .form-ok {
   margin: 0 0 10px;
-  color: #0d7a3e;
+  color: var(--green-ink);
   font-size: 12.5px;
 }
 

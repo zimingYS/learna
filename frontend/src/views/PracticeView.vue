@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import {onMounted, ref} from "vue";
+import {useRoute} from "vue-router";
 import {describeError} from "../api/http";
+import {useRefreshStore} from "../stores/refresh";
 import {
   fetchPracticeResult,
   fetchPracticeSessions,
   type PracticeResultData,
   type PracticeSession,
+  type PracticeSessionQuery,
   type PracticeStartData,
 } from "../api/practice";
 import PracticeResultPanel from "../components/practice/PracticeResult.vue";
 import PracticeRunner from "../components/practice/PracticeRunner.vue";
 import PracticeSetup from "../components/practice/PracticeSetup.vue";
 import WrongQuestionPanel from "../components/practice/WrongQuestionPanel.vue";
+import ProjectSectionTabs from "../components/projects/ProjectSectionTabs.vue";
 import {
   PRACTICE_MODE_LABELS,
   SESSION_STATUS_LABELS,
@@ -19,6 +23,14 @@ import {
 
 type Phase = "setup" | "running" | "result";
 
+const route = useRoute();
+const projectId =
+  typeof route.params.projectId === "string" ? route.params.projectId : "";
+const sectionTabs = [
+  {label: "练习", to: `/projects/${projectId}/practice`},
+  {label: "成果", to: `/projects/${projectId}/artifacts`},
+];
+const refresh = useRefreshStore();
 const phase = ref<Phase>("setup");
 const startData = ref<PracticeStartData | null>(null);
 const result = ref<PracticeResultData | null>(null);
@@ -31,7 +43,11 @@ onMounted(loadHistory);
 
 async function loadHistory(): Promise<void> {
   try {
-    const data = await fetchPracticeSessions({page: 1, page_size: 10});
+    const query: PracticeSessionQuery = {page: 1, page_size: 10};
+    if (projectId !== "") {
+      query.project_id = projectId;
+    }
+    const data = await fetchPracticeSessions(query);
     history.value = data.items;
   } catch (err: unknown) {
     error.value = describeError(err);
@@ -51,6 +67,7 @@ async function onFinished(sessionId: string): Promise<void> {
     result.value = await fetchPracticeResult(sessionId);
     phase.value = "result";
     wrongRefreshKey.value += 1;
+    refresh.invalidate("mastery", "reviews", "reports");
     await loadHistory();
   } catch (err: unknown) {
     error.value = describeError(err);
@@ -88,9 +105,10 @@ function formatDate(value: string | null): string {
 <template>
   <main class="practice-page">
     <div class="practice-container">
+      <ProjectSectionTabs v-if="projectId" :items="sectionTabs"/>
       <header class="page-header">
         <div>
-          <h1>练习</h1>
+          <h1 :class="{'page-title--compact': projectId !== ''}">练习</h1>
           <p>
             从题库抽题练习并即时判分。客观题自动判分；未审核题可用于临时练习，
             但只有已审核题的已完成练习会进入掌握度统计。
@@ -111,7 +129,7 @@ function formatDate(value: string | null): string {
         :result="result"
         @restart="restart"
       />
-      <PracticeSetup v-else @started="onStarted"/>
+      <PracticeSetup v-else :preset-project-id="projectId" @started="onStarted"/>
 
       <section v-if="phase === 'setup'" class="history-panel">
         <header class="history-head">
@@ -132,7 +150,7 @@ function formatDate(value: string | null): string {
         </ul>
       </section>
 
-      <WrongQuestionPanel :refresh-key="wrongRefreshKey"/>
+      <WrongQuestionPanel :refresh-key="wrongRefreshKey" :project-id="projectId || undefined"/>
     </div>
   </main>
 </template>
@@ -149,7 +167,7 @@ function formatDate(value: string | null): string {
   gap: 16px;
 
   width: 100%;
-  max-width: 1100px;
+  max-width: var(--page-width-m);
   margin: 0 auto;
 }
 
@@ -159,6 +177,11 @@ function formatDate(value: string | null): string {
   font-size: 28px;
   font-weight: 700;
   letter-spacing: -0.5px;
+}
+
+.page-header h1.page-title--compact {
+  font-size: 20px;
+  letter-spacing: 0;
 }
 
 .page-header p {
@@ -172,10 +195,10 @@ function formatDate(value: string | null): string {
 .error-banner {
   margin: 0;
   padding: 10px 14px;
-  border: 1px solid #f3c9cc;
+  border: 1px solid var(--rose-line-soft);
   border-radius: var(--radius-md);
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 12.5px;
 }
 

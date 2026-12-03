@@ -1,3 +1,4 @@
+import type {ContentType} from "./contents";
 import {request} from "./http";
 import type {EvidenceItem} from "./sessions";
 
@@ -139,5 +140,69 @@ export function rejectAssessment(
     url: `/mastery-assessments/${id}/reject`,
     method: "POST",
     data: reason ? {reason} : {},
+  });
+}
+/** 个人总体掌握当前快照 */
+export interface OverallMasteryItem {
+  content_id: string;
+  content_title: string;
+  content_type: ContentType;
+  latest_assessment_id: string;
+  current_level: number;
+  confidence: number;
+  evaluated_at: string;
+  assessment_method: string;
+  explanation: string | null;
+}
+
+export interface OverallMasteryListData {
+  items: OverallMasteryItem[];
+  total: number;
+}
+
+export interface OverallMasteryListQuery {
+  page?: number;
+  page_size?: number;
+}
+
+export interface OverallMasteryHistoryItem {
+  id: string;
+  system_level: number;
+  confidence: number;
+  assessment_method: string;
+  evidence_cutoff_at: string;
+  explanation: string | null;
+  evaluated_at: string;
+}
+
+export interface OverallMasteryDetailData {
+  current: OverallMasteryItem | null;
+  history: OverallMasteryHistoryItem[];
+}
+
+export function fetchOverallMastery(
+  query: OverallMasteryListQuery = {},
+): Promise<OverallMasteryListData> {
+  return request<OverallMasteryListData>({
+    url: "/overall-mastery",
+    method: "GET",
+    params: query,
+  });
+}
+
+export function fetchOverallMasteryDetail(
+  contentId: string,
+): Promise<OverallMasteryDetailData> {
+  return request<OverallMasteryDetailData>({
+    url: `/overall-mastery/${contentId}`,
+    method: "GET",
+  });
+}
+
+/** 手动重算：追加一条 OverallMasteryAssessment 并更新快照 */
+export function evaluateOverallMastery(contentId: string): Promise<OverallMasteryItem> {
+  return request<OverallMasteryItem>({
+    url: `/overall-mastery/${contentId}/evaluate`,
+    method: "POST",
   });
 }

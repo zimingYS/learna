@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import {computed, onBeforeUnmount, onMounted, ref} from "vue";
+import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {RouterLink, RouterView, useRoute, useRouter} from "vue-router";
+import GlobalSearch from "./components/ui/GlobalSearch.vue";
+import NotificationBell from "./components/ui/NotificationBell.vue";
 import {useAuthStore} from "./stores/auth.ts";
 
 const authStore = useAuthStore();
@@ -10,61 +12,41 @@ const router = useRouter();
 
 // 侧栏导航：图标路径与 docs/产品需求/设计稿/UI概念图-首页仪表盘.png 保持同一线性风格
 const navItems: { to: string; label: string; paths: string[] }[] = [
-  { to: "/dashboard", label: "首页", paths: ["m3 10.5 9-7 9 7", "M5 9.5V20h14V9.5"] },
+  {to: "/dashboard", label: "首页", paths: ["m3 10.5 9-7 9 7", "M5 9.5V20h14V9.5"]},
   {
     to: "/projects",
-    label: "学习项目",
+    label: "我的项目",
     paths: [
       "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
     ],
   },
   {
-    to: "/contents",
-    label: "学习内容",
-    paths: ["M12 3 3 8l9 5 9-5-9-5Z", "M3 14l9 5 9-5"],
-  },
-  {
-    to: "/roadmaps",
-    label: "规划工作台",
-    paths: ["m9 4 6 2 6-2v12l-6 2-6-2-6 2V6Z", "M9 4v12M15 6v12"],
-  },
-  {
-    to: "/sessions",
-    label: "学习活动",
-    paths: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z", "M12 7.5V12l3 2"],
-  },
-  {
-    to: "/mastery",
-    label: "掌握度评价",
-    paths: ["M4 19h16", "m6 15 4-4 3 3 5-6"],
-  },
-  {
-    to: "/reviews",
-    label: "复习管理",
-    paths: ["M3 12a9 9 0 1 0 9-9", "M3 4v5h5", "M12 8v4l3 2"],
-  },
-  {
-    to: "/questions",
-    label: "题库",
-    paths: ["M4 5h16v14H4Z", "M8 9h8M8 13h6"],
-  },
-  {
-    to: "/practice",
-    label: "练习",
-    paths: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z", "M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z", "M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"],
-  },
-  {
-    to: "/artifacts",
-    label: "成果档案",
-    paths: ["M3 7l9-4 9 4-9 4-9-4Z", "M3 7v10l9 4 9-4V7", "M12 11v10"],
-  },
-  {
-    to: "/plans",
-    label: "学习计划",
+    to: "/today",
+    label: "今日计划",
     paths: [
       "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z",
       "M8 3v4M16 3v4M4 10h16",
     ],
+  },
+  {
+    to: "/reviews",
+    label: "复习中心",
+    paths: ["M3 12a9 9 0 1 0 9-9", "M3 4v5h5", "M12 8v4l3 2"],
+  },
+  {
+    to: "/knowledge",
+    label: "知识库",
+    paths: ["M12 3 3 8l9 5 9-5-9-5Z", "M3 14l9 5 9-5"],
+  },
+  {
+    to: "/sessions",
+    label: "学习记录",
+    paths: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z", "M12 7.5V12l3 2"],
+  },
+  {
+    to: "/reports",
+    label: "数据分析",
+    paths: ["M6 20v-6M12 20V6M18 20v-9", "M3 20h18"],
   },
   {
     to: "/life",
@@ -73,7 +55,7 @@ const navItems: { to: string; label: string; paths: string[] }[] = [
   },
   {
     to: "/ai",
-    label: "AI 分析",
+    label: "AI 助手",
     paths: [
       "M12 3.5 13.9 8.6 19 10.5l-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9Z",
       "M18.5 15.5l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7Z",
@@ -81,10 +63,9 @@ const navItems: { to: string; label: string; paths: string[] }[] = [
   },
   {
     to: "/proposals",
-    label: "AI 提案",
+    label: "提案中心",
     paths: ["M9 11l3 3L22 4", "M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"],
   },
-  { to: "/reports", label: "报告", paths: ["M6 20v-6M12 20V6M18 20v-9", "M3 20h18"] },
   {
     to: "/settings",
     label: "设置",
@@ -95,12 +76,39 @@ const navItems: { to: string; label: string; paths: string[] }[] = [
   },
 ];
 
-const pageTitle = computed(() => (route.meta.title as string | undefined) ?? "工作台");
+const secondaryNavItems: { to: string; label: string; paths: string[] }[] = [
+  {
+    to: "/questions",
+    label: "题库",
+    paths: ["M4 5h16v14H4Z", "M8 9h8M8 13h6"],
+  },
+  {
+    to: "/question-sets",
+    label: "题组",
+    paths: ["M5 4h14v16H5Z", "M8 8h8M8 12h8M8 16h5"],
+  },
+  {
+    to: "/practice",
+    label: "练习中心",
+    paths: ["M4 19.5V5a2 2 0 0 1 2-2h13.5", "M4 19.5A1.5 1.5 0 0 0 5.5 21H20", "M8 7h8M8 11h6"],
+  },
+  {
+    to: "/artifacts",
+    label: "全部成果",
+    paths: ["M3 7l9-4 9 4-9 4-9-4Z", "M3 7v10l9 4 9-4V7", "M12 11v10"],
+  },
+  {
+    to: "/overall-mastery",
+    label: "个人总体掌握",
+    paths: ["M4 19h16", "M7 16l3-5 3 3 4-7", "M4 4v15"],
+  },
+];
 
 const displayName = computed(() => authStore.user?.display_name ?? "");
 
 const initial = computed(() => displayName.value.trim().slice(0, 1).toUpperCase() || "L");
 
+const navigationOpen = ref(false);
 const menuOpen = ref(false);
 const accountRef = ref<HTMLElement | null>(null);
 
@@ -110,8 +118,30 @@ function handleDocumentClick(event: MouseEvent): void {
   }
 }
 
-onMounted(() => document.addEventListener("click", handleDocumentClick));
-onBeforeUnmount(() => document.removeEventListener("click", handleDocumentClick));
+function handleDocumentKeydown(event: KeyboardEvent): void {
+  if (event.key === "Escape") {
+    navigationOpen.value = false;
+    menuOpen.value = false;
+  }
+}
+
+watch(
+  () => route.fullPath,
+  () => {
+    navigationOpen.value = false;
+    menuOpen.value = false;
+  },
+);
+
+onMounted(() => {
+  document.addEventListener("click", handleDocumentClick);
+  window.addEventListener("keydown", handleDocumentKeydown);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener("click", handleDocumentClick);
+  window.removeEventListener("keydown", handleDocumentKeydown);
+});
 
 async function handleLogout(): Promise<void> {
   menuOpen.value = false;
@@ -124,7 +154,7 @@ async function handleLogout(): Promise<void> {
   <div class="layout" :class="{ 'layout--blank': route.meta.blank }">
     <template v-if="!route.meta.blank">
       <aside class="sidebar">
-        <RouterLink class="brand" to="/dashboard">
+        <RouterLink class="brand" to="/dashboard" aria-label="Learna 首页">
           <span class="brand-mark">
             <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
                  stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
@@ -135,8 +165,45 @@ async function handleLogout(): Promise<void> {
           <span class="brand-name">Learna</span>
         </RouterLink>
 
-        <nav class="sidebar-nav">
+        <button
+          class="nav-toggle"
+          type="button"
+          aria-controls="global-navigation"
+          :aria-expanded="navigationOpen"
+          @click="navigationOpen = !navigationOpen"
+        >
+          {{ navigationOpen ? "收起导航" : "打开导航" }}
+        </button>
+
+        <nav
+          id="global-navigation"
+          class="sidebar-nav"
+          :class="{'sidebar-nav--open': navigationOpen}"
+          aria-label="全局导航"
+        >
           <RouterLink v-for="item in navItems" :key="item.to" :to="item.to">
+            <svg
+              aria-hidden="true"
+              class="nav-icon"
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.7"
+              viewBox="0 0 24 24"
+            >
+              <path v-for="path in item.paths" :key="path" :d="path"/>
+            </svg>
+            <span>{{ item.label }}</span>
+          </RouterLink>
+
+          <p class="nav-section-label">知识资产</p>
+          <RouterLink
+            v-for="item in secondaryNavItems"
+            :key="item.to"
+            class="sidebar-nav-secondary"
+            :to="item.to"
+          >
             <svg
               aria-hidden="true"
               class="nav-icon"
@@ -154,16 +221,6 @@ async function handleLogout(): Promise<void> {
         </nav>
 
         <div class="sidebar-foot">
-          <div class="quote-card">
-            <svg aria-hidden="true" class="quote-icon" fill="none" stroke="currentColor"
-                 stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
-                 viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="4"/>
-              <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
-            </svg>
-            <p>持续学习，<br>遇见更好的自己</p>
-          </div>
-
           <div v-if="authStore.isLoggedIn" class="account-chip">
             <span class="chip-avatar">{{ initial }}</span>
             <span class="chip-name">{{ displayName }}</span>
@@ -177,16 +234,14 @@ async function handleLogout(): Promise<void> {
     <div class="main">
       <template v-if="!route.meta.blank">
         <header class="topbar">
-          <p class="crumb">
-            <span class="crumb-root">工作台</span>
-            <span aria-hidden="true" class="crumb-sep">/</span>
-            <strong>{{ pageTitle }}</strong>
-          </p>
+          <GlobalSearch/>
 
           <div class="top-actions">
+            <NotificationBell/>
             <div ref="accountRef" class="account">
               <button
                 :aria-expanded="menuOpen"
+                aria-label="账户菜单"
                 aria-haspopup="menu"
                 class="avatar-btn"
                 type="button"
@@ -216,7 +271,9 @@ async function handleLogout(): Promise<void> {
       </template>
 
       <main class="content" :class="{ 'content--blank': route.meta.blank }">
-        <RouterView/>
+        <div class="page-frame" :class="{ 'page-frame--blank': route.meta.blank }">
+          <RouterView/>
+        </div>
       </main>
     </div>
   </div>
@@ -242,11 +299,11 @@ async function handleLogout(): Promise<void> {
   flex-shrink: 0;
   flex-direction: column;
 
-  width: 236px;
+  width: 224px;
   height: 100vh;
-  padding: 22px 14px 16px;
+  padding: 24px 14px 18px;
 
-  border-right: 1px solid var(--line);
+  border-right: 1px solid rgb(233 238 247 / 80%);
   background: var(--surface);
   overflow-y: auto;
 }
@@ -270,47 +327,50 @@ async function handleLogout(): Promise<void> {
   align-items: center;
   justify-content: center;
 
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
 
-  border-radius: 10px;
+  border-radius: var(--radius-control);
 
-  background: linear-gradient(140deg, #6d6df6, var(--brand));
-  box-shadow: 0 6px 14px -6px rgb(79 70 229 / 55%);
-  color: #fff;
+  background: transparent;
+  color: var(--brand);
 }
 
 .brand-mark svg {
-  width: 19px;
-  height: 19px;
+  width: 24px;
+  height: 24px;
 }
 
 .brand-name {
   font-size: 19px;
-  font-weight: 750;
+  font-weight: var(--weight-bold);
   letter-spacing: -0.4px;
+}
+
+.nav-toggle {
+  display: none;
 }
 
 .sidebar-nav {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .sidebar-nav a {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
 
-  min-height: 42px;
-  padding: 0 12px;
+  min-height: 44px;
+  padding: 0 13px;
 
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
 
   color: var(--ink-2);
-  font-size: 13.5px;
-  font-weight: 500;
+  font-size: var(--text-body-sm);
+  font-weight: var(--weight-medium);
   text-decoration: none;
 
   transition: background-color 0.18s var(--ease), color 0.18s var(--ease);
@@ -325,15 +385,29 @@ async function handleLogout(): Promise<void> {
   opacity: 0.78;
 }
 
+.nav-section-label {
+  margin: 14px 13px 4px;
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.6px;
+}
+
+.sidebar-nav a.sidebar-nav-secondary {
+  min-height: var(--control-height-secondary);
+  margin-left: 12px;
+  font-size: var(--text-caption);
+}
+
 .sidebar-nav a:hover {
   background: var(--surface-muted);
-  color: var(--brand);
+  color: var(--ink-1);
 }
 
 .sidebar-nav a.router-link-active {
   background: var(--brand-soft);
-  color: var(--brand);
-  font-weight: 600;
+  color: var(--brand-strong);
+  font-weight: var(--weight-semibold);
 }
 
 .sidebar-nav a.router-link-active .nav-icon {
@@ -352,26 +426,6 @@ async function handleLogout(): Promise<void> {
   padding-top: 14px;
 }
 
-.quote-card {
-  padding: 14px;
-  border-radius: var(--radius-md);
-  background: linear-gradient(150deg, #fafaff, #f2f0ff);
-  color: var(--ink-3);
-}
-
-.quote-icon {
-  width: 18px;
-  height: 18px;
-  margin-bottom: 8px;
-  color: #f0b429;
-}
-
-.quote-card p {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.7;
-}
-
 .account-chip {
   display: flex;
   align-items: center;
@@ -379,7 +433,7 @@ async function handleLogout(): Promise<void> {
 
   padding: 6px 8px;
 
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
 
   background: var(--surface-muted);
 }
@@ -396,18 +450,18 @@ async function handleLogout(): Promise<void> {
   border-radius: 50%;
 
   background: var(--brand-soft);
-  color: var(--brand);
+  color: var(--brand-strong);
 
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--text-micro);
+  font-weight: var(--weight-bold);
 }
 
 .chip-name {
   overflow: hidden;
 
   color: var(--ink-2);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -415,13 +469,13 @@ async function handleLogout(): Promise<void> {
 .chip-login {
   padding: 8px 10px;
 
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
 
   background: var(--brand-soft);
-  color: var(--brand);
+  color: var(--brand-strong);
 
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--text-list);
+  font-weight: var(--weight-semibold);
   text-decoration: none;
 }
 
@@ -437,12 +491,12 @@ async function handleLogout(): Promise<void> {
   min-width: 0;
   min-height: 100vh;
 
-  background: var(--canvas-grad);
+  background: var(--canvas);
 }
 
 .topbar {
   position: sticky;
-  z-index: 20;
+  z-index: var(--z-sticky);
   top: 0;
 
   display: flex;
@@ -451,35 +505,15 @@ async function handleLogout(): Promise<void> {
   justify-content: space-between;
   gap: 20px;
 
-  min-height: 62px;
-  padding: 14px 36px 12px;
+  min-height: 66px;
+  padding: 16px 40px 12px;
 
-  background: rgb(249 250 255 / 72%);
-  backdrop-filter: blur(12px);
-}
-
-.crumb {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-
-  margin: 0;
-
-  color: var(--ink-3);
-  font-size: 13px;
-}
-
-.crumb-sep {
-  color: var(--ink-4);
-}
-
-.crumb strong {
-  color: var(--ink-1);
-  font-weight: 600;
+  background: var(--canvas);
 }
 
 .top-actions {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 10px;
 }
@@ -493,13 +527,13 @@ async function handleLogout(): Promise<void> {
   align-items: center;
   gap: 6px;
 
-  height: 36px;
+  height: var(--control-height-default);
   padding: 0 10px 0 4px;
 
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
 
-  background: #fff;
+  background: var(--surface);
   cursor: pointer;
 
   transition: border-color 0.18s var(--ease), box-shadow 0.18s var(--ease);
@@ -520,22 +554,22 @@ async function handleLogout(): Promise<void> {
 
   border-radius: 50%;
 
-  background: linear-gradient(140deg, #7d7cf8, var(--brand));
+  background: var(--brand-strong);
   color: #fff;
 
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--text-micro);
+  font-weight: var(--weight-bold);
 }
 
 .chevron {
   width: 13px;
   height: 13px;
-  color: var(--ink-4);
+  color: var(--ink-3);
 }
 
 .account-menu {
   position: absolute;
-  z-index: 30;
+  z-index: var(--z-dropdown);
   top: calc(100% + 8px);
   right: 0;
 
@@ -543,17 +577,17 @@ async function handleLogout(): Promise<void> {
   padding: 12px;
 
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-modal);
 
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--shadow-md);
 }
 
 .menu-name {
   margin: 0;
   color: var(--ink-1);
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--text-list);
+  font-weight: var(--weight-semibold);
 }
 
 .menu-mail {
@@ -561,8 +595,8 @@ async function handleLogout(): Promise<void> {
 
   margin: 3px 0 10px;
 
-  color: var(--ink-4);
-  font-size: 12px;
+  color: var(--ink-3);
+  font-size: var(--text-micro);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -572,13 +606,13 @@ async function handleLogout(): Promise<void> {
   padding: 8px 10px;
 
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 
   background: transparent;
-  color: var(--rose);
+  color: var(--rose-ink);
 
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--text-list);
+  font-weight: var(--weight-semibold);
   text-align: left;
   cursor: pointer;
 
@@ -605,7 +639,17 @@ async function handleLogout(): Promise<void> {
 
   min-width: 0;
   min-height: 0;
-  padding: 26px 36px 52px;
+  padding: 24px 40px 56px;
+}
+
+.page-frame {
+  width: 100%;
+  max-width: var(--page-width-l);
+  margin: 0 auto;
+}
+
+.page-frame--blank {
+  max-width: none;
 }
 
 .content--blank {
@@ -627,11 +671,11 @@ async function handleLogout(): Promise<void> {
   }
 
   .topbar {
-    padding: 12px 20px 0;
+    padding: 14px 24px 8px;
   }
 
   .content {
-    padding: 22px 20px 40px;
+    padding: 20px 24px 44px;
   }
 }
 
@@ -643,7 +687,7 @@ async function handleLogout(): Promise<void> {
   .sidebar {
     position: static;
 
-    flex-direction: row;
+    flex-flow: row wrap;
     align-items: center;
     gap: 8px;
 
@@ -657,7 +701,7 @@ async function handleLogout(): Promise<void> {
   }
 
   .brand {
-    height: auto;
+    height: 44px;
     padding: 0;
     margin: 0;
   }
@@ -667,35 +711,77 @@ async function handleLogout(): Promise<void> {
     display: none;
   }
 
+  .nav-toggle {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    margin-left: auto;
+    padding: 0 14px;
+
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-control);
+
+    background: var(--surface);
+    color: var(--ink-2);
+    font-size: var(--text-caption);
+    font-weight: var(--weight-semibold);
+    cursor: pointer;
+  }
+
+  .nav-toggle:hover,
+  .nav-toggle[aria-expanded="true"] {
+    background: var(--brand-soft);
+    color: var(--brand-strong);
+  }
+
   .sidebar-nav {
-    flex-direction: row;
-    gap: 2px;
-
-    min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .sidebar-nav::-webkit-scrollbar {
     display: none;
+    flex: 0 0 100%;
+    order: 3;
+    gap: 4px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
   }
 
-  .sidebar-nav a {
-    flex-shrink: 0;
-    min-height: 36px;
-    padding: 0 10px;
+  .sidebar-nav--open {
+    display: flex;
+  }
 
-    font-size: 12.5px;
+  .sidebar-nav a,
+  .sidebar-nav a.sidebar-nav-secondary {
+    min-height: 44px;
+    padding: 0 13px;
+    font-size: var(--text-body-sm);
+  }
+
+  .nav-section-label {
+    margin-top: 10px;
   }
 
   .topbar {
+    gap: 12px;
     min-height: 52px;
     padding: 10px 16px 0;
+  }
+
+  .top-actions {
+    gap: 8px;
+  }
+
+  .avatar-btn {
+    width: 44px;
+    height: 44px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .chevron {
+    display: none;
   }
 
   .content {
     padding: 16px 16px 32px;
   }
-
 }
 </style>

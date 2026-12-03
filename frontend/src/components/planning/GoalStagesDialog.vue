@@ -206,7 +206,7 @@ async function handleSubmit(): Promise<void> {
   border: 1px solid var(--line-strong);
   border-radius: 7px;
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 
   font-family: inherit;

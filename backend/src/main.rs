@@ -4,6 +4,7 @@ use backend::app_state::AppState;
 use backend::config::AppConfig;
 use backend::infrastructure::ai_client::AiClient;
 use backend::infrastructure::database;
+use backend::infrastructure::storage::LocalStorage;
 use backend::infrastructure::telemetry::init_tracing;
 use backend::router::routes;
 use backend::shared::{AppError, AppResult};
@@ -30,10 +31,21 @@ async fn main() -> AppResult<()> {
         cfg.ai_service_token.clone(),
     )?;
 
+    // 创建本地存储
+    let storage = match cfg.storage_provider.as_str() {
+        "local" => Arc::new(LocalStorage::new(cfg.storage_root_dir.clone())),
+        other => {
+            return Err(AppError::Internal(format!(
+                "unsupported STORAGE_PROVIDER: {other}"
+            )));
+        }
+    };
+
     let state = AppState {
         db,
         config: Arc::new(cfg),
         ai_client,
+        storage,
     };
 
     // 路由

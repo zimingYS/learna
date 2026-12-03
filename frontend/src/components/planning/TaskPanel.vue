@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import {computed, ref} from "vue";
+import {computed, ref, watch} from "vue";
 import type {TaskItem, TaskStatus} from "../../api/planning";
+import {fetchTaskContents} from "../../api/taskContents";
 import {usePlanningStore} from "../../stores/planning";
 import {formatDateTime} from "../../lib/datetime";
 import ModalDialog from "../ui/ModalDialog.vue";
@@ -15,6 +16,10 @@ import {
   taskStatusTargets,
 } from "../../views/planning/planning-rules";
 
+const props = defineProps<{ showContents?: boolean; showSchedule?: boolean }>();
+
+const emit = defineEmits<{ openContents: [task: TaskItem]; schedule: [task: TaskItem] }>();
+
 const store = usePlanningStore();
 
 const formOpen = ref(false);
@@ -22,6 +27,34 @@ const editing = ref<TaskItem | null>(null);
 const dependencyTask = ref<TaskItem | null>(null);
 const dependenciesOpen = ref(false);
 const pendingDelete = ref<TaskItem | null>(null);
+const contentCounts = ref<Record<string, number>>({});
+
+// 只对当前页任务各取一次计数，避免为整个项目拉取全部任务-内容关系。
+async function loadContentCounts(): Promise<void> {
+  const projectId = store.projectId;
+  if (!projectId) {
+    return;
+  }
+
+  const pending = store.tasks.filter((task) => contentCounts.value[task.id] === undefined);
+  await Promise.allSettled(
+    pending.map(async (task) => {
+      try {
+        contentCounts.value[task.id] = (await fetchTaskContents(projectId, task.id)).total;
+      } catch {
+        contentCounts.value[task.id] = 0;
+      }
+    }),
+  );
+}
+
+watch(
+  () => [store.projectId, store.tasks] as const,
+  () => {
+    void loadContentCounts();
+  },
+  {immediate: true},
+);
 
 const stageNames = computed(() => {
   const map = new Map<string, string>();
@@ -179,6 +212,22 @@ function ownerLabel(task: TaskItem): string {
             </option>
           </select>
 
+          <button
+            v-if="props.showSchedule"
+            class="link-btn"
+            type="button"
+            @click="emit('schedule', task)"
+          >
+            安排今日
+          </button>
+          <button
+            v-if="props.showContents"
+            class="link-btn"
+            type="button"
+            @click="emit('openContents', task)"
+          >
+            关联内容{{ contentCounts[task.id] === undefined ? "" : `（${contentCounts[task.id]}）` }}
+          </button>
           <button class="link-btn" type="button" @click="openDependencies(task)">依赖</button>
           <button class="link-btn" type="button" @click="openEdit(task)">编辑</button>
           <button class="link-btn link-btn--danger" type="button" @click="pendingDelete = task">
@@ -314,7 +363,7 @@ function ownerLabel(task: TaskItem): string {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 
-  background: #fff;
+  background: var(--surface);
 }
 
 .status-tabs {
@@ -394,7 +443,7 @@ function ownerLabel(task: TaskItem): string {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 
-  background: #fff;
+  background: var(--surface);
 }
 
 .task-main {
@@ -433,7 +482,7 @@ function ownerLabel(task: TaskItem): string {
 
 .priority--5 {
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 }
 
 .task-title {
@@ -450,7 +499,7 @@ function ownerLabel(task: TaskItem): string {
 
 .task-desc {
   margin: 0;
-  color: #6f7a8d;
+  color: var(--ink-4);
   font-size: 12px;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -482,7 +531,7 @@ function ownerLabel(task: TaskItem): string {
 
 .due-chip--overdue {
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
 }
 
 .task-actions {
@@ -499,7 +548,7 @@ function ownerLabel(task: TaskItem): string {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 
   font-family: inherit;
@@ -523,7 +572,7 @@ function ownerLabel(task: TaskItem): string {
 }
 
 .link-btn--danger {
-  color: #bf3a40;
+  color: var(--rose-ink);
 }
 
 .pagination-footer {
@@ -559,7 +608,7 @@ function ownerLabel(task: TaskItem): string {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
 
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-2);
 
   font-size: 12px;

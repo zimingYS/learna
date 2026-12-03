@@ -13,6 +13,7 @@ const props = defineProps<{
   loading: boolean;
   projects: ProjectItem[];
   selectedId: string;
+  locked?: boolean;
 }>();
 
 const emit = defineEmits<{select: [id: string]}>();
@@ -39,6 +40,7 @@ function barHeight(minutes: number): number {
         <p>时间投入、任务完成与当前路线阶段</p>
       </div>
       <select
+        v-if="!locked"
         class="pf-input project-select"
         :value="selectedId"
         @change="emit('select', ($event.target as HTMLSelectElement).value)"
@@ -76,8 +78,9 @@ function barHeight(minutes: number): number {
       </div>
 
       <div class="trend-block">
-        <h3>每日投入</h3>
-        <div class="bars">
+        <h3>时间投入趋势</h3>
+        <p v-if="maxSeriesMinutes(data.daily_series) === 0" class="muted">区间内暂无项目学习记录，暂不绘制趋势图。</p>
+        <div v-else class="bars">
           <div v-for="point in data.daily_series" :key="point.date" class="bar-column">
             <div class="bar-track">
               <div

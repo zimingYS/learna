@@ -52,6 +52,7 @@ export interface ProposalListData {
 
 export interface ProposalQuery {
   status?: ProposalStatus;
+  project_id?: string;
   page?: number;
   page_size?: number;
 }
@@ -79,6 +80,9 @@ export interface ProposeResult {
 
 // ==================== API ====================
 
+// AI 生成提案是一次同步模型往返；后端 ai-service 超时为 90s，前端留 10s 余量。
+const PROPOSAL_TIMEOUT_MS = 100_000;
+
 export function fetchProposals(query: ProposalQuery = {}): Promise<ProposalListData> {
   return request<ProposalListData>({url: "/proposals", method: "GET", params: query});
 }
@@ -92,6 +96,7 @@ export function proposePlanAdjustment(input: ProposeRequest = {}): Promise<Propo
     url: "/ai/plans/propose",
     method: "POST",
     data: input,
+    timeout: PROPOSAL_TIMEOUT_MS,
   });
 }
 

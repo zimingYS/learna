@@ -6,7 +6,7 @@ use chrono::{Days, FixedOffset, NaiveDate, Utc};
 use uuid::Uuid;
 
 use super::dto::RangeQuery;
-use crate::shared::{AppError, AppResult};
+use crate::shared::{AppError, AppResult, TimeGranularity};
 
 pub const TIMEZONE: &str = "Asia/Shanghai";
 pub const DEFAULT_RANGE_DAYS: i64 = 7;
@@ -35,6 +35,14 @@ pub fn resolve_range(query: &RangeQuery) -> AppResult<ResolvedRange> {
     }
 
     Ok(ResolvedRange { from, to })
+}
+
+pub fn parse_granularity(value: Option<&str>) -> AppResult<TimeGranularity> {
+    let Some(raw) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(TimeGranularity::Day);
+    };
+    TimeGranularity::parse(raw)
+        .map_err(|_| AppError::Validation("granularity 只支持 day / week / month".to_string()))
 }
 
 pub fn parse_project_id(value: Option<&str>) -> AppResult<Uuid> {
@@ -67,6 +75,7 @@ mod tests {
         RangeQuery {
             from: Some(from.to_string()),
             to: Some(to.to_string()),
+            granularity: None,
         }
     }
 
@@ -82,6 +91,7 @@ mod tests {
         let query = RangeQuery {
             from: None,
             to: Some("2026-11-30".to_string()),
+            granularity: None,
         };
         let resolved = resolve_range(&query).unwrap();
         assert_eq!(resolved.to.to_string(), "2026-11-30");
@@ -104,6 +114,20 @@ mod tests {
     fn rejects_over_365_days() {
         assert!(resolve_range(&range("2023-01-01", "2024-01-02")).is_err());
         assert!(resolve_range(&range("2025-01-01", "2025-12-31")).is_ok());
+    }
+
+    #[test]
+    fn granularity_defaults_to_day_and_validates() {
+        assert_eq!(parse_granularity(None).unwrap(), TimeGranularity::Day);
+        assert_eq!(
+            parse_granularity(Some("week")).unwrap(),
+            TimeGranularity::Week
+        );
+        assert_eq!(
+            parse_granularity(Some("month")).unwrap(),
+            TimeGranularity::Month
+        );
+        assert!(parse_granularity(Some("year")).is_err());
     }
 
     #[test]

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {onMounted, ref, watch} from "vue";
+import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
+import {useRoute} from "vue-router";
 import {
   fetchContentAnalysis,
   fetchDashboard,
@@ -7,6 +8,7 @@ import {
   fetchPlanAnalysis,
   fetchProjectAnalysis,
   fetchReviewLoad,
+  type AnalyticsGranularity,
   type AnalyticsRangeQuery,
   type ContentAnalysisData,
   type DashboardData,
@@ -26,8 +28,17 @@ import ReviewLoadPanel from "../components/report/ReviewLoadPanel.vue";
 
 const from = ref("");
 const to = ref("");
+const granularity = ref<AnalyticsGranularity>("day");
+const route = useRoute();
+const routeProjectId =
+  typeof route.params.projectId === "string" ? route.params.projectId : "";
 const projects = ref<ProjectItem[]>([]);
-const selectedProjectId = ref("");
+const selectedProjectId = ref(routeProjectId);
+
+const isProjectView = computed(() => routeProjectId !== "");
+const inProgressProjectCount = computed(
+  () => projects.value.filter((project) => project.status === "active").length,
+);
 
 const dashboard = ref<DashboardData | null>(null);
 const dashboardLoading = ref(false);
@@ -50,6 +61,7 @@ onMounted(async () => {
     loadReviewLoad(),
     loadPlanAnalysis(),
     loadLifeAnalysis(),
+    ...(routeProjectId !== "" ? [loadProject(routeProjectId), loadContent(routeProjectId)] : []),
   ]);
 });
 
@@ -62,10 +74,11 @@ watch(selectedProjectId, async (id) => {
   await Promise.all([loadProject(id), loadContent(id)]);
 });
 
-function rangeQuery(): AnalyticsRangeQuery {
+function rangeQuery(includeGranularity = true): AnalyticsRangeQuery {
   return {
     from: from.value || undefined,
     to: to.value || undefined,
+    granularity: includeGranularity ? granularity.value : undefined,
   };
 }
 
@@ -114,6 +127,23 @@ async function loadContent(id: string): Promise<void> {
   }
 }
 
+let rangeTimer: ReturnType<typeof setTimeout> | undefined;
+
+watch([from, to, granularity], () => {
+  if (rangeTimer !== undefined) {
+    clearTimeout(rangeTimer);
+  }
+  rangeTimer = setTimeout(() => {
+    void applyRange();
+  }, 400);
+});
+
+onBeforeUnmount(() => {
+  if (rangeTimer !== undefined) {
+    clearTimeout(rangeTimer);
+  }
+});
+
 async function applyRange(): Promise<void> {
   await Promise.all([loadDashboard(), loadReviewLoad(), loadPlanAnalysis(), loadLifeAnalysis()]);
   if (selectedProjectId.value !== "") {
@@ -148,7 +178,7 @@ async function loadPlanAnalysis(): Promise<void> {
 async function loadLifeAnalysis(): Promise<void> {
   lifeLoading.value = true;
   try {
-    lifeData.value = await fetchLifeAnalysis(rangeQuery());
+    lifeData.value = await fetchLifeAnalysis(rangeQuery(false));
   } catch (err: unknown) {
     error.value = describeError(err);
     lifeData.value = null;
@@ -167,9 +197,13 @@ function selectProject(id: string): void {
     <div class="reports-container">
       <header class="page-header">
         <div>
-          <h1>报告</h1>
-          <p>
-            只读统计：学习时长、按日趋势、项目投入与任务/阶段进度、内容掌握分布。
+          <h1 :class="{'page-title--compact': isProjectView}">{{ isProjectView ? "项目分析" : "数据分析" }}</h1>
+          <p v-if="isProjectView">
+            只读统计：当前项目的时间投入、任务与阶段进度、内容掌握分布与薄弱项。
+            时区固定为 Asia/Shanghai；默认最近 7 天，最长 365 天。
+          </p>
+          <p v-else>
+            只读统计：学习时长、按日 / 按周 / 按月趋势、项目投入与任务/阶段进度、内容掌握分布。
             时区固定为 Asia/Shanghai；默认最近 7 天，最长 365 天。
           </p>
         </div>
@@ -186,11 +220,24 @@ function selectProject(id: string): void {
           <span>结束</span>
           <input v-model="to" class="pf-input" type="date" :min="from || undefined">
         </label>
+        <label class="date-field">
+          <span>粒度</span>
+          <select v-model="granularity" class="pf-input">
+            <option value="day">按日</option>
+            <option value="week">按周</option>
+            <option value="month">按月</option>
+          </select>
+        </label>
         <button class="pf-btn pf-btn--ghost" type="button" @click="applyRange">应用区间</button>
         <span class="filter-hint">留空则默认最近 7 天</span>
       </section>
 
-      <DashboardPanel :data="dashboard" :loading="dashboardLoading"/>
+      <DashboardPanel
+        v-if="!isProjectView"
+        :data="dashboard"
+        :loading="dashboardLoading"
+        :in-progress-count="inProgressProjectCount"
+      />
 
       <div class="analysis-grid">
         <ProjectPanel
@@ -198,6 +245,7 @@ function selectProject(id: string): void {
           :loading="projectLoading"
           :projects="projects"
           :selected-id="selectedProjectId"
+          :locked="isProjectView"
           @select="selectProject"
         />
         <ContentPanel
@@ -205,13 +253,14 @@ function selectProject(id: string): void {
           :loading="contentLoading"
           :projects="projects"
           :selected-id="selectedProjectId"
+          :locked="isProjectView"
           @select="selectProject"
         />
       </div>
 
-      <ReviewLoadPanel :data="reviewLoad" :loading="reviewLoading"/>
-      <PlanAnalysisPanel :data="planData" :loading="planLoading"/>
-      <LifePanel :data="lifeData" :loading="lifeLoading"/>
+      <ReviewLoadPanel v-if="!isProjectView" :data="reviewLoad" :loading="reviewLoading"/>
+      <PlanAnalysisPanel v-if="!isProjectView" :data="planData" :loading="planLoading"/>
+      <LifePanel v-if="!isProjectView" :data="lifeData" :loading="lifeLoading"/>
     </div>
   </main>
 </template>
@@ -228,7 +277,7 @@ function selectProject(id: string): void {
   gap: 16px;
 
   width: 100%;
-  max-width: 1240px;
+  max-width: var(--page-width-l);
   margin: 0 auto;
 }
 
@@ -238,6 +287,11 @@ function selectProject(id: string): void {
   font-size: 28px;
   font-weight: 700;
   letter-spacing: -0.5px;
+}
+
+.page-header h1.page-title--compact {
+  font-size: 20px;
+  letter-spacing: 0;
 }
 
 .page-header p {
@@ -251,10 +305,10 @@ function selectProject(id: string): void {
 .error-banner {
   margin: 0;
   padding: 10px 14px;
-  border: 1px solid #f3c9cc;
+  border: 1px solid var(--rose-line-soft);
   border-radius: var(--radius-md);
   background: var(--rose-soft);
-  color: #bf3a40;
+  color: var(--rose-ink);
   font-size: 12.5px;
 }
 

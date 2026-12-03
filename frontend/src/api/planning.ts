@@ -525,3 +525,34 @@ export async function deleteDependency(
     method: "DELETE",
   });
 }
+// ---------------------------------------------------------------------------
+// 项目列表批量任务摘要
+// ---------------------------------------------------------------------------
+
+export interface TaskSummaryNext {
+  id: string;
+  title: string;
+  status: TaskStatus;
+  priority: number;
+  due_at: string | null;
+  estimated_minutes: number | null;
+}
+
+export interface TaskSummaryItem {
+  project_id: string;
+  total: number;
+  done: number;
+  next_task: TaskSummaryNext | null;
+}
+
+export interface TaskSummaryListData {
+  items: TaskSummaryItem[];
+}
+
+export function fetchTaskSummaries(projectIds: string[]): Promise<TaskSummaryListData> {
+  return request<TaskSummaryListData>({
+    url: "/projects/task-summaries",
+    method: "POST",
+    data: {project_ids: projectIds},
+  });
+}

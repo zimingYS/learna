@@ -109,7 +109,7 @@ const sections = computed(() => {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
 
-  background: #fff;
+  background: var(--surface);
 }
 
 .panel-state {
@@ -229,7 +229,7 @@ const sections = computed(() => {
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
 
-  background: #fff;
+  background: var(--surface);
 }
 
 .chip-name {

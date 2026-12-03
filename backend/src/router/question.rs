@@ -28,3 +28,21 @@ pub fn wrong_question_router() -> Router<AppState> {
         )
         .route("/{id}", patch(handler::update_wrong_question))
 }
+/// 题组路由（独立挂载在 /question-sets）。
+pub fn question_sets_router() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/",
+            get(handler::list_question_sets).post(handler::create_question_set),
+        )
+        .route(
+            "/{id}",
+            get(handler::detail_question_set)
+                .patch(handler::update_question_set)
+                .delete(handler::delete_question_set),
+        )
+        .route(
+            "/{id}/items",
+            axum::routing::put(handler::replace_question_set_items),
+        )
+}
