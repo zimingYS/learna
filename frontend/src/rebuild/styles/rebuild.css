@@ -1,0 +1,134 @@
+.lr-root {
+  --lr-canvas: #f1efe8;
+  --lr-surface: #ffffff;
+  --lr-surface-muted: #f7f5ef;
+  --lr-brand: #0f6e56;
+  --lr-brand-soft: #e1f5ee;
+  --lr-brand-strong: #0b5643;
+  --lr-ink: #2c2c2a;
+  --lr-ink-secondary: #5f5e5a;
+  --lr-ink-tertiary: #87857d;
+  --lr-border: #d3d1c7;
+  --lr-border-soft: #e5e2d8;
+  --lr-info: #185fa5;
+  --lr-info-soft: #e8f0f9;
+  --lr-warning: #ba7517;
+  --lr-warning-soft: #fbf1e3;
+  --lr-danger: #a32d2d;
+  --lr-danger-soft: #faecec;
+  --lr-success: #2e7d5b;
+  --lr-success-soft: #e9f4ef;
+  --lr-focus: rgb(15 110 86 / 28%);
+  --lr-radius-sm: 8px;
+  --lr-radius-md: 12px;
+  --lr-radius-pill: 999px;
+  --lr-shadow-sm: 0 1px 2px rgb(44 44 42 / 5%);
+  --lr-shadow-md: 0 8px 24px rgb(44 44 42 / 6%);
+  --lr-sidebar: 224px;
+  --lr-topbar: 64px;
+  --lr-content: 1320px;
+
+  min-height: 100vh;
+  color: var(--lr-ink);
+  background: var(--lr-canvas);
+
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.lr-root *,
+.lr-root *::before,
+.lr-root *::after {
+  box-sizing: border-box;
+}
+
+.lr-root h1,
+.lr-root h2,
+.lr-root h3,
+.lr-root h4,
+.lr-root p {
+  margin-top: 0;
+}
+
+.lr-root button,
+.lr-root input,
+.lr-root select,
+.lr-root textarea {
+  font: inherit;
+}
+
+.lr-root :focus-visible {
+  outline: 2px solid var(--lr-brand);
+  outline-offset: 2px;
+}
+
+.lr-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: var(--lr-content);
+  margin: 0 auto;
+}
+
+.lr-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lr-grid-2 {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.lr-grid-3 {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.lr-muted {
+  color: var(--lr-ink-secondary);
+}
+
+.lr-caption {
+  color: var(--lr-ink-tertiary);
+  font-size: 11.5px;
+}
+
+.lr-link {
+  color: var(--lr-brand-strong);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.lr-link:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 900px) {
+  .lr-grid-2,
+  .lr-grid-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lr-root *,
+  .lr-root *::before,
+  .lr-root *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
