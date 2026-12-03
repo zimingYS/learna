@@ -680,3 +680,17 @@ Session → 证据/掌握/复习（项目执行缺编辑器；复习创建/过�
 | R2-P2-07 粉色悬浮按钮 | — | 源码仍不可复现，需确认截图环境/扩展，未凭空改造 |
 
 本地验收：`vue-tsc` 0 error、`eslint src` 0 问题、`vitest` 44 文件 / 285 用例通过、`vite build` 通过。CI 结果以最终推送 run 为准。
+## 13. 2026-12-03 前端专项审核修复（F-01/F-02 及 P2）
+
+| 问题 | 提交 | 结果 |
+|---|---|---|
+| F-01 项目练习历史未过滤 | `c97ada0` | 项目上下文传入 `project_id`，全局练习保持全部；新增组件测试覆盖 |
+| F-02 项目列表逐项目请求/错误伪装为空 | `c97ada0` | 新增批量摘要接口与单次查询；加载中/失败/无任务三态分开；OpenAPI 2.14.0 |
+| P2 项目执行 N+1 | `28161c9` | 关联记录改为展开时按需加载，候选记录扩大到最近 100 条 |
+| P2 页面级测试不足 | `75c80b7` | 新增 ProjectCard / PracticeView / SessionsView 组件测试；47 文件 / 292 用例 |
+| P2 时间与统计口径 | `8f875bc` | 统一 `lib/business-date`（+08）；首页活跃天数改用 `session_count > 0` |
+| P2 全局练习入口 | `ea6d7f2` | 侧栏知识资产新增“练习中心” |
+| P2 Dashboard 过大 | `0ffa977` | 拆出 `TodayActionCard` 与 `DashboardMetricGrid`；Dashboard 从 2257 行降至约 1875 行 |
+| 剩余 P2 | — | 共享 `EmptyState/ConfirmDialog/PageSection` 等基础组件；Dashboard 进一步拆分趋势/掌握/项目面板；局部样式继续迁移 Token |
+
+本地验收：`vue-tsc` 0 error、`eslint src tests` 0 问题、`vitest` 48 文件 / 295 用例通过、`vite build` 通过；后端 `task_flow` 8 tests 通过。CI 结果以推送 run 为准。
