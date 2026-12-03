@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import {computed, onMounted, ref} from "vue";
-import {RouterLink} from "vue-router";
+import {computed, onMounted, ref, watch} from "vue";
+import {RouterLink, useRoute} from "vue-router";
 import {fetchReviewLoad, type ReviewLoadItem} from "../../api/analytics";
 import {fetchTaskSummaries, type TaskSummaryItem} from "../../api/planning";
 import {fetchProjects, createProject, type ProjectItem, type ProjectStatus, type ProjectType} from "../../api/projects";
@@ -18,6 +18,7 @@ import LrInput from "../components/LrInput.vue";
 import LrPageHeader from "../components/LrPageHeader.vue";
 import LrSkeleton from "../components/LrSkeleton.vue";
 
+const route = useRoute();
 const projects = ref<ProjectItem[]>([]);
 const summaries = ref<Record<string, TaskSummaryItem>>({});
 const reviewLoad = ref<ReviewLoadItem[]>([]);
@@ -25,7 +26,7 @@ const draftCounts = ref<Record<string, number>>({});
 const loading = ref(true);
 const error = ref("");
 const statusFilter = ref<"all" | ProjectStatus>("all");
-const search = ref("");
+const search = ref(typeof route.query.q === "string" ? route.query.q : "");
 const createOpen = ref(false);
 const createError = ref("");
 const creating = ref(false);
@@ -41,6 +42,13 @@ const statusOptions: {value: "all" | ProjectStatus; label: string}[] = [
 ];
 
 const typeOptions = Object.entries(PROJECT_TYPE_LABELS).map(([value, label]) => ({value, label}));
+
+watch(
+  () => route.query.q,
+  (value) => {
+    if (typeof value === "string") search.value = value;
+  },
+);
 
 const visibleProjects = computed(() => {
   const query = search.value.trim().toLowerCase();
