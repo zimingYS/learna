@@ -684,7 +684,7 @@ onMounted(() => {
 .project-grid {
   display: grid;
   gap: 16px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: 1fr;
 }
 
 .project-list {
@@ -697,11 +697,6 @@ onMounted(() => {
   box-shadow: var(--shadow-xs);
 }
 
-@media (max-width: 1100px) {
-  .project-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 
 /* ==================== 分页 ==================== */
 
@@ -781,8 +776,5 @@ onMounted(() => {
     justify-content: center;
   }
 
-  .project-grid {
-    grid-template-columns: 1fr;
-  }
 }
 </style>
