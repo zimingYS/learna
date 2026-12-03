@@ -25,6 +25,15 @@ CONNECT_TIMEOUT_SECONDS = 5.0
 
 
 @dataclass(frozen=True, slots=True)
+class LlmOverride:
+    """用户级 LLM 配置覆盖; 由 Rust 在单次内部请求头中传入, 不持久化。"""
+
+    base_url: str
+    api_key: str
+    model: str
+
+
+@dataclass(frozen=True, slots=True)
 class LlmCompletion:
     """一次成功的结构化补全; 只保留可安全记录的量, 不含密钥与 header"""
 
@@ -42,14 +51,41 @@ class LlmClient:
         settings: Settings,
         *,
         transport: httpx.AsyncBaseTransport | None = None,
+        override: LlmOverride | None = None,
     ) -> None:
         self._settings = settings
         # 只在测试里注入 MockTransport; 生产走默认连接池
         self._transport = transport
+        # 有 override 时优先使用用户配置, 否则回退到 settings 的全局配置
+        self._override = override
 
     @property
     def configured(self) -> bool:
+        if self._override is not None:
+            return bool(
+                self._override.base_url
+                and self._override.api_key
+                and self._override.model
+            )
         return self._settings.llm_ready
+
+    @property
+    def model_name(self) -> str:
+        if self._override is not None:
+            return self._override.model
+        return self._settings.llm_name
+
+    @property
+    def _api_base(self) -> str:
+        if self._override is not None:
+            return self._override.base_url.strip().rstrip("/")
+        return self._settings.llm_api_base
+
+    @property
+    def _secret(self) -> str:
+        if self._override is not None:
+            return self._override.api_key.strip()
+        return self._settings.llm_secret
 
     async def complete_json(
         self, *, system_prompt: str, user_prompt: str
@@ -60,7 +96,7 @@ class LlmClient:
             )
 
         payload: dict[str, Any] = {
-            "model": self._settings.llm_name,
+            "model": self.model_name,
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
@@ -72,10 +108,10 @@ class LlmClient:
             "stream": False,
         }
         headers = {
-            "Authorization": f"Bearer {self._settings.llm_secret}",
+            "Authorization": f"Bearer {self._secret}",
             "Content-Type": "application/json",
         }
-        url = f"{self._settings.llm_api_base}{CHAT_COMPLETIONS_PATH}"
+        url = f"{self._api_base}{CHAT_COMPLETIONS_PATH}"
 
         started = time.perf_counter()
         try:
@@ -90,7 +126,7 @@ class LlmClient:
         except httpx.TimeoutException as exc:
             logger.warning(
                 "llm timeout: model=%s limit_s=%s",
-                self._settings.llm_name,
+                self.model_name,
                 self._settings.llm_timeout_seconds,
             )
             raise LlmTimeout(
@@ -98,7 +134,7 @@ class LlmClient:
             ) from exc
         except httpx.RequestError as exc:
             # 连接拒绝 / DNS / TLS 一律视为上游不可达; 不把完整 URL 抛给前端
-            logger.warning("llm unreachable: model=%s", self._settings.llm_name)
+            logger.warning("llm unreachable: model=%s", self.model_name)
             raise LlmUpstreamError("模型服务不可达") from exc
 
         elapsed_ms = int((time.perf_counter() - started) * 1000)
@@ -108,7 +144,7 @@ class LlmClient:
             logger.warning(
                 "llm rejected: status=%s model=%s elapsed_ms=%s",
                 response.status_code,
-                self._settings.llm_name,
+                self.model_name,
                 elapsed_ms,
             )
             raise LlmUpstreamError(
@@ -123,7 +159,7 @@ class LlmClient:
 
         completion = LlmCompletion(
             content=_extract_json_object(body),
-            model=str(body.get("model") or self._settings.llm_name),
+            model=str(body.get("model") or self.model_name),
             prompt_tokens=_as_int((body.get("usage") or {}).get("prompt_tokens")),
             completion_tokens=_as_int(
                 (body.get("usage") or {}).get("completion_tokens")

@@ -76,9 +76,10 @@ pub async fn generate(
         },
     };
 
+    let llm = crate::modules::ai_config::service::load_override(state, owner_id).await?;
     let envelope: PythonProposalEnvelope = state
         .ai_client
-        .post_internal("/internal/plans/propose-adjustment", &body)
+        .post_internal_with_llm("/internal/plans/propose-adjustment", &body, llm.as_ref())
         .await?;
     let data = envelope
         .data

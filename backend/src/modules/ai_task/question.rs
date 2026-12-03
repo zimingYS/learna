@@ -60,9 +60,10 @@ pub async fn generate(
         reference_text: req.reference_text.clone(),
     };
 
+    let llm = crate::modules::ai_config::service::load_override(state, owner_id).await?;
     let envelope: PythonEnvelope<PythonQuestionBatch> = state
         .ai_client
-        .post_internal("/internal/questions/generate", &body)
+        .post_internal_with_llm("/internal/questions/generate", &body, llm.as_ref())
         .await?;
     let data = envelope
         .data

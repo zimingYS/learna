@@ -1,6 +1,6 @@
 # M12 AI 智能服务模块
 
-**契约状态：** 学习分析 2 端点 + AI 提案 5 端点 + 路线生成 1 端点 ✅ **已实现**（2026-12-01）；报告 / 文档解析仍 501
+**契约状态：** 学习分析 2 端点 + AI 提案 5 端点 + 路线生成 1 端点 ✅ **已实现**（2026-12-01）；用户级 AI 配置（M12-A）✅ **已实现**（2026-12-03）；报告 / 文档解析仍 501
 **实现状态：** Rust `ai_task` ✅ 分析 + 路线生成；Rust `plan_change` ✅ 提案生成 / 列表 / 接受 / 拒绝（Migration `0018`）；Python `ai-service` ✅ 学习分析 + 提案生成 + 路线草案；`AiClient` ✅ 90s 超时、GET/POST
 **依据：** PRD §14（AI 能力与密钥管理）、§16.4（可解释性）、§3.2（AI 深度学习分析属后续版本）、§18 第 16 项；ERD §5.5 `ChangeProposal`；TAD §6.4；ADR-020（D-101 ~ D-110）
 
@@ -460,3 +460,20 @@ Rust 侧（对外信封）：
 3. reports / documents 仍保持 501，待报告口径与附件/OCR 规格明确后再设计。
 
 **一条已经落实的工程约束**：Python 侧的结构化校验是**严格模式**（`extra="forbid"`）。若放宽，LLM 多返回一个字段就会被 Rust 的 `serde` 静默忽略——表现为「AI 说要改 3 个阶段，实际只改了 1 个」，比 502 难排查得多。Rust 侧再用 `deny_unknown_fields` 兜一层，两侧都不依赖「模型会守规矩」。
+## 6. 用户级 AI 配置（M12-A，2026-12-03）
+
+**目标**：从「环境变量固定配置」升级为「每用户独立配置」。用户自选服务商 / Base URL / API Key / Model，密钥加密存储、后端代理调用、连接测试、脱敏回显。
+
+**数据**：`user_ai_configs`（Migration `0027`），主键 `owner_id`（一人一条）。字段：`provider / base_url / model / api_key_ciphertext / api_key_last4 / last_tested_at / last_test_ok`。**明文密钥永不落库**。
+
+**加密**：AES-256-GCM；主密钥来自 `ENCRYPTION_MASTER_KEY`（SHA-256 派生 32 字节），每条密文使用独立随机 nonce，存 `base64(nonce || ciphertext || tag)`。未配置主密钥时**拒绝保存密钥**（503，fail-closed），绝不降级为明文。
+
+**调用链**：`ai_task` / `plan_change` / `mastery` 调用前经 `ai_config::service::load_override` 取当前用户配置并解密，作为内部请求头 `X-LLM-Base-Url / X-LLM-Model / X-LLM-Api-Key` 透传给 ai-service；ai-service 在 `get_llm_client` 中按请求头覆盖全局配置（`LlmOverride`），用完即弃、不落库。未配置则回退全局 `LLM_*`（向下兼容，旧部署与既有测试不受影响）。
+
+**对外端点**：`GET/PUT/DELETE /api/v1/ai/config`、`POST /api/v1/ai/config/test`。`GET` 只回 `api_key_masked`（`••••••abcd`）；`PUT` 的 `api_key` 留空沿用旧密钥；`/config/test` 由后端代理一次最小真实模型往返，失败原因脱敏。`GET /ai/status` 改为按当前用户配置判断可用性（用户配置优先，未配置回退全局）。
+
+**前端**：设置页 AI 服务卡片改为可编辑（服务商预设 / Base URL / 模型 / API Key / 保存 / 测试连接 / 清除）。密钥仅存组件内存，**绝不写 `localStorage`**，页面只显示末四位。
+
+**为何放宽「密钥只在 Python 侧」旧红线**：用户级配置要求每用户不同 key，Rust 必须持有密文与主密钥才能按用户解密。折中是——明文仅在「解密 → 内部请求头」这一瞬间存在于 Rust 内存，ai-service 用完即弃，二者均不落库、不写日志、不进响应。
+
+**测试**：Rust `crypto`（加解密 / 主密钥 fail-closed / 损坏密文拒绝）、`rules`（校验 / 脱敏）；集成 `ai_config_flow.rs`（跨用户隔离、更新不清空密钥、明文不泄漏、缺主密钥 503、连接测试往返、非法 Base URL 422）；ai-service `test_llm_test_and_override.py`（header 覆盖、连接测试成功 / 未配置 / provider 401、status 反映覆盖）；前端 `ai-config-api.test.ts`。

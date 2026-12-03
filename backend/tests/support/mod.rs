@@ -51,6 +51,25 @@ pub fn build_app(pool: PgPool) -> Router {
 /// AI 相关用例起本地桩服务并把地址指过去，才能真实走一遍
 /// reqwest → 信封反序列化 → 结构校验这一段，而不是把 AiClient mock 掉。
 pub fn build_app_with_ai(pool: PgPool, ai_base_url: &str, ai_token: Option<&str>) -> Router {
+    build_app_full(pool, ai_base_url, ai_token, None)
+}
+
+/// 带加密主密钥的构建器：用户 AI 配置用例需要能加解密密钥。
+pub fn build_app_with_ai_and_master(
+    pool: PgPool,
+    ai_base_url: &str,
+    ai_token: Option<&str>,
+    master_key: Option<&str>,
+) -> Router {
+    build_app_full(pool, ai_base_url, ai_token, master_key)
+}
+
+fn build_app_full(
+    pool: PgPool,
+    ai_base_url: &str,
+    ai_token: Option<&str>,
+    master_key: Option<&str>,
+) -> Router {
     let config = AppConfig {
         app_env: "test".to_string(),
         app_host: "127.0.0.1".to_string(),
@@ -59,7 +78,7 @@ pub fn build_app_with_ai(pool: PgPool, ai_base_url: &str, ai_token: Option<&str>
         database_max_connections: 5,
         ai_service_base_url: ai_base_url.to_string(),
         ai_service_token: ai_token.map(str::to_string),
-        encryption_master_key: None,
+        encryption_master_key: master_key.map(str::to_string),
         storage_provider: "local".to_string(),
         storage_root_dir: PathBuf::from("./data/test"),
         jwt_secret: "test-secret".to_string(),

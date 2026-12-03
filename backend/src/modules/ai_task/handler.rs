@@ -22,9 +22,10 @@ pub async fn analyze(
 
 pub async fn status(
     State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
     Extension(req_id): Extension<RequestId>,
 ) -> ApiReply<AiStatusData> {
-    ApiReply(Ok(service::status(&state).await), req_id)
+    ApiReply(Ok(service::status(&state, user_id.0).await), req_id)
 }
 pub async fn generate_roadmap(
     State(state): State<AppState>,

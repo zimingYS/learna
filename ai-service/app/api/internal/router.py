@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends
 from app.api.internal import (
     documents,
     learning,
+    llm_test,
     mastery,
     plans,
     questions,
@@ -19,5 +20,15 @@ router = APIRouter(
     dependencies=[Depends(require_internal_token)],
 )
 
-for sub in (roadmaps, questions, learning, plans, reports, documents, status, mastery):
+for sub in (
+    roadmaps,
+    questions,
+    learning,
+    plans,
+    reports,
+    documents,
+    status,
+    mastery,
+    llm_test,
+):
     router.include_router(sub.router, tags=["internal"])

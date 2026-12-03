@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.llm.client import LlmClient, LlmCompletion
+from app.llm.client import LlmClient, LlmCompletion, LlmOverride
 from app.llm.errors import (
     LlmError,
     LlmNotConfigured,
@@ -17,6 +17,7 @@ __all__ = [
     "LlmError",
     "LlmNotConfigured",
     "LlmOutputInvalid",
+    "LlmOverride",
     "LlmTimeout",
     "LlmUpstreamError",
 ]

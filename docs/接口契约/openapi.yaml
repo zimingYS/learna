@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.14.0"
+  version: "2.15.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -3098,6 +3098,89 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AiStatusEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/ai/config:
+    x-learna-module: ai-service
+    x-learna-status: implemented
+    get:
+      tags: [ai]
+      summary: 读取当前用户的 AI 服务配置（脱敏）
+      description: |
+        只回显脱敏状态：`api_key_masked` 形如 `••••••abcd`，**永不返回明文密钥与密文**。
+        未配置时 `configured=false`，其余字段为 null。
+      responses:
+        "200":
+          description: 配置状态
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiConfigEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    put:
+      tags: [ai]
+      summary: 保存当前用户的 AI 服务配置
+      description: |
+        `api_key` 留空表示沿用已保存密钥（编辑 base_url / model 时）。
+        密钥经 AES-256-GCM 加密后落库；服务端未配置 `ENCRYPTION_MASTER_KEY` 时拒绝保存
+        （503，fail-closed），绝不降级为明文存储。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiConfigUpsertRequest"
+      responses:
+        "200":
+          description: 保存后的脱敏配置
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiConfigEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          description: "服务商 / Base URL / 模型 / API Key 非法（code: VALIDATION_ERROR）；首次配置缺 key 亦 422"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    delete:
+      tags: [ai]
+      summary: 清除当前用户的 AI 服务配置（幂等）
+      responses:
+        "200":
+          description: 已清除
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/ai/config/test:
+    x-learna-module: ai-service
+    x-learna-status: implemented
+    post:
+      tags: [ai]
+      summary: 测试 AI 服务连接
+      description: |
+        后端代理一次最小真实模型往返，验证 provider / key / model 是否可用。
+        字段留空则沿用已保存值；全部留空则测试已保存配置。
+        无论成功失败都回 200，失败原因在 `data.reason`（脱敏，不含密钥）。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiConfigTestRequest"
+      responses:
+        "200":
+          description: 测试结果
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiConfigTestEnvelope"
         "401":
           $ref: "#/components/responses/Unauthorized"
 
@@ -8881,7 +8964,7 @@ components:
       properties:
         available:
           type: boolean
-          description: "`LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` 三项齐备且 ai-service 可达时为 true"
+          description: "当前用户已配置（或回退全局 `LLM_*`）且 ai-service 可达时为 true"
         model:
           type: ["string", "null"]
         reason:
@@ -8925,6 +9008,91 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/AiStatus"
+
+    AiConfig:
+      type: object
+      required: [configured, has_key]
+      properties:
+        configured:
+          type: boolean
+        provider:
+          type: ["string", "null"]
+          description: "openai_compatible / deepseek / openai / custom"
+        base_url:
+          type: ["string", "null"]
+        model:
+          type: ["string", "null"]
+        has_key:
+          type: boolean
+        api_key_masked:
+          type: ["string", "null"]
+          description: "脱敏展示，形如 ••••••abcd；永不返回明文"
+        last_tested_at:
+          type: ["string", "null"]
+          format: date-time
+        last_test_ok:
+          type: ["boolean", "null"]
+        updated_at:
+          type: ["string", "null"]
+          format: date-time
+
+    AiConfigEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AiConfig"
+
+    AiConfigUpsertRequest:
+      type: object
+      required: [base_url, model]
+      properties:
+        provider:
+          type: ["string", "null"]
+        base_url:
+          type: string
+          description: "必须以 http:// 或 https:// 开头"
+        model:
+          type: string
+        api_key:
+          type: ["string", "null"]
+          description: "留空表示沿用已保存密钥；首次配置必填"
+
+    AiConfigTestRequest:
+      type: object
+      properties:
+        provider:
+          type: ["string", "null"]
+        base_url:
+          type: ["string", "null"]
+        model:
+          type: ["string", "null"]
+        api_key:
+          type: ["string", "null"]
+
+    AiConfigTestResult:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+        model:
+          type: ["string", "null"]
+        latency_ms:
+          type: ["integer", "null"]
+        reason:
+          type: ["string", "null"]
+
+    AiConfigTestEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AiConfigTestResult"
 
     AiRoadmapGenerateRequest:
       type: object

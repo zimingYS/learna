@@ -251,9 +251,10 @@ pub async fn evaluate_ai(
         evidence: scan.evidence_digests(),
     };
 
+    let llm = crate::modules::ai_config::service::load_override(state, owner_id).await?;
     let envelope: PythonMasteryEnvelope = state
         .ai_client
-        .post_internal("/internal/mastery/suggest", &body)
+        .post_internal_with_llm("/internal/mastery/suggest", &body, llm.as_ref())
         .await?;
     let data = envelope
         .data

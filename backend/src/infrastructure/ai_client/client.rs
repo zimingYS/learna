@@ -14,6 +14,16 @@ const REQUEST_TIMEOUT_SECONDS: u64 = 90;
 /// 上游错误体保留长度：够定位，又不至于把整页 HTML 塞进日志
 const ERROR_BODY_LIMIT: usize = 200;
 
+/// 单次调用的用户级 LLM 配置覆盖。
+///
+/// 明文 key 只在本次请求的内存与内部请求头中短暂存在，ai-service 用完即弃、不落库。
+#[derive(Debug, Clone)]
+pub struct LlmOverride {
+    pub base_url: String,
+    pub api_key: String,
+    pub model: String,
+}
+
 /// 内部AI服务客户端
 #[derive(Clone)]
 pub struct AiClient {
@@ -57,14 +67,34 @@ impl AiClient {
         path: &str,
         body: &Req,
     ) -> AppResult<Resp> {
+        self.post_internal_with_llm(path, body, None).await
+    }
+
+    /// 携带当前用户的 LLM 配置调用内部端点；`llm = None` 时回退到 ai-service 全局配置。
+    pub async fn post_internal_with_llm<Req: Serialize, Resp: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: &Req,
+        llm: Option<&LlmOverride>,
+    ) -> AppResult<Resp> {
         let request = self.http.post(self.url(path)).json(body);
         let request = self.authorize(request, path);
+        let request = self.with_llm(request, llm);
         self.finish(request, "POST", path).await
     }
 
     pub async fn get_internal<Resp: DeserializeOwned>(&self, path: &str) -> AppResult<Resp> {
+        self.get_internal_with_llm(path, None).await
+    }
+
+    pub async fn get_internal_with_llm<Resp: DeserializeOwned>(
+        &self,
+        path: &str,
+        llm: Option<&LlmOverride>,
+    ) -> AppResult<Resp> {
         let request = self.http.get(self.url(path));
         let request = self.authorize(request, path);
+        let request = self.with_llm(request, llm);
         self.finish(request, "GET", path).await
     }
 
@@ -88,6 +118,21 @@ impl AiClient {
                 );
                 request
             }
+        }
+    }
+
+    /// 把用户级 LLM 三要素作为内部请求头透传；ai-service 优先用它们，缺省回退全局配置。
+    fn with_llm(
+        &self,
+        request: reqwest::RequestBuilder,
+        llm: Option<&LlmOverride>,
+    ) -> reqwest::RequestBuilder {
+        match llm {
+            Some(cfg) => request
+                .header("X-LLM-Base-Url", &cfg.base_url)
+                .header("X-LLM-Model", &cfg.model)
+                .header("X-LLM-Api-Key", &cfg.api_key),
+            None => request,
         }
     }
 

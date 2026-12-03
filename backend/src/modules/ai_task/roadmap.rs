@@ -50,9 +50,10 @@ pub async fn generate(
         project_context,
     };
 
+    let llm = crate::modules::ai_config::service::load_override(state, owner_id).await?;
     let envelope: PythonEnvelope<PythonRoadmapResponse> = state
         .ai_client
-        .post_internal("/internal/roadmaps/generate", &body)
+        .post_internal_with_llm("/internal/roadmaps/generate", &body, llm.as_ref())
         .await?;
     let data = envelope
         .data

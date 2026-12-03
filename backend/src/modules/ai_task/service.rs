@@ -68,9 +68,11 @@ pub async fn analyze(
         },
     };
 
+    // 用户级配置优先；未配置则回退到 ai-service 全局配置（llm=None）
+    let llm = crate::modules::ai_config::service::load_override(state, owner_id).await?;
     let envelope: PythonEnvelope<PythonAnalysisData> = state
         .ai_client
-        .post_internal("/internal/learning/analyze", &body)
+        .post_internal_with_llm("/internal/learning/analyze", &body, llm.as_ref())
         .await?;
 
     let data = envelope
@@ -104,10 +106,23 @@ pub async fn analyze(
 ///
 /// 这里刻意**不返回 Err**：状态查询是给前端做降级提示用的，若它自己也 502，
 /// 前端就只能显示一个通用错误，无法告诉用户「是模型没配」还是「服务挂了」。
-pub async fn status(state: &AppState) -> AiStatusData {
+pub async fn status(state: &AppState, owner_id: Uuid) -> AiStatusData {
+    // 用户级配置优先；未配置则用 ai-service 全局配置判断可用性
+    let llm = match crate::modules::ai_config::service::load_override(state, owner_id).await {
+        Ok(value) => value,
+        Err(error) => {
+            tracing::warn!(error = %error, "load user ai config failed");
+            return AiStatusData {
+                available: false,
+                model: None,
+                reason: Some("AI 配置不可用，请在设置中重新保存密钥".to_string()),
+            };
+        }
+    };
+
     let result = state
         .ai_client
-        .get_internal::<PythonEnvelope<PythonStatusData>>("/internal/status")
+        .get_internal_with_llm::<PythonEnvelope<PythonStatusData>>("/internal/status", llm.as_ref())
         .await;
 
     match result {
