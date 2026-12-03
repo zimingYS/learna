@@ -497,7 +497,7 @@ Rust 侧（对外信封）：
 
 **目标**：AI 回答用户数据问题前，通过受控工具查询真实学习数据；工具全部只读、强制 owner 隔离，不写任何表。
 
-**注册框架**：`backend/src/modules/ai_chat/tools.rs` 定义 6 个工具（`list_projects`、`get_today_plan`、`list_tasks`、`list_reviews`、`get_mastery_overview`、`list_todos`），每个工具含 name / description / JSON Schema；执行器只做 SELECT 且强制 `owner_id`。
+**注册框架**：`backend/src/modules/ai_chat/tools.rs` 定义 6 个只读工具（`list_projects`、`get_today_plan`、`list_tasks`、`list_reviews`、`get_mastery_overview`、`list_todos`），每个工具含 name / description / JSON Schema；执行器只做 SELECT 且强制 `owner_id`。
 
 **编排**：Rust `run_tool_loop` 最多 4 轮「模型 → tool_calls → 执行 → tool 结果 → 模型」，最终文本写入助手消息；**工具调用明细不持久化**（用户已确认）。工具执行失败以 `{"error": ...}` 作为 tool 结果回传，模型需向用户说明。
 
@@ -506,3 +506,14 @@ Rust 侧（对外信封）：
 **流式**：工具轮非流式，最终文本按块经 SSE 推送（用户已确认的折中）；同步 `/messages` 与 `/messages/stream` 均走同一工具循环。
 
 **测试**：ai-service `test_chat_tools.py`（tool_calls 透出、最终文本、tool 消息进入下一轮）；Rust `ai_tools_flow.rs`（两轮桩：执行 `list_projects` 并把真实项目名回传模型）；`cargo check --tests` 全量类型检查。
+
+
+## 9. AI 写操作提案（M12-D，2026-12-03）
+
+**原则**：AI 不直接写业务表。写操作工具只生成 `change_proposals(pending)`，用户确认后由现有 accept 流程调用领域服务执行。
+
+**工具**：`propose_create_task`（参数 project_id / title / description / stage_id / priority / estimated_minutes）→ 生成 `roadmap_change` 类型的 `create_task` 提案，返回 `proposal_id` 与 `status=pending`。
+
+**链路**：对话工具循环调用该工具 → `plan_change::service::create_single` 复用既有 `validate_draft` 校验项目归属与 payload → 插入 pending 提案 → AI 回复告知"已生成提案，等待确认"；前端在 AI 建议收件箱用结构化 Diff 审核并确认执行。
+
+**测试**：`ai_tools_flow.rs::propose_create_task_writes_pending_proposal_not_task` 断言提案落库且 `learning_tasks` 数量为 0，证明 AI 未绕过审批直接写库。

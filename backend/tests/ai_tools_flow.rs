@@ -14,8 +14,9 @@ use axum::http::{Method, StatusCode};
 use axum::routing::post;
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use uuid::Uuid;
 
-use support::{build_app_with_ai, register_user, send_json};
+use support::{build_app, build_app_with_ai, register_user, send_json};
 
 const INTERNAL_TOKEN: &str = "test-internal-token";
 
@@ -129,4 +130,56 @@ async fn tool_loop_executes_read_only_tool_and_replies(pool: PgPool) {
         "第二轮应包含 tool 消息"
     );
     assert!(second_round.contains("数学"), "工具结果应包含真实项目名");
+}
+
+#[sqlx::test]
+async fn propose_create_task_writes_pending_proposal_not_task(pool: PgPool) {
+    let app = build_app(pool.clone());
+    let token = register_user(&app, "ai-propose@example.com").await;
+
+    let (status, project) = send_json::<Value>(
+        &app,
+        Method::POST,
+        "/api/v1/projects",
+        Some(&token),
+        Some(json!({"name": "提案项目"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let project_id = project.data.unwrap()["id"].as_str().unwrap().to_string();
+    let user_id: Uuid = sqlx::query_scalar("SELECT id FROM users WHERE email = $1")
+        .bind("ai-propose@example.com")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+    let result = backend::modules::ai_chat::tools::execute(
+        &pool,
+        user_id,
+        "propose_create_task",
+        &json!({"project_id": project_id, "title": "复习所有权", "priority": 2}),
+    )
+    .await
+    .expect("提案工具应成功");
+    assert_eq!(result["status"], "pending");
+
+    let proposal_id = Uuid::parse_str(result["proposal_id"].as_str().unwrap()).unwrap();
+    let row: (String, String, String) = sqlx::query_as(
+        "SELECT proposal_type, status, payload->>'title' FROM change_proposals WHERE id = $1",
+    )
+    .bind(proposal_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(row.0, "roadmap_change");
+    assert_eq!(row.1, "pending");
+    assert_eq!(row.2, "复习所有权");
+
+    let task_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM learning_tasks WHERE project_id = $1")
+            .bind(Uuid::parse_str(&project_id).unwrap())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(task_count, 0, "AI 不得直接创建任务");
 }

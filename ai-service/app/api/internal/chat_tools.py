@@ -61,6 +61,8 @@ async def chat_tools(
         _system_prompt(payload.project)
         + "\n你可以调用提供的只读工具查询用户真实学习数据。"
         "回答涉及用户数据的问题前必须先调用工具, 不得编造数据。"
+        "涉及创建学习任务等写操作时, 必须调用 propose_create_task 生成提案, "
+        "绝不能声称已经直接创建或修改了业务数据。"
     )
     reply = await llm.complete_with_tools(
         system_prompt=system_prompt,

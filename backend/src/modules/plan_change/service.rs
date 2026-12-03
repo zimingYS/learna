@@ -217,6 +217,26 @@ async fn validate_draft(
     })
 }
 
+pub async fn create_single(
+    db: &PgPool,
+    owner_id: Uuid,
+    draft: &PythonProposalDraft,
+) -> AppResult<ProposalItem> {
+    let validated = validate_draft(db, owner_id, draft).await?;
+    let row = sqlx::query_as::<_, ProposalRow>(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO change_proposals          (owner_id, proposal_type, target_type, target_id, payload, reason, status)          VALUES ($1, $2, $3, $4, $5, $6, 'pending')          RETURNING {PROPOSAL_COLUMNS}"
+    )))
+    .bind(owner_id)
+    .bind(validated.proposal_type.as_str())
+    .bind(&validated.target_type)
+    .bind(validated.target_id)
+    .bind(sqlx::types::Json(&validated.payload))
+    .bind(&validated.reason)
+    .fetch_one(db)
+    .await?;
+    row_to_item(row, Utc::now())
+}
+
 pub async fn list(
     conn: &mut PgConnection,
     owner_id: Uuid,

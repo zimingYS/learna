@@ -99,6 +99,23 @@ pub fn definitions() -> Vec<ToolDefinition> {
                 "additionalProperties": false
             }),
         ),
+        tool(
+            "propose_create_task",
+            "当用户明确要求创建学习任务时，生成一条待用户确认的任务创建提案；本工具不会直接创建任务",
+            json!({
+                "type": "object",
+                "properties": {
+                    "project_id": {"type": "string", "description": "目标项目 UUID"},
+                    "title": {"type": "string", "description": "任务标题"},
+                    "description": {"type": ["string", "null"], "description": "任务描述"},
+                    "stage_id": {"type": ["string", "null"], "description": "所属阶段 UUID"},
+                    "priority": {"type": ["integer", "null"], "minimum": 1, "maximum": 5},
+                    "estimated_minutes": {"type": ["integer", "null"], "minimum": 1}
+                },
+                "required": ["project_id", "title"],
+                "additionalProperties": false
+            }),
+        ),
     ]
 }
 
@@ -142,6 +159,7 @@ pub async fn execute(
             let status = optional_str(arguments, "status");
             list_todos(pool, owner_id, status).await
         }
+        "propose_create_task" => propose_create_task(pool, owner_id, arguments).await,
         other => Err(AppError::Validation(format!("未知工具: {other}"))),
     }
 }
@@ -369,4 +387,33 @@ async fn list_todos(pool: &PgPool, owner_id: Uuid, status: Option<&str>) -> AppR
             }))
             .collect::<Vec<_>>()
     ))
+}
+
+async fn propose_create_task(pool: &PgPool, owner_id: Uuid, arguments: &Value) -> AppResult<Value> {
+    let project_id = optional_uuid(arguments, "project_id")?
+        .ok_or_else(|| AppError::Validation("project_id 不能为空".to_string()))?;
+    let title = optional_str(arguments, "title")
+        .ok_or_else(|| AppError::Validation("title 不能为空".to_string()))?;
+    let draft = crate::modules::plan_change::dto::PythonProposalDraft {
+        proposal_type: "roadmap_change".to_string(),
+        target_type: "learning_task".to_string(),
+        target_id: None,
+        reason: "由 AI 助手对话生成，等待用户确认后创建任务".to_string(),
+        payload: json!({
+            "action": "create_task",
+            "project_id": project_id,
+            "title": title,
+            "description": optional_str(arguments, "description"),
+            "stage_id": optional_uuid(arguments, "stage_id")?,
+            "priority": arguments.get("priority").and_then(Value::as_i64),
+            "estimated_minutes": arguments.get("estimated_minutes").and_then(Value::as_i64),
+        }),
+    };
+    let proposal =
+        crate::modules::plan_change::service::create_single(pool, owner_id, &draft).await?;
+    Ok(json!({
+        "proposal_id": proposal.id,
+        "status": "pending",
+        "message": "已生成任务创建提案，等待用户在 AI 建议收件箱确认"
+    }))
 }
