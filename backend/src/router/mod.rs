@@ -14,6 +14,7 @@ pub mod report;
 pub mod review;
 pub mod routes;
 pub mod schedule;
+pub mod search;
 pub mod session;
 pub mod todo;
 pub mod user;

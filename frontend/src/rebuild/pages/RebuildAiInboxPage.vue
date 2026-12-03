@@ -10,6 +10,7 @@ import LrEmptyState from "../components/LrEmptyState.vue";
 import LrErrorState from "../components/LrErrorState.vue";
 import LrPageHeader from "../components/LrPageHeader.vue";
 import LrSelect from "../components/LrSelect.vue";
+import RebuildProposalDiff from "../components/RebuildProposalDiff.vue";
 
 const proposals = ref<ProposalItem[]>([]);
 const projects = ref<ProjectItem[]>([]);
@@ -131,7 +132,7 @@ onMounted(load);
       <LrCard v-if="selected" padding="lg" class="inbox-detail-panel">
         <div class="detail-head"><div><span class="lr-caption">建议详情</span><h2>{{ targetText(selected) }}</h2></div><LrBadge :tone="selected.status === 'pending' ? 'warning' : selected.status === 'applied' || selected.status === 'accepted' ? 'success' : 'neutral'">{{ statusLabel(selected.status) }}</LrBadge></div>
         <section class="detail-section"><h3>建议依据</h3><p>{{ selected.reason }}</p></section>
-        <section class="detail-section"><h3>方案内容</h3><p>{{ typeLabel(selected.proposal_type) }} · 目标：{{ selected.target_type }}</p><pre>{{ JSON.stringify(selected.payload, null, 2) }}</pre></section>
+        <section class="detail-section"><h3>变更预览</h3><p>{{ typeLabel(selected.proposal_type) }} · 目标：{{ selected.target_type }}</p><RebuildProposalDiff :proposal="selected"/></section>
         <section class="detail-section"><h3>影响范围</h3><p>{{ projectOf(selected) }} · 创建于 {{ selected.created_at.slice(0, 10) }}</p></section>
         <div v-if="selected.status === 'pending' && !selected.is_expired" class="detail-actions"><LrButton variant="ghost" :disabled="actionId === selected.id" @click="reject(selected)">拒绝</LrButton><LrButton variant="primary" :disabled="actionId === selected.id" @click="accept(selected)">确认执行</LrButton></div>
         <p v-else class="lr-caption">该建议已处理或已失效，不再执行。</p>

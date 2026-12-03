@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, onMounted, ref, watch} from "vue";
-import {RouterLink, useRoute} from "vue-router";
+import {RouterLink, useRoute, useRouter} from "vue-router";
 import {fetchMilestones, fetchGoalStages, fetchGoals, fetchRoadmaps, fetchStages, fetchTasks, createGoal, updateGoal, deleteGoal, replaceGoalStages, createStage, updateStage, deleteStage, applyStageAction, createMilestone, updateMilestone, deleteMilestone, confirmRoadmap, createRoadmap, type GoalItem, type GoalType, type MilestoneItem, type MilestoneStatus, type RoadmapItem, type StageItem, type TaskAction} from "../../api/planning";
 import {fetchProject, type ProjectItem} from "../../api/projects";
 import {describeError} from "../../api/http";
@@ -21,7 +21,10 @@ type EditTarget =
   | {kind: "milestone"; item: MilestoneItem | null};
 
 const route = useRoute();
+const router = useRouter();
 const projectId = computed(() => String(route.params.projectId ?? ""));
+const ADVANCED_KEY = "learna.goals.advanced";
+const advancedMode = ref(localStorage.getItem(ADVANCED_KEY) === "1");
 const project = ref<ProjectItem | null>(null);
 const goals = ref<GoalItem[]>([]);
 const goalStageIds = ref<Record<string, string[]>>({});
@@ -101,6 +104,33 @@ function openStageDialog(item: StageItem | null): void {
   if (!selectedRoadmap.value) return;
   editTarget.value = {kind: "stage", item};
   stageForm.value = {name: item?.name ?? "", description: item?.description ?? ""};
+}
+
+function toggleAdvancedMode(): void {
+  advancedMode.value = !advancedMode.value;
+  localStorage.setItem(ADVANCED_KEY, advancedMode.value ? "1" : "0");
+}
+
+async function ensureRoadmap(): Promise<boolean> {
+  if (selectedRoadmap.value) return true;
+  try {
+    const roadmap = await createRoadmap(projectId.value, {source: "user", change_summary: "默认路线"});
+    selectedRoadmapId.value = roadmap.id;
+    await load();
+    return true;
+  } catch (cause: unknown) {
+    error.value = describeError(cause);
+    return false;
+  }
+}
+
+async function openStageDialogFromNormal(): Promise<void> {
+  if (!(await ensureRoadmap())) return;
+  openStageDialog(null);
+}
+
+function goCreateTask(): void {
+  void router.push(`/projects/${projectId.value}/tasks?create=1`);
 }
 
 function openMilestoneDialog(item: MilestoneItem | null, stageId?: string): void {
@@ -284,11 +314,14 @@ onMounted(load);
     </div>
     <LrErrorState v-else-if="error" :message="error" @retry="load"/>
     <template v-else-if="project">
-      <LrPageHeader :eyebrow="`${project.name} · 目标与阶段`" title="目标与阶段" description="先定义要达成的结果，再把路线拆成可推进的阶段与里程碑。">
+      <LrPageHeader :eyebrow="`${project.name} · 目标与阶段`" title="目标与阶段" :description="advancedMode ? '完整管理路线版本、阶段与里程碑。' : '先写下目标，再添加阶段；学习任务随时可以补充。'">
         <template #actions>
+          <LrButton size="sm" variant="secondary" @click="goCreateTask">+ 学习任务</LrButton>
+          <LrButton size="sm" variant="ghost" @click="toggleAdvancedMode">{{ advancedMode ? "普通模式" : "高级模式" }}</LrButton>
           <RouterLink class="lr-link" :to="`/projects/${project.id}`">← 返回概览</RouterLink>
         </template>
       </LrPageHeader>
+      <p v-if="!advancedMode" class="mode-hint">普通模式只展示目标、阶段与任务；路线版本和里程碑可在「高级模式」中管理。</p>
 
       <nav class="goals-tabs" aria-label="项目分区">
         <RouterLink :to="`/projects/${project.id}`">概览</RouterLink>
@@ -306,7 +339,7 @@ onMounted(load);
         <LrStatCard label="待开始阶段" :value="pendingStageCount" hint="当前路线尚未开始的阶段" tone="warning"/>
       </div>
 
-      <div class="goals-columns">
+      <div :class="['goals-columns', {'goals-columns--single': !advancedMode}]">
         <LrCard padding="lg" class="goal-panel">
           <div class="section-head">
             <div><h2>目标</h2><p>目标定义方向，阶段负责推进。</p></div>
@@ -350,7 +383,7 @@ onMounted(load);
           </div>
         </LrCard>
 
-        <LrCard padding="lg" class="roadmap-panel">
+        <LrCard v-if="advancedMode" padding="lg" class="roadmap-panel">
           <div class="section-head">
             <div><h2>路线版本</h2><p>阶段和里程碑挂在路线版本下。</p></div>
             <LrButton size="sm" variant="secondary" @click="createNewRoadmap">+ 新版本</LrButton>
@@ -377,11 +410,13 @@ onMounted(load);
       <LrCard padding="lg" class="stages-panel">
         <div class="section-head">
           <div><h2>阶段推进</h2><p>阶段内显示任务和里程碑，完成情况直接反映在进度中。</p></div>
-          <LrButton v-if="selectedRoadmap" size="sm" variant="primary" @click="openStageDialog(null)">+ 新建阶段</LrButton>
+          <LrButton size="sm" variant="primary" @click="openStageDialogFromNormal">+ 新建阶段</LrButton>
         </div>
 
-        <LrEmptyState v-if="!selectedRoadmap" title="先创建路线版本" description="有路线版本后才能添加阶段。" compact/>
-        <LrEmptyState v-else-if="stages.length === 0" title="还没有阶段" description="把路线拆成可逐步推进的阶段。" compact/>
+        <LrEmptyState v-if="!selectedRoadmap && advancedMode" title="先创建路线版本" description="有路线版本后才能添加阶段。" compact/>
+        <LrEmptyState v-else-if="stages.length === 0" title="还没有阶段" description="添加第一个阶段，把目标拆成可执行的步骤。">
+          <template #actions><LrButton variant="primary" @click="openStageDialogFromNormal">新建阶段</LrButton></template>
+        </LrEmptyState>
         <div v-else class="stage-timeline">
           <article v-for="(stage, index) in sortedStages" :key="stage.id" class="stage-card">
             <div class="stage-rail">
@@ -410,7 +445,7 @@ onMounted(load);
                 <p v-if="tasksOf(stage.id).length === 0" class="lr-caption">暂无任务，可在「任务」页补充。</p>
                 <p v-if="tasksOf(stage.id).length > 5" class="lr-caption">还有 {{ tasksOf(stage.id).length - 5 }} 个任务</p>
               </div>
-              <div class="milestone-block">
+              <div v-if="advancedMode" class="milestone-block">
                 <div class="milestone-head"><span class="lr-caption">里程碑 {{ milestonesOf(stage.id).length }}</span><button v-if="selectedRoadmap?.status !== 'superseded'" class="text-action" type="button" @click="openMilestoneDialog(null, stage.id)">+ 添加</button></div>
                 <div v-for="milestone in milestonesOf(stage.id)" :key="milestone.id" class="milestone-row">
                   <span class="milestone-title">{{ milestone.title }}</span>
@@ -422,9 +457,9 @@ onMounted(load);
                 </div>
               </div>
               <div class="stage-actions">
-                <LrButton v-for="action in stageActions(stage.status)" :key="action" size="sm" variant="secondary" :disabled="actionId === stage.id" @click="moveStage(stage, action)">{{ action === 'start' ? '开始阶段' : action === 'complete' ? '完成阶段' : action === 'skip' ? '跳过' : '重新激活' }}</LrButton>
+                <LrButton v-for="action in stageActions(stage.status)" v-show="advancedMode || action === 'start' || action === 'complete'" :key="action" size="sm" variant="secondary" :disabled="actionId === stage.id" @click="moveStage(stage, action)">{{ action === 'start' ? '开始阶段' : action === 'complete' ? '完成阶段' : action === 'skip' ? '跳过' : '重新激活' }}</LrButton>
                 <button v-if="selectedRoadmap?.status !== 'superseded'" class="text-action" type="button" @click="openStageDialog(stage)">编辑</button>
-                <button v-if="selectedRoadmap?.status !== 'superseded'" class="text-action text-action--danger" type="button" @click="requestDelete('stage', stage.id, stage.name)">删除</button>
+                <button v-if="advancedMode && selectedRoadmap?.status !== 'superseded'" class="text-action text-action--danger" type="button" @click="requestDelete('stage', stage.id, stage.name)">删除</button>
               </div>
             </div>
           </article>
@@ -472,6 +507,8 @@ onMounted(load);
 .goals-tabs a:hover { background: var(--lr-surface-muted); }
 .goals-tabs a.router-link-active { background: var(--lr-brand-soft); color: var(--lr-brand-strong); font-weight: 500; }
 .goals-columns { display: grid; align-items: start; gap: 16px; grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.8fr); }
+.goals-columns--single { grid-template-columns: minmax(0, 1fr); }
+.mode-hint { margin: -4px 0 14px; padding: 8px 10px; border-radius: var(--lr-radius-sm); background: var(--lr-brand-soft); color: var(--lr-brand-strong); font-size: 11.5px; }
 .goal-stats { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .goal-groups { display: flex; flex-direction: column; gap: 16px; margin-top: 14px; }
 .goal-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--lr-border-soft); }

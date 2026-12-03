@@ -70,7 +70,7 @@ const aiStatusTone = computed(() =>
 function submitSearch(value: string): void {
   const query = value.trim();
   if (query === "") return;
-  void router.push({path: "/projects", query: {q: query}});
+  void router.push({path: "/search", query: {q: query}});
 }
 
 function toggleSidebar(): void {
@@ -149,7 +149,7 @@ function handleEscape(event: KeyboardEvent): void {
         <div class="lr-topbar__search">
           <LrSearchField
             v-model="search"
-            placeholder="搜索项目（名称或描述）"
+            placeholder="搜索项目、任务、学习项、复习项"
             @submit="submitSearch"
           />
         </div>

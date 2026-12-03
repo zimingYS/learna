@@ -116,6 +116,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import("../rebuild/pages/RebuildAiInboxPage.vue"),
       },
       {
+        path: "search",
+        name: "search",
+        meta: {title: "搜索"},
+        component: () => import("../rebuild/pages/RebuildSearchPage.vue"),
+      },
+      {
         path: "assistant",
         name: "assistant",
         meta: {title: "AI 助手"},

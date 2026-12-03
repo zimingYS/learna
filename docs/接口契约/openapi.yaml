@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.18.0"
+  version: "2.19.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -3080,6 +3080,46 @@ paths:
           $ref: "#/components/responses/ValidationError"
         "500":
           $ref: "#/components/responses/InternalError"
+
+  /api/v1/search:
+    x-learna-module: search
+    x-learna-status: implemented
+    get:
+      tags: [search]
+      summary: 全局搜索
+      description: |
+        跨当前用户的项目、任务、学习内容与复习项搜索名称/标题；结果带 `kind` 与 `route`，
+        前端按类别分组展示并可直接跳转。
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 8
+      responses:
+        "200":
+          description: 搜索结果
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResultEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          description: "关键词为空或过长（code: VALIDATION_ERROR）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
 
   /api/v1/todos:
     x-learna-module: todo
@@ -9545,6 +9585,50 @@ components:
         status:
           type: string
           enum: [open, done]
+
+    SearchItem:
+      type: object
+      required: [kind, id, title, route]
+      properties:
+        kind:
+          type: string
+          enum: [project, task, content, review]
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        subtitle:
+          type: ["string", "null"]
+        project_id:
+          type: ["string", "null"]
+          format: uuid
+        project_name:
+          type: ["string", "null"]
+        route:
+          type: string
+
+    SearchResultData:
+      type: object
+      required: [query, items, total]
+      properties:
+        query:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchItem"
+        total:
+          type: integer
+
+    SearchResultEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/SearchResultData"
 
     AiConversationItem:
       type: object

@@ -251,7 +251,10 @@ async function load(): Promise<void> {
   }
 }
 
-onMounted(load);
+onMounted(async () => {
+  await load();
+  if (route.query.create === "1") openCreate();
+});
 </script>
 
 <template>

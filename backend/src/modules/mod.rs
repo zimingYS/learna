@@ -18,6 +18,7 @@ pub mod report;
 pub mod review;
 pub mod roadmap;
 pub mod schedule;
+pub mod search;
 pub mod task;
 pub mod todo;
 pub mod user;
