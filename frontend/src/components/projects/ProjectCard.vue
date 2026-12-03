@@ -3,10 +3,11 @@ import {computed} from "vue";
 import {RouterLink} from "vue-router";
 import type {ProjectItem} from "../../api/projects";
 import {
-  daysUntil,
   formatDateTime,
+  isProjectOverdue,
   PROJECT_TYPE_ICONS,
   PROJECT_TYPE_LABELS,
+  projectDeadlineText,
 } from "../../views/projects/project-rules";
 import ProjectStatusBadge from "./ProjectStatusBadge.vue";
 
@@ -27,37 +28,14 @@ const taskRate = computed(() => {
   return total > 0 ? Math.round(((props.taskDone ?? 0) / total) * 100) : 0;
 });
 
-const deadlineDays = computed(() => daysUntil(props.project.deadline_at));
-
-const deadlineText = computed(() => {
-  if (props.project.deadline_type === "none" || props.project.deadline_at === null) {
-    return "无截止日期";
-  }
-
-  const days = deadlineDays.value;
-
-  if (days === null) {
-    return "无截止日期";
-  }
-
-  if (days < 0) {
-    return `已逾期 ${Math.abs(days)} 天`;
-  }
-
-  return days === 0 ? "今天截止" : `距截止 ${days} 天`;
-});
-
-const isOverdue = computed(() => {
-  const days = deadlineDays.value;
-
-  return props.project.deadline_type !== "none" && days !== null && days < 0;
-});
+const deadlineText = computed(() => projectDeadlineText(props.project));
+const isOverdue = computed(() => isProjectOverdue(props.project));
 </script>
 
 <template>
   <article :class="{'project-card--archived': isArchived}" class="project-card">
     <div class="card-head">
-      <RouterLink class="project-main" :to="`/projects/${project.id}`">
+      <div class="project-main">
         <div class="type-icon">
         <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
              stroke-linejoin="round" stroke-width="1.7" viewBox="0 0 24 24">
@@ -69,30 +47,29 @@ const isOverdue = computed(() => {
         <h3 class="project-name">{{ project.name }}</h3>
         <p class="project-type">{{ typeLabel }}</p>
       </div>
-      </RouterLink>
+      </div>
 
       <ProjectStatusBadge :status="project.status"/>
     </div>
 
     <p v-if="project.description" class="project-desc">{{ project.description }}</p>
-    <p v-else class="project-desc project-desc--empty">还没有填写项目描述</p>
 
     <div class="card-progress">
       <div class="progress-head">
         <span>规划推进</span>
         <strong v-if="contextState === 'loading'">统计中…</strong>
-        <strong v-else-if="contextState === 'error'">统计加载失败</strong>
+        <strong v-else-if="contextState === 'error'">统计暂不可用</strong>
         <strong v-else-if="(taskTotal ?? 0) > 0">{{ taskDone ?? 0 }} / {{ taskTotal }} 个任务</strong>
-        <strong v-else>暂无任务</strong>
+        <strong v-else>尚未建立任务</strong>
       </div>
-      <span v-if="contextState !== 'error' && (taskTotal ?? 0) > 0" class="progress-track">
+      <span v-if="contextState === 'ready' && (taskTotal ?? 0) > 0" class="progress-track">
         <span :style="{width: `${taskRate}%`}"/>
       </span>
       <p class="next-task">
         <span class="next-label">下一步</span>
         <span class="next-title">
           <template v-if="contextState === 'loading'">正在加载任务统计…</template>
-          <template v-else-if="contextState === 'error'">任务统计加载失败，可进入项目查看</template>
+          <template v-else-if="contextState === 'error'">任务统计暂不可用，可进入项目查看</template>
           <template v-else>{{ nextTaskTitle || "进入工作空间安排任务" }}</template>
         </span>
         <span v-if="contextState === 'ready' && nextTaskMinutes" class="next-minutes">
@@ -121,13 +98,9 @@ const isOverdue = computed(() => {
     </dl>
 
     <div class="card-foot">
-      <span class="updated-at">更新于 {{ formatDateTime(project.updated_at) }}</span>
-      <span class="card-actions">
-        <RouterLink :to="`/projects/${project.id}/settings`" class="more-link">更多</RouterLink>
-        <RouterLink class="enter-link" :to="`/projects/${project.id}`">
-          进入工作空间<span aria-hidden="true">→</span>
-        </RouterLink>
-      </span>
+      <RouterLink class="enter-link" :to="`/projects/${project.id}`">
+        进入项目<span aria-hidden="true">→</span>
+      </RouterLink>
     </div>
   </article>
 </template>
@@ -173,14 +146,7 @@ const isOverdue = computed(() => {
   min-width: 0;
   align-items: flex-start;
   gap: 12px;
-  color: inherit;
-  text-decoration: none;
-}
 
-.project-main:focus-visible {
-  border-radius: var(--radius-sm);
-  outline: 2px solid var(--brand);
-  outline-offset: 3px;
 }
 
 .card-head {
@@ -246,9 +212,6 @@ const isOverdue = computed(() => {
   line-height: 1.65;
 }
 
-.project-desc--empty {
-  color: var(--ink-4);
-}
 
 .card-progress {
   padding-top: 12px;
@@ -374,28 +337,8 @@ const isOverdue = computed(() => {
 .card-foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 12px;
-}
-
-.card-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.more-link {
-  color: var(--ink-4);
-  text-decoration: none;
-}
-
-.more-link:hover {
-  color: var(--brand);
-}
-
-.updated-at {
-  color: var(--ink-4);
-  font-size: 12px;
 }
 
 .enter-link {

@@ -51,6 +51,7 @@ describe("项目下一步行动", () => {
         projectId: "p-1",
         task,
         contents: [content("c-1", "所有权"), content("c-2", "借用")],
+        loading: false,
       },
       global,
     });
@@ -70,7 +71,7 @@ describe("项目下一步行动", () => {
 
   it("没有任务时引导去规划或添加内容", () => {
     const wrapper = mount(ProjectNextAction, {
-      props: {projectId: "p-1", task: null, contents: []},
+      props: {projectId: "p-1", task: null, contents: [], loading: false},
       global,
     });
 

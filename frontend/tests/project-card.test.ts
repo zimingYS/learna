@@ -37,9 +37,9 @@ describe("项目卡任务统计状态", () => {
       global,
     });
 
-    expect(wrapper.text()).toContain("统计加载失败");
-    expect(wrapper.text()).toContain("任务统计加载失败");
-    expect(wrapper.text()).not.toContain("暂无任务");
+    expect(wrapper.text()).toContain("统计暂不可用");
+    expect(wrapper.text()).toContain("任务统计暂不可用");
+    expect(wrapper.text()).not.toContain("尚未建立任务");
   });
 
   it("加载中与真实的零任务分开", async () => {
@@ -50,7 +50,7 @@ describe("项目卡任务统计状态", () => {
     expect(wrapper.text()).toContain("统计中…");
 
     await wrapper.setProps({contextState: "ready", taskTotal: 0, taskDone: 0});
-    expect(wrapper.text()).toContain("暂无任务");
+    expect(wrapper.text()).toContain("尚未建立任务");
     expect(wrapper.text()).toContain("进入工作空间安排任务");
   });
 

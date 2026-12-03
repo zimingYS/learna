@@ -21,6 +21,26 @@ export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
   archived: "已归档",
 };
 
+export function projectDeadlineText(project: ProjectItem): string {
+  if (project.deadline_type === "none" || project.deadline_at === null) {
+    return "无截止日期";
+  }
+
+  const days = daysUntil(project.deadline_at);
+  if (days === null) {
+    return "无截止日期";
+  }
+  if (days < 0) {
+    return `已逾期 ${Math.abs(days)} 天`;
+  }
+  return days === 0 ? "今天截止" : `距截止 ${days} 天`;
+}
+
+export function isProjectOverdue(project: ProjectItem): boolean {
+  const days = daysUntil(project.deadline_at);
+  return project.deadline_type !== "none" && days !== null && days < 0;
+}
+
 export const PROJECT_TYPE_LABELS: Record<ProjectType, string> = {
   study: "学习",
   skill_development: "技能发展",
