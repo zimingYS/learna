@@ -11,6 +11,7 @@ import {fetchProjectContents, type ProjectContentItem} from "../../api/contents"
 import {describeError} from "../../api/http";
 import {fetchReviewItems, type ReviewItem} from "../../api/review";
 import {fetchSessions, type SessionItem} from "../../api/sessions";
+import {businessDate, businessDayEnd, businessToday} from "../../lib/business-date";
 
 const props = defineProps<{projectId: string}>();
 
@@ -23,16 +24,9 @@ const sessions = ref<SessionItem[]>([]);
 const reviews = ref<ReviewItem[]>([]);
 const artifactTotal = ref(0);
 
-function dateString(offsetDays: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() - offsetDays);
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
 onMounted(async () => {
   const results = await Promise.allSettled([
-    fetchProjectAnalysis(props.projectId, {from: dateString(29), to: dateString(0)}),
+    fetchProjectAnalysis(props.projectId, {from: businessDate(29), to: businessDate(0)}),
     fetchContentAnalysis(props.projectId),
     fetchProjectContents({project_id: props.projectId, page: 1, page_size: 100}),
     fetchSessions({page: 1, page_size: 5, primary_project_id: props.projectId}),
@@ -68,8 +62,7 @@ const assessed = computed(() => contentAnalysis.value?.summary.assessed_count ??
 const weak = computed(() => contentAnalysis.value?.summary.weak_count ?? 0);
 
 const dueReviews = computed(() => {
-  const endOfToday = new Date();
-  endOfToday.setHours(23, 59, 59, 999);
+  const endOfToday = businessDayEnd(businessToday());
 
   return reviews.value.filter((item) => {
     if (item.next_review_at === null) return false;

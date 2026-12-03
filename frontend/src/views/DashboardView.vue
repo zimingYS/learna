@@ -20,6 +20,7 @@ import {
   todayActivitySummary,
 } from "./dashboard/dashboard-rules";
 import {useAuthStore} from "../stores/auth";
+import {businessDate, businessToday} from "../lib/business-date";
 import {daysUntil, PROJECT_STATUS_LABELS, PROJECT_TYPE_LABELS} from "./projects/project-rules";
 import {ACTIVITY_TYPE_LABELS, formatMinutes, formatTimeRange} from "./sessions/session-rules";
 import {activityStartContext, sessionStartPath} from "./sessions/session-start";
@@ -37,18 +38,9 @@ const overdueReviews = ref<ReviewItem[]>([]);
 const loading = ref(true);
 const error = ref("");
 
-function toDateString(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-}
-
 const now = new Date();
-const today = toDateString(now);
-const rangeStart = new Date(now);
-rangeStart.setDate(rangeStart.getDate() - 29);
+const today = businessToday(now);
+const rangeStart = businessDate(29, now);
 
 const displayName = computed(() => authStore.user?.display_name?.trim() || "Learner");
 
@@ -89,7 +81,7 @@ const weekMinutes = computed(() =>
   weekPoints.value.reduce((sum, point) => sum + point.minutes, 0),
 );
 const weekActiveDays = computed(
-  () => weekPoints.value.filter((point) => point.minutes > 0).length,
+  () => weekPoints.value.filter((point) => point.session_count > 0).length,
 );
 const weekMax = computed(() => Math.max(...weekPoints.value.map((point) => point.minutes), 1));
 
@@ -398,7 +390,7 @@ async function load(): Promise<void> {
   ] = await Promise.allSettled([
     fetchProjects({page: 1, page_size: 100, include_archived: true}),
     fetchSessions({page: 1, page_size: 4}),
-    fetchDashboard({from: toDateString(rangeStart), to: today, granularity: "day"}),
+    fetchDashboard({from: rangeStart, to: today, granularity: "day"}),
     fetchDailyGoals({from: today, to: today}),
     fetchScheduledActivities({from: today, to: today}),
     fetchOverallMastery({page_size: 100}),
