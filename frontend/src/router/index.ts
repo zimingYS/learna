@@ -122,6 +122,30 @@ const routes: RouteRecordRaw[] = [
         component: () => import("../rebuild/pages/RebuildSearchPage.vue"),
       },
       {
+        path: "assets",
+        name: "assets",
+        meta: {title: "学习资产"},
+        component: () => import("../rebuild/pages/RebuildAssetsPage.vue"),
+      },
+      {
+        path: "sessions",
+        name: "sessions",
+        meta: {title: "学习记录"},
+        component: () => import("../rebuild/pages/RebuildSessionsPage.vue"),
+      },
+      {
+        path: "mastery",
+        name: "mastery",
+        meta: {title: "掌握度"},
+        component: () => import("../rebuild/pages/RebuildMasteryPage.vue"),
+      },
+      {
+        path: "analytics",
+        name: "analytics",
+        meta: {title: "数据分析"},
+        component: () => import("../rebuild/pages/RebuildAnalyticsPage.vue"),
+      },
+      {
         path: "assistant",
         name: "assistant",
         meta: {title: "AI 助手"},

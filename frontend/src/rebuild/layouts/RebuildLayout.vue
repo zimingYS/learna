@@ -30,9 +30,29 @@ const navItems = [
     paths: ["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"],
   },
   {
+    to: "/assets",
+    label: "学习资产",
+    paths: ["M4 19.5A2.5 2.5 0 0 1 6.5 17H20", "M6.5 3H20v18H6.5A2.5 2.5 0 0 1 4 18.5v-13A2.5 2.5 0 0 1 6.5 3Z"],
+  },
+  {
+    to: "/sessions",
+    label: "学习记录",
+    paths: ["M4 7h16v14H4z", "M8 3v4M16 3v4M4 11h16"],
+  },
+  {
     to: "/reviews",
     label: "复习中心",
     paths: ["M3 12a9 9 0 1 0 9-9", "M3 4v5h5", "M12 8v4l3 2"],
+  },
+  {
+    to: "/mastery",
+    label: "掌握度",
+    paths: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z", "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"],
+  },
+  {
+    to: "/analytics",
+    label: "数据分析",
+    paths: ["M4 20V10M10 20V4M16 20v-7M22 20H2"],
   },
   {
     to: "/assistant",
@@ -51,7 +71,17 @@ const navItems = [
   },
 ];
 
-const mobileNavItems = navItems;
+const navSections = [
+  {label: "", items: [navItems[0]]},
+  {label: "", items: [navItems[1]]},
+  {label: "学习资产", items: [navItems[2]]},
+  {label: "学习中心", items: [navItems[3], navItems[4], navItems[5]]},
+  {label: "数据分析", items: [navItems[6]]},
+  {label: "", items: [navItems[7], navItems[8]]},
+  {label: "", items: [navItems[9]]},
+];
+
+const mobileNavItems = [navItems[0], navItems[1], navItems[4], navItems[7], navItems[9]];
 
 const displayName = computed(
   () => authStore.user?.display_name?.trim() || authStore.user?.email || "Learner",
@@ -132,13 +162,16 @@ function handleEscape(event: KeyboardEvent): void {
       </div>
 
       <nav class="lr-sidebar__nav" aria-label="主导航">
-        <RouterLink v-for="item in navItems" :key="item.to" :to="item.to">
-          <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
-               stroke-linejoin="round" stroke-width="1.7" viewBox="0 0 24 24">
-            <path v-for="path in item.paths" :key="path" :d="path"/>
-          </svg>
-          <span>{{ item.label }}</span>
-        </RouterLink>
+        <template v-for="(section, index) in navSections" :key="index">
+          <p v-if="section.label" class="lr-nav-section">{{ section.label }}</p>
+          <RouterLink v-for="item in section.items" :key="item.to" :to="item.to">
+            <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
+                 stroke-linejoin="round" stroke-width="1.7" viewBox="0 0 24 24">
+              <path v-for="path in item.paths" :key="path" :d="path"/>
+            </svg>
+            <span>{{ item.label }}</span>
+          </RouterLink>
+        </template>
       </nav>
 
       <p class="lr-sidebar__hint">个人学习工作空间</p>
@@ -341,6 +374,17 @@ function handleEscape(event: KeyboardEvent): void {
   color: var(--lr-ink-secondary);
   font-size: 13px;
   text-decoration: none;
+}
+
+.lr-nav-section {
+  margin: 12px 10px 4px;
+  color: var(--lr-ink-tertiary);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.lr-shell--collapsed .lr-nav-section {
+  display: none;
 }
 
 .lr-sidebar__nav a:hover {
