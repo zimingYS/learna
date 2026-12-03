@@ -6,6 +6,7 @@ import {fetchProject, type ProjectItem} from "../../api/projects";
 import {fetchTasks, type TaskItem} from "../../api/planning";
 import {createReviewItem} from "../../api/review";
 import {createSession} from "../../api/sessions";
+import {fetchTaskContents} from "../../api/taskContents";
 import {describeError} from "../../api/http";
 import {formatMinutes} from "../../views/schedule/schedule-rules";
 import {useUnsavedGuard} from "../composables/useUnsavedGuard";
@@ -165,6 +166,16 @@ async function load(): Promise<void> {
     selectedContentId.value = queryContent || projectContentData.items[0]?.content_id || "";
     const queryTask = typeof route.query.task_id === "string" ? route.query.task_id : "";
     selectedTaskId.value = queryTask || tasks.value.find((item) => item.status !== "completed")?.id || "";
+    // 从任务卡片进入时优先带入任务关联的学习内容，避免“在学习任务 A，却记录内容 B”
+    if (queryContent === "" && selectedTaskId.value !== "") {
+      try {
+        const taskContents = await fetchTaskContents(projectId.value, selectedTaskId.value);
+        const linkedContentId = taskContents.items[0]?.content_id;
+        if (linkedContentId) selectedContentId.value = linkedContentId;
+      } catch {
+        // 任务没有关联内容或读取失败时保留默认内容
+      }
+    }
   } catch (cause: unknown) {
     error.value = describeError(cause);
   } finally {

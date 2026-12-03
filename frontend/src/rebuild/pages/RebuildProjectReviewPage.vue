@@ -193,7 +193,7 @@ onMounted(load);
     <template v-else-if="project">
       <LrPageHeader eyebrow="项目学习反馈" title="复习" description="管理当前项目的复习计划与学习巩固。">
         <template #actions>
-          <RouterLink class="review-header-link" to="/settings">复习设置</RouterLink>
+          <RouterLink class="review-header-link" :to="`/projects/${projectId}/settings#review`">复习设置</RouterLink>
           <LrButton variant="secondary" @click="tab = 'records'">复习记录</LrButton>
         </template>
       </LrPageHeader>

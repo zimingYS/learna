@@ -5,7 +5,6 @@ import type {TaskItem, TaskStatus} from "../../api/planning";
 import {formatMinutes} from "../../views/schedule/schedule-rules";
 import {PRIORITY_LABELS, TASK_STATUS_LABELS, dueLabel} from "../../views/planning/planning-rules";
 import LrBadge from "./LrBadge.vue";
-import LrButton from "./LrButton.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -20,6 +19,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   toggle: [task: TaskItem];
   edit: [task: TaskItem];
+  delete: [task: TaskItem];
   dragstart: [taskId: string];
   changeStatus: [task: TaskItem, status: TaskStatus];
 }>();
@@ -52,7 +52,7 @@ const tone = computed(() => {
 
     <div class="task-main">
       <div class="task-title-row">
-        <strong>{{ task.title }}</strong>
+        <RouterLink class="task-title-link" :to="`/projects/${task.project_id}/tasks/${task.id}`">{{ task.title }}</RouterLink>
         <LrBadge v-if="task.status === 'completed'" tone="success">已完成</LrBadge>
         <LrBadge v-else :tone="tone">{{ TASK_STATUS_LABELS[task.status] }}</LrBadge>
       </div>
@@ -71,20 +71,18 @@ const tone = computed(() => {
     </div>
 
     <div class="task-actions">
-      <select
-        :value="task.status"
-        class="task-status-select"
-        aria-label="任务状态"
-        @change="emit('changeStatus', task, ($event.target as HTMLSelectElement).value as TaskStatus)"
-      >
-        <option value="todo">待开始</option>
-        <option value="in_progress">进行中</option>
-        <option value="blocked">阻塞</option>
-        <option value="completed">已完成</option>
-        <option value="cancelled">已取消</option>
-      </select>
       <RouterLink class="lr-link" :to="`/projects/${task.project_id}/execute?task_id=${task.id}`">去学习</RouterLink>
-      <LrButton size="sm" variant="ghost" @click="emit('edit', task)">编辑</LrButton>
+      <details class="task-more">
+        <summary aria-label="更多操作">⋯</summary>
+        <div class="task-more__menu">
+          <button type="button" @click="emit('changeStatus', task, 'in_progress')">进行中</button>
+          <button type="button" @click="emit('changeStatus', task, 'blocked')">阻塞</button>
+          <button type="button" @click="emit('changeStatus', task, 'todo')">待开始</button>
+          <button type="button" @click="emit('changeStatus', task, 'cancelled')">取消</button>
+          <button type="button" @click="emit('edit', task)">编辑</button>
+          <button type="button" class="task-more__danger" @click="emit('delete', task)">删除</button>
+        </div>
+      </details>
     </div>
   </article>
 </template>
@@ -135,7 +133,7 @@ const tone = computed(() => {
   background: var(--lr-success);
 }
 
-.task-card--done .task-title-row strong {
+.task-card--done .task-title-link {
   color: var(--lr-ink-tertiary);
   text-decoration: line-through;
 }
@@ -152,13 +150,18 @@ const tone = computed(() => {
   gap: 7px;
 }
 
-.task-title-row strong {
+.task-title-link {
   overflow: hidden;
   color: var(--lr-ink);
   font-size: 13px;
   font-weight: 500;
+  text-decoration: none;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.task-title-link:hover {
+  color: var(--lr-brand-strong);
 }
 
 .task-meta {
@@ -183,25 +186,73 @@ const tone = computed(() => {
   gap: 8px;
 }
 
-.task-status-select {
-  max-width: 92px;
-  min-height: 28px;
-  padding: 0 5px;
-  border: 1px solid var(--lr-border-soft);
-  border-radius: 5px;
-  background: var(--lr-surface);
-  color: var(--lr-ink-secondary);
-  font: inherit;
-  font-size: 10.5px;
-}
-
 .task-card--kanban .task-actions {
   justify-content: flex-start;
   margin-top: 9px;
 }
 
-.task-card--kanban .task-status-select {
+.task-more {
+  position: relative;
+}
+
+.task-more summary {
+  display: flex;
+  width: 26px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--lr-border-soft);
+  border-radius: 5px;
+  color: var(--lr-ink-secondary);
+  font-size: 14px;
+  line-height: 1;
+  list-style: none;
+  cursor: pointer;
+}
+
+.task-more summary::-webkit-details-marker {
   display: none;
+}
+
+.task-more[open] summary {
+  border-color: var(--lr-brand);
+  color: var(--lr-brand-strong);
+}
+
+.task-more__menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  right: 0;
+  display: flex;
+  min-width: 104px;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px;
+  border: 1px solid var(--lr-border-soft);
+  border-radius: var(--lr-radius-sm);
+  background: var(--lr-surface);
+  box-shadow: var(--lr-shadow-md);
+}
+
+.task-more__menu button {
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--lr-ink-secondary);
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.task-more__menu button:hover {
+  background: var(--lr-surface-muted);
+  color: var(--lr-ink);
+}
+
+.task-more__danger {
+  color: var(--lr-danger) !important;
 }
 
 @media (max-width: 760px) {

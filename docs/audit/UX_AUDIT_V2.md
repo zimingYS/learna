@@ -1,5 +1,10 @@
 # Learna UX-00 只读体验审计（IA V2）
 
+> **历史文档说明（2026-12-03）**：本文记录的是旧页面体系（11 项全局导航、`/today`、`/knowledge`、`/sessions`、`/reports`、`/life` 等路由）。
+> 当前前端已切换为 `Rebuild*` 架构：全局导航为 工作台 / 项目 / 复习中心 / AI 助手 / AI 建议收件箱 / 设置，路由以 `frontend/src/router/index.ts` 为准。
+> 本文不得作为当前新版的完整验收依据。
+
+
 > 审计日期：2026-12-02  
 > 审计对象：当前工作树（包含任务开始前已经存在的未提交业务改动，本任务不改动这些文件）  
 > 审计方式：静态阅读路由、Vue 视图/组件、Pinia store、API client，以及为核实口径所必需的 Rust service/SQL 与 ADR。  

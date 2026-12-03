@@ -21,6 +21,7 @@ import LrSkeleton from "../components/LrSkeleton.vue";
 import LrStatCard from "../components/LrStatCard.vue";
 import RebuildProjectTabs from "../components/RebuildProjectTabs.vue";
 import RebuildTaskCard from "../components/RebuildTaskCard.vue";
+import {showLrToast} from "../components/lrToast";
 
 type ViewMode = "list" | "kanban";
 type TaskFilter = "all" | TaskStatus;
@@ -44,14 +45,14 @@ const taskDialogOpen = ref(false);
 const editingTask = ref<TaskItem | null>(null);
 const deleteTarget = ref<TaskItem | null>(null);
 const saving = ref(false);
+const advancedOpen = ref(false);
 const form = ref({
   title: "",
   description: "",
   stage_id: "",
   priority: "3",
   due_date: "",
-  estimated_minutes: "60",
-  status: "todo" as TaskStatus,
+  estimated_minutes: "",
   project_content_id: "",
 });
 
@@ -62,13 +63,6 @@ const stageOptions = computed(() => [
   ...stages.value.map((stage) => ({value: stage.id, label: stage.name})),
 ]);
 const priorityOptions = Array.from({length: 5}, (_, index) => ({value: String(index + 1), label: PRIORITY_LABELS[index + 1] ?? `P${index + 1}`}));
-const statusOptions = [
-  {value: "todo", label: "待开始"},
-  {value: "in_progress", label: "进行中"},
-  {value: "blocked", label: "阻塞"},
-  {value: "completed", label: "已完成"},
-  {value: "cancelled", label: "已取消"},
-];
 const contentTitle = computed(() => new Map(contents.value.map((item) => [item.id, item.title])));
 const contentOptions = computed(() => [
   {value: "", label: "暂不关联学习内容"},
@@ -130,12 +124,14 @@ function scheduledTextOf(task: TaskItem): string {
 
 function openCreate(): void {
   editingTask.value = null;
-  form.value = {title: "", description: "", stage_id: stages.value[0]?.id ?? "", priority: "3", due_date: today, estimated_minutes: "60", status: "todo", project_content_id: ""};
+  advancedOpen.value = false;
+  form.value = {title: "", description: "", stage_id: "", priority: "3", due_date: "", estimated_minutes: "", project_content_id: ""};
   taskDialogOpen.value = true;
 }
 
 function openEdit(task: TaskItem): void {
   editingTask.value = task;
+  advancedOpen.value = true;
   form.value = {
     title: task.title,
     description: task.description ?? "",
@@ -143,7 +139,6 @@ function openEdit(task: TaskItem): void {
     priority: String(task.priority),
     due_date: task.due_at ? businessDateOf(task.due_at) : "",
     estimated_minutes: task.estimated_minutes === null ? "" : String(task.estimated_minutes),
-    status: task.status,
     project_content_id: "",
   };
   taskDialogOpen.value = true;
@@ -157,6 +152,7 @@ async function saveTask(): Promise<void> {
   }
   saving.value = true;
   error.value = "";
+  const isCreate = editingTask.value === null;
   try {
     const input = {
       title: form.value.title.trim(),
@@ -166,24 +162,26 @@ async function saveTask(): Promise<void> {
       due_at: form.value.due_date ? `${form.value.due_date}T23:59:00+08:00` : undefined,
       estimated_minutes: form.value.estimated_minutes ? Number(form.value.estimated_minutes) : undefined,
     };
-    const saved = editingTask.value
-      ? await updateTask(projectId.value, editingTask.value.id, {...input, status: form.value.status})
-      : await createTask(projectId.value, input);
+    const saved = isCreate
+      ? await createTask(projectId.value, input)
+      : await updateTask(projectId.value, editingTask.value!.id, input);
 
-    if (!editingTask.value) {
-      if (form.value.status !== "todo") {
-        await updateTask(projectId.value, saved.id, {status: form.value.status});
-      }
-      if (form.value.project_content_id !== "") {
+    taskDialogOpen.value = false;
+    await load();
+
+    // 任务已创建但附加步骤失败时，明确告知并保留任务，避免用户重复创建
+    if (isCreate && form.value.project_content_id !== "") {
+      try {
         await addTaskContent(projectId.value, saved.id, {
           project_content_id: form.value.project_content_id,
           relation_type: "required",
           sequence_no: 1,
         });
+        await load();
+      } catch {
+        showLrToast(`任务「${saved.title}」已创建，但关联学习内容失败，请在任务详情中重试。`);
       }
     }
-    taskDialogOpen.value = false;
-    await load();
   } catch (cause: unknown) {
     error.value = describeError(cause);
   } finally {
@@ -313,13 +311,13 @@ onMounted(load);
           <section v-if="todayFiltered.length > 0" class="task-group">
             <div class="task-group-head"><h3>今日任务</h3><span>{{ todayFiltered.length }}</span></div>
             <div class="task-stack">
-              <RebuildTaskCard v-for="task in todayFiltered" :key="task.id" :task="task" :stage-name="stageName.get(task.stage_id ?? '') ?? ''" :scheduled-text="scheduledTextOf(task)" @toggle="toggleTask" @edit="openEdit" @change-status="changeStatus"/>
+              <RebuildTaskCard v-for="task in todayFiltered" :key="task.id" :task="task" :stage-name="stageName.get(task.stage_id ?? '') ?? ''" :scheduled-text="scheduledTextOf(task)" @toggle="toggleTask" @edit="openEdit" @change-status="changeStatus" @delete="deleteTarget = $event"/>
             </div>
           </section>
           <section v-if="otherFiltered.length > 0" class="task-group">
             <div class="task-group-head"><h3>其他任务</h3><span>{{ otherFiltered.length }}</span></div>
             <div class="task-stack">
-              <RebuildTaskCard v-for="task in otherFiltered" :key="task.id" :task="task" :stage-name="stageName.get(task.stage_id ?? '') ?? ''" :scheduled-text="scheduledTextOf(task)" @toggle="toggleTask" @edit="openEdit" @change-status="changeStatus"/>
+              <RebuildTaskCard v-for="task in otherFiltered" :key="task.id" :task="task" :stage-name="stageName.get(task.stage_id ?? '') ?? ''" :scheduled-text="scheduledTextOf(task)" @toggle="toggleTask" @edit="openEdit" @change-status="changeStatus" @delete="deleteTarget = $event"/>
             </div>
           </section>
         </div>
@@ -344,6 +342,7 @@ onMounted(load);
                 @toggle="toggleTask"
                 @edit="openEdit"
                 @change-status="changeStatus"
+                @delete="deleteTarget = $event"
               />
               <p v-if="column.tasks.length === 0" class="kanban-empty">拖拽任务到这里</p>
             </div>
@@ -352,21 +351,23 @@ onMounted(load);
       </LrCard>
     </template>
 
-    <LrDialog :open="taskDialogOpen" :title="editingTask ? '编辑任务' : '新建任务'" description="任务归属于当前项目，可按阶段组织并关联学习内容。" width="760px" confirm-label="保存任务" :prevent-close="saving" @close="taskDialogOpen = false" @confirm="saveTask">
+    <LrDialog :open="taskDialogOpen" :title="editingTask ? '编辑任务' : '新建任务'" description="只需填写任务名称即可创建，其他属性可在更多设置中补充。" width="640px" confirm-label="保存任务" :prevent-close="saving" @close="taskDialogOpen = false" @confirm="saveTask">
       <div class="task-form">
-        <LrInput id="task-name" v-model="form.title" label="任务名称" required placeholder="例如：学习 Tokio Runtime 运行机制"/>
-        <label class="lr-field"><span class="lr-field__label">任务描述</span><textarea v-model="form.description" class="task-textarea" rows="3" placeholder="填写本次任务需要完成的具体内容"/></label>
-        <div class="form-row">
-          <LrSelect id="task-stage" v-model="form.stage_id" label="所属阶段" :options="stageOptions" placeholder="不指定阶段"/>
-          <LrSelect id="task-priority" v-model="form.priority" label="优先级" :options="priorityOptions" placeholder="选择优先级"/>
-        </div>
-        <div class="form-row">
-          <LrInput id="task-due" v-model="form.due_date" label="截止日期" type="date"/>
-          <LrInput id="task-minutes" v-model="form.estimated_minutes" label="预计耗时（分钟）" type="number"/>
-        </div>
-        <p class="form-hint">截止日期表示最晚完成时间；具体执行日期请在项目执行页或今日计划中安排。</p>
-        <div class="form-row">
-          <LrSelect id="task-status" v-model="form.status" label="初始状态" :options="statusOptions" placeholder="选择状态"/>
+        <LrInput id="task-name" v-model="form.title" label="任务名称" required placeholder="例如：复习 Rust 所有权"/>
+        <label class="lr-field"><span class="lr-field__label">任务描述（可选）</span><textarea v-model="form.description" class="task-textarea" rows="3" placeholder="补充任务内容…"/></label>
+        <button type="button" class="advanced-toggle" @click="advancedOpen = !advancedOpen">
+          {{ advancedOpen ? "收起更多设置" : "更多设置：阶段、截止时间、优先级、预计耗时、关联学习内容" }}
+        </button>
+        <div v-if="advancedOpen" class="advanced-fields">
+          <div class="form-row">
+            <LrSelect id="task-stage" v-model="form.stage_id" label="所属阶段" :options="stageOptions" placeholder="不指定阶段"/>
+            <LrSelect id="task-priority" v-model="form.priority" label="优先级" :options="priorityOptions" placeholder="选择优先级"/>
+          </div>
+          <div class="form-row">
+            <LrInput id="task-due" v-model="form.due_date" label="截止日期" type="date"/>
+            <LrInput id="task-minutes" v-model="form.estimated_minutes" label="预计耗时（分钟）" type="number"/>
+          </div>
+          <p class="form-hint">截止日期表示最晚完成时间；具体执行日期请在项目执行页或今日计划中安排。</p>
           <LrSelect v-if="!editingTask" id="task-content" v-model="form.project_content_id" label="关联学习内容" :options="contentOptions" placeholder="暂不关联"/>
         </div>
         <div v-if="editingTask" class="task-edit-footer">
@@ -412,6 +413,9 @@ onMounted(load);
 .task-textarea { width: 100%; padding: 9px 10px; border: 1px solid var(--lr-border); border-radius: var(--lr-radius-sm); background: var(--lr-surface); color: var(--lr-ink); font: inherit; font-size: 13px; resize: vertical; }
 .task-textarea:focus { border-color: var(--lr-brand); outline: none; box-shadow: 0 0 0 3px var(--lr-focus); }
 .task-edit-footer { display: flex; justify-content: flex-start; padding-top: 4px; }
+.advanced-toggle { padding: 6px 8px; border: 1px dashed var(--lr-border); border-radius: var(--lr-radius-sm); background: transparent; color: var(--lr-ink-secondary); font-size: 12px; text-align: left; cursor: pointer; }
+.advanced-toggle:hover { border-color: var(--lr-brand); color: var(--lr-brand-strong); }
+.advanced-fields { display: flex; flex-direction: column; gap: 13px; }
 @media (max-width: 1000px) { .task-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kanban-view { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .task-toolbar { align-items: stretch; flex-direction: column; } .toolbar-right { align-items: stretch; flex-direction: column; } .task-search { width: 100%; } .form-row { grid-template-columns: 1fr; } }
 </style>

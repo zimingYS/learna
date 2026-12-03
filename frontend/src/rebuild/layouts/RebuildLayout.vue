@@ -149,7 +149,7 @@ function handleEscape(event: KeyboardEvent): void {
         <div class="lr-topbar__search">
           <LrSearchField
             v-model="search"
-            placeholder="搜索项目、任务、学习项、复习项"
+            placeholder="搜索项目（名称或描述）"
             @submit="submitSearch"
           />
         </div>

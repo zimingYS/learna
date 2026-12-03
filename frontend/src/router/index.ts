@@ -41,7 +41,7 @@ const routes: RouteRecordRaw[] = [
         path: "projects/:projectId/settings",
         name: "project-settings",
         meta: {title: "项目设置"},
-        component: () => import("../rebuild/pages/RebuildSettingsPage.vue"),
+        component: () => import("../rebuild/pages/RebuildProjectSettingsPage.vue"),
       },
       {
         path: "projects/:projectId/goals",

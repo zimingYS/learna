@@ -275,7 +275,7 @@ onMounted(load);
     <template v-else>
       <LrPageHeader eyebrow="全局复习" title="复习中心" description="跨项目管理复习计划，巩固已经学习的知识与技能。">
         <template #actions>
-          <RouterLink class="lr-link" to="/settings">复习设置</RouterLink>
+          <RouterLink class="lr-link" to="/projects">按项目设置</RouterLink>
           <LrButton variant="secondary" @click="tab = 'records'">复习记录</LrButton>
         </template>
       </LrPageHeader>
@@ -293,7 +293,7 @@ onMounted(load);
           <div class="today-stat"><strong>{{ todayReviewMinutes || "—" }}</strong><span>分钟 · 今日复习计划</span></div>
           <div class="today-stat"><strong>{{ todayGoal ?? "—" }}</strong><span>分钟 · 今日学习预算</span></div>
           <div class="today-progress"><div><span>今日完成进度</span><strong>{{ progressDone }} / {{ progressTotal }}</strong></div><div class="progress-track"><span :style="{width: `${progressPercent}%`}"/></div><p>复习 {{ todayReviewMinutes || 0 }} 分钟 · 其他学习 {{ todayGoal ? Math.max(todayGoal - todayReviewMinutes, 0) : "—" }} 分钟</p></div>
-          <RouterLink class="lr-link" to="/settings">调整今日安排 →</RouterLink>
+          <RouterLink class="lr-link" to="/dashboard">调整今日安排 →</RouterLink>
         </div>
       </LrCard>
 
