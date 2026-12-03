@@ -116,6 +116,21 @@ pub fn definitions() -> Vec<ToolDefinition> {
                 "additionalProperties": false
             }),
         ),
+        tool(
+            "list_contents",
+            "列出知识库中的学习内容（标题、类型、状态）",
+            json!({"type": "object", "properties": {}, "additionalProperties": false}),
+        ),
+        tool(
+            "list_recent_sessions",
+            "查看最近学习记录（时间、时长、关联项目）",
+            json!({"type": "object", "properties": {}, "additionalProperties": false}),
+        ),
+        tool(
+            "list_artifacts",
+            "查看项目成果档案（标题、类型、所属项目）",
+            json!({"type": "object", "properties": {}, "additionalProperties": false}),
+        ),
     ]
 }
 
@@ -159,6 +174,9 @@ pub async fn execute(
             let status = optional_str(arguments, "status");
             list_todos(pool, owner_id, status).await
         }
+        "list_contents" => list_contents(pool, owner_id).await,
+        "list_recent_sessions" => list_recent_sessions(pool, owner_id).await,
+        "list_artifacts" => list_artifacts(pool, owner_id).await,
         "propose_create_task" => propose_create_task(pool, owner_id, arguments).await,
         other => Err(AppError::Validation(format!("未知工具: {other}"))),
     }
@@ -416,4 +434,104 @@ async fn propose_create_task(pool: &PgPool, owner_id: Uuid, arguments: &Value) -
         "status": "pending",
         "message": "已生成任务创建提案，等待用户在 AI 建议收件箱确认"
     }))
+}
+
+async fn list_contents(pool: &PgPool, owner_id: Uuid) -> AppResult<Value> {
+    let rows = sqlx::query_as::<_, (Uuid, String, String, String, DateTime<Utc>)>(
+        "SELECT id, title, content_type, status, updated_at FROM learning_contents          WHERE owner_id = $1 AND status = 'active'          ORDER BY updated_at DESC LIMIT 50",
+    )
+    .bind(owner_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(json!(
+        rows.into_iter()
+            .map(|(id, title, content_type, status, updated_at)| json!({
+                "id": id,
+                "title": title,
+                "content_type": content_type,
+                "status": status,
+                "updated_at": updated_at,
+            }))
+            .collect::<Vec<_>>()
+    ))
+}
+
+async fn list_recent_sessions(pool: &PgPool, owner_id: Uuid) -> AppResult<Value> {
+    let rows = sqlx::query_as::<
+        _,
+        (Uuid, Option<String>, String, DateTime<Utc>, i32, Option<String>),
+    >(
+        "SELECT s.id, s.title, s.activity_type, s.started_at, s.duration_minutes, p.name          FROM learning_sessions s          LEFT JOIN learning_projects p ON p.id = s.primary_project_id          WHERE s.owner_id = $1          ORDER BY s.started_at DESC LIMIT 20",
+    )
+    .bind(owner_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(json!(
+        rows.into_iter()
+            .map(
+                |(id, title, activity_type, started_at, duration_minutes, project_name)| json!({
+                    "id": id,
+                    "title": title,
+                    "activity_type": activity_type,
+                    "started_at": started_at,
+                    "duration_minutes": duration_minutes,
+                    "project_name": project_name,
+                })
+            )
+            .collect::<Vec<_>>()
+    ))
+}
+
+async fn list_artifacts(pool: &PgPool, owner_id: Uuid) -> AppResult<Value> {
+    let rows = sqlx::query_as::<_, (Uuid, String, String, String, DateTime<Utc>)>(
+        "SELECT a.id, a.title, a.artifact_type, p.name, a.created_at          FROM artifacts a JOIN learning_projects p ON p.id = a.project_id          WHERE a.owner_id = $1          ORDER BY a.created_at DESC LIMIT 30",
+    )
+    .bind(owner_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(json!(
+        rows.into_iter()
+            .map(
+                |(id, title, artifact_type, project_name, created_at)| json!({
+                    "id": id,
+                    "title": title,
+                    "artifact_type": artifact_type,
+                    "project_name": project_name,
+                    "created_at": created_at,
+                })
+            )
+            .collect::<Vec<_>>()
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn definitions_cover_core_modules() {
+        let names: Vec<&str> = definitions()
+            .iter()
+            .map(|tool| tool.function.name)
+            .collect();
+        for expected in [
+            "list_projects",
+            "get_today_plan",
+            "list_tasks",
+            "list_reviews",
+            "get_mastery_overview",
+            "list_todos",
+            "list_contents",
+            "list_recent_sessions",
+            "list_artifacts",
+            "propose_create_task",
+        ] {
+            assert!(names.contains(&expected), "缺少工具 {expected}");
+        }
+    }
+
+    #[test]
+    fn all_tools_are_openai_functions() {
+        assert!(definitions().iter().all(|tool| tool.r#type == "function"));
+    }
 }

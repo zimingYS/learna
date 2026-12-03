@@ -497,7 +497,7 @@ Rust 侧（对外信封）：
 
 **目标**：AI 回答用户数据问题前，通过受控工具查询真实学习数据；工具全部只读、强制 owner 隔离，不写任何表。
 
-**注册框架**：`backend/src/modules/ai_chat/tools.rs` 定义 6 个只读工具（`list_projects`、`get_today_plan`、`list_tasks`、`list_reviews`、`get_mastery_overview`、`list_todos`），每个工具含 name / description / JSON Schema；执行器只做 SELECT 且强制 `owner_id`。
+**注册框架**：`backend/src/modules/ai_chat/tools.rs` 定义 9 个只读工具（`list_projects`、`get_today_plan`、`list_tasks`、`list_reviews`、`get_mastery_overview`、`list_todos`、`list_contents`、`list_recent_sessions`、`list_artifacts`），每个工具含 name / description / JSON Schema；执行器只做 SELECT 且强制 `owner_id`。
 
 **编排**：Rust `run_tool_loop` 最多 4 轮「模型 → tool_calls → 执行 → tool 结果 → 模型」，最终文本写入助手消息；**工具调用明细不持久化**（用户已确认）。工具执行失败以 `{"error": ...}` 作为 tool 结果回传，模型需向用户说明。
 
@@ -517,3 +517,20 @@ Rust 侧（对外信封）：
 **链路**：对话工具循环调用该工具 → `plan_change::service::create_single` 复用既有 `validate_draft` 校验项目归属与 payload → 插入 pending 提案 → AI 回复告知"已生成提案，等待确认"；前端在 AI 建议收件箱用结构化 Diff 审核并确认执行。
 
 **测试**：`ai_tools_flow.rs::propose_create_task_writes_pending_proposal_not_task` 断言提案落库且 `learning_tasks` 数量为 0，证明 AI 未绕过审批直接写库。
+
+
+## 10. 全模块覆盖（M12-E，2026-12-03）
+
+| 领域 | 只读工具 | 写操作 |
+|---|---|---|
+| 项目 | `list_projects` | — |
+| 今日计划 | `get_today_plan` | — |
+| 任务 | `list_tasks` | `propose_create_task`（提案） |
+| 复习 | `list_reviews` | — |
+| 掌握度 | `get_mastery_overview` | — |
+| 待办 | `list_todos` | — |
+| 知识内容 | `list_contents` | — |
+| 学习记录 | `list_recent_sessions` | — |
+| 成果档案 | `list_artifacts` | — |
+
+**验收规则**：所有工具定义含 JSON Schema 且 `type=function`；只读工具仅 SELECT 并强制 `owner_id`；写操作只生成 `change_proposals(pending)`；工具执行失败以错误结果回传模型。覆盖清单由 `tools.rs` 单测 `definitions_cover_core_modules` 守护。
