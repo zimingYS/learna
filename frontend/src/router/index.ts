@@ -77,7 +77,13 @@ const routes: RouteRecordRaw[] = [
         path: "projects/:projectId/reviews",
         name: "project-reviews",
         meta: {title: "项目复习"},
-        component: () => import("../rebuild/pages/RebuildProjectSectionPage.vue"),
+        component: () => import("../rebuild/pages/RebuildProjectReviewPage.vue"),
+      },
+      {
+        path: "projects/:projectId/reviews/:reviewId/execute",
+        name: "review-execute",
+        meta: {title: "复习执行", focus: true},
+        component: () => import("../rebuild/pages/RebuildReviewExecutionPage.vue"),
       },
       {
         path: "projects/:projectId/ai-drafts",
