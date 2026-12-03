@@ -11,6 +11,7 @@ import {fetchTaskSummaries, type TaskSummaryItem} from "../../api/planning";
 import {businessDateTimeText, businessToday} from "../../lib/business-date";
 import {formatMinutes} from "../../views/schedule/schedule-rules";
 import {PROJECT_TYPE_LABELS} from "../../views/projects/project-rules";
+import LrButton from "../components/LrButton.vue";
 import LrCard from "../components/LrCard.vue";
 import LrEmptyState from "../components/LrEmptyState.vue";
 import LrErrorState from "../components/LrErrorState.vue";
@@ -107,6 +108,8 @@ onMounted(load);
       :description="`${businessToday()} · 先完成今天最重要的一段学习。`"
     >
       <template #actions>
+        <LrButton size="sm" variant="secondary" @click="todayTab = 'todo'">+ 添加待办</LrButton>
+        <RouterLink class="lr-link" to="/assistant">问 AI 助手 →</RouterLink>
         <RouterLink class="lr-link" to="/projects">查看项目 →</RouterLink>
       </template>
     </LrPageHeader>

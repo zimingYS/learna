@@ -275,6 +275,7 @@ onMounted(load);
     <template v-else>
       <LrPageHeader eyebrow="全局复习" title="复习中心" description="跨项目管理复习计划，巩固已经学习的知识与技能。">
         <template #actions>
+          <RouterLink v-if="projectFilter" class="lr-link" :to="`/projects/${projectFilter}/reviews`">查看项目复习 →</RouterLink>
           <RouterLink class="lr-link" to="/projects">按项目设置</RouterLink>
           <LrButton variant="secondary" @click="tab = 'records'">复习记录</LrButton>
         </template>
