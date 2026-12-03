@@ -16,7 +16,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: "/login",
     name: "login",
-    component: () => import("../views/LoginView.vue"),
+    component: () => import("../rebuild/pages/RebuildLoginPage.vue"),
     meta: {blank: true},
   },
   {
