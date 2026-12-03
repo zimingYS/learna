@@ -22,6 +22,7 @@ import {
 import {useAuthStore} from "../stores/auth";
 import {daysUntil, PROJECT_STATUS_LABELS, PROJECT_TYPE_LABELS} from "./projects/project-rules";
 import {ACTIVITY_TYPE_LABELS, formatMinutes, formatTimeRange} from "./sessions/session-rules";
+import {activityStartContext, sessionStartPath} from "./sessions/session-start";
 
 const authStore = useAuthStore();
 
@@ -321,10 +322,7 @@ function activityAction(activity: ScheduledActivity): {label: string; to: string
   if (activity.activity_type === "review") {
     return {label: "去复习", to: "/reviews"};
   }
-  if (activity.activity_type === "task") {
-    return {label: "查看计划", to: "/today"};
-  }
-  return {label: "记录学习", to: "/sessions"};
+  return {label: "开始学习", to: sessionStartPath(activityStartContext(activity))};
 }
 
 function projectDeadline(project: ProjectItem): string {

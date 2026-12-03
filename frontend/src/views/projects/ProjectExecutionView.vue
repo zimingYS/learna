@@ -27,6 +27,10 @@ import {
   formatTimeRange,
   todayShanghai,
 } from "../schedule/schedule-rules";
+import {
+  activityStartContext,
+  type SessionPreset,
+} from "../sessions/session-start";
 
 const route = useRoute();
 const projectId =
@@ -61,6 +65,8 @@ const activityDialogOpen = ref(false);
 const editingActivity = ref<ScheduledActivity | null>(null);
 const sessionDialogOpen = ref(false);
 const editingSession = ref<SessionDetailItem | null>(null);
+const startPreset = ref<SessionPreset | null>(null);
+const sessionNotice = ref("");
 
 const projectList = computed(() => (project.value ? [project.value] : []));
 const projectNames = computed<Record<string, string>>(() =>
@@ -222,14 +228,31 @@ async function onActivitySaved(): Promise<void> {
   await loadPlans();
 }
 
+function startActivity(activity: ScheduledActivity): void {
+  startPreset.value = activityStartContext(activity);
+  editingSession.value = null;
+  sessionNotice.value = "";
+  sessionDialogOpen.value = true;
+}
+
 function openSessionCreate(): void {
   editingSession.value = null;
+  startPreset.value = null;
+  sessionNotice.value = "";
   sessionDialogOpen.value = true;
 }
 
 function openSessionEdit(): void {
   editingSession.value = sessions.selected;
+  startPreset.value = null;
+  sessionNotice.value = "";
   sessionDialogOpen.value = true;
+}
+
+function closeSessionDialog(): void {
+  sessionDialogOpen.value = false;
+  editingSession.value = null;
+  startPreset.value = null;
 }
 
 async function openSessionItem(id: string): Promise<void> {
@@ -250,9 +273,23 @@ async function removeSession(id: string): Promise<void> {
   await loadRecentSessions();
 }
 
-async function onSessionSaved(): Promise<void> {
-  sessionDialogOpen.value = false;
+async function onSessionSaved(id: string): Promise<void> {
+  const activityId = startPreset.value?.scheduledActivityId ?? "";
+
+  if (activityId !== "") {
+    try {
+      await linkActivitySession(activityId, id);
+      sessionNotice.value = "学习记录已保存，并关联到当前计划。";
+    } catch (err: unknown) {
+      plansError.value = describeError(err);
+    }
+  } else {
+    sessionNotice.value = "学习记录已保存。";
+  }
+
+  closeSessionDialog();
   await loadRecentSessions();
+  await loadPlans();
 }
 </script>
 
@@ -272,6 +309,7 @@ async function onSessionSaved(): Promise<void> {
       <p v-if="plansError" class="error-banner" role="alert">{{ plansError }}</p>
       <p v-if="recentError" class="error-banner" role="alert">{{ recentError }}</p>
       <p v-if="sessions.error" class="error-banner" role="alert">{{ sessions.error }}</p>
+      <p v-if="sessionNotice" class="notice-banner" role="status">{{ sessionNotice }}</p>
 
       <section class="range-bar">
         <label class="date-field">
@@ -294,7 +332,9 @@ async function onSessionSaved(): Promise<void> {
           :loading="plansLoading"
           :project-names="projectNames"
           :show-project="true"
+          :show-start="true"
           @create="openCreate"
+          @start="startActivity"
           @edit="openEdit"
           @status="changeStatus"
           @delete="removeActivity"
@@ -386,8 +426,9 @@ async function onSessionSaved(): Promise<void> {
     <SessionFormDialog
       :open="sessionDialogOpen"
       :session="editingSession"
+      :preset="startPreset"
       :project-id="projectId"
-      @close="sessionDialogOpen = false"
+      @close="closeSessionDialog"
       @saved="onSessionSaved"
     />
   </main>
@@ -435,6 +476,20 @@ async function onSessionSaved(): Promise<void> {
 
   background: var(--rose-soft);
   color: #bf3a40;
+
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.notice-banner {
+  padding: 11px 14px;
+  margin: 0 0 16px;
+
+  border: 1px solid #d7ecdf;
+  border-radius: 10px;
+
+  background: #f2fbf6;
+  color: #157a52;
 
   font-size: 13px;
   line-height: 1.6;

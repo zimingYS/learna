@@ -20,6 +20,7 @@ import ActivityFormDialog from "../components/schedule/ActivityFormDialog.vue";
 import ActivityListPanel from "../components/schedule/ActivityListPanel.vue";
 import DailyGoalPanel from "../components/schedule/DailyGoalPanel.vue";
 import {formatDateLabel, todayShanghai} from "./schedule/schedule-rules";
+import {activityStartContext, sessionStartPath} from "./sessions/session-start";
 import {useRefreshStore} from "../stores/refresh";
 
 const router = useRouter();
@@ -134,9 +135,7 @@ function openScheduleReview(review: ReviewItem): void {
 }
 
 function startActivity(activity: ScheduledActivity): void {
-  const project = activity.project_id;
-  const suffix = project ? `&project_id=${project}` : "";
-  void router.push(`/sessions?create=1${suffix}`);
+  void router.push(sessionStartPath(activityStartContext(activity)));
 }
 
 async function changeStatus(id: string, status: ScheduleActivityStatus): Promise<void> {

@@ -10,12 +10,13 @@ import {
   sessionToForm,
   type SessionFormFields,
 } from "../../views/sessions/session-forms";
+import type {SessionPreset} from "../../views/sessions/session-start";
 import {ACTIVITY_TYPE_OPTIONS, formatMinutes, intervalMinutes} from "../../views/sessions/session-rules";
 
 const props = defineProps<{
   open: boolean;
   session: SessionDetailItem | null;
-  preset?: {startedAt?: string; endedAt?: string; durationMinutes?: number} | null;
+  preset?: SessionPreset | null;
   projectId?: string;
 }>();
 
@@ -36,9 +37,20 @@ watch(
     fields.value = props.session
       ? sessionToForm(props.session)
       : emptySessionForm(props.preset ?? undefined);
-    if (!props.session && props.projectId) {
-      fields.value.primaryProjectId = props.projectId;
+
+    if (!props.session) {
+      if (props.preset?.title) {
+        fields.value.title = props.preset.title;
+      }
+      if (props.preset?.activityType) {
+        fields.value.activityType = props.preset.activityType;
+      }
+      const primaryProject = props.projectId ?? props.preset?.projectId;
+      if (primaryProject) {
+        fields.value.primaryProjectId = primaryProject;
+      }
     }
+
     localError.value = "";
   },
   {immediate: true},
@@ -87,19 +99,19 @@ async function submit(): Promise<void> {
     return;
   }
 
-  const built = buildSessionCreatePayload(fields.value);
+  const built = buildSessionCreatePayload(fields.value, {
+    projectId: props.projectId ?? props.preset?.projectId,
+    taskId: props.preset?.taskId,
+    contentId: props.preset?.contentId,
+    createdSource: props.preset?.source === "timer" ? "timer" : "user",
+  });
 
   if (!built.ok) {
     localError.value = built.error;
     return;
   }
 
-  const payload = {
-    ...built.value,
-    created_source: props.preset ? ("timer" as const) : ("user" as const),
-  };
-
-  if (await store.create(payload)) {
+  if (await store.create(built.value)) {
     emit("saved", store.selected?.id ?? "");
     emit("close");
   }

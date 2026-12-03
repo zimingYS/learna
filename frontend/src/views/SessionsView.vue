@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import {onMounted, ref} from "vue";
-import {useRoute} from "vue-router";
+import {useRoute, useRouter} from "vue-router";
 import type {SessionDetailItem} from "../api/sessions";
+import {describeError} from "../api/http";
+import {linkActivitySession} from "../api/schedule";
 import EvidencePanel from "../components/sessions/EvidencePanel.vue";
 import SessionContentEditor from "../components/sessions/SessionContentEditor.vue";
 import SessionDetailPanel from "../components/sessions/SessionDetailPanel.vue";
@@ -11,37 +13,76 @@ import SessionProjectEditor from "../components/sessions/SessionProjectEditor.vu
 import SessionTaskEditor from "../components/sessions/SessionTaskEditor.vue";
 import SessionTimerPanel from "../components/sessions/SessionTimerPanel.vue";
 import {useSessionsStore, type TimerSnapshot} from "../stores/sessions";
+import {useRefreshStore} from "../stores/refresh";
+import {
+  parseSessionStartQuery,
+  type SessionPreset,
+  type SessionStartContext,
+} from "./sessions/session-start";
 
 const route = useRoute();
+const router = useRouter();
 const store = useSessionsStore();
+const refresh = useRefreshStore();
 const projectId =
   typeof route.params.projectId === "string" ? route.params.projectId : "";
 
 const formOpen = ref(false);
 const editing = ref<SessionDetailItem | null>(null);
-const preset = ref<TimerSnapshot | null>(null);
+const preset = ref<SessionPreset | null>(null);
+const startContext = ref<SessionStartContext | null>(null);
+const notice = ref("");
+const linkError = ref("");
 
 function openCreate(): void {
   editing.value = null;
   preset.value = null;
+  startContext.value = null;
+  notice.value = "";
+  linkError.value = "";
   formOpen.value = true;
 }
 
 function openEdit(): void {
   editing.value = store.selected;
   preset.value = null;
+  startContext.value = null;
+  notice.value = "";
+  linkError.value = "";
   formOpen.value = true;
 }
 
 /** 计时结束后把区间带进表单：用户还能补标题与描述，再一次性提交 */
 function openFromTimer(snapshot: TimerSnapshot): void {
   editing.value = null;
-  preset.value = snapshot;
+  preset.value = {...snapshot, source: "timer"};
+  startContext.value = null;
+  notice.value = "";
+  linkError.value = "";
   formOpen.value = true;
 }
 
 async function openItem(id: string): Promise<void> {
   await store.select(id);
+}
+
+async function onSaved(id: string): Promise<void> {
+  const activityId = startContext.value?.scheduledActivityId ?? "";
+
+  if (activityId === "") {
+    notice.value = "学习记录已保存。";
+    return;
+  }
+
+  try {
+    await linkActivitySession(activityId, id);
+    refresh.invalidate("plans", "sessions", "reports");
+    notice.value = "学习记录已保存，并关联到今日计划。";
+  } catch (err: unknown) {
+    linkError.value = describeError(err);
+  } finally {
+    startContext.value = null;
+  }
 }
 
 async function remove(id: string): Promise<void> {
@@ -57,12 +98,25 @@ async function remove(id: string): Promise<void> {
 }
 
 onMounted(async () => {
-  if (projectId !== "") {
-    await store.setProject(projectId);
+  startContext.value = parseSessionStartQuery(route.query);
+  const scopedProject = startContext.value.projectId || projectId;
+
+  if (scopedProject !== "") {
+    await store.setProject(scopedProject);
   } else {
     await store.load();
   }
   await Promise.all([store.loadOptions(), store.loadEvidence()]);
+
+  if (route.query.create === "1") {
+    editing.value = null;
+    preset.value = {...startContext.value};
+    formOpen.value = true;
+
+    const nextQuery = {...route.query};
+    delete nextQuery.create;
+    await router.replace({query: nextQuery});
+  }
 });
 </script>
 
@@ -80,6 +134,8 @@ onMounted(async () => {
       </header>
 
       <p v-if="store.error" class="error-banner" role="alert">{{ store.error }}</p>
+      <p v-if="linkError" class="error-banner" role="alert">{{ linkError }}</p>
+      <p v-if="notice" class="notice-banner" role="status">{{ notice }}</p>
 
       <div class="sessions-body">
         <article class="column-card">
@@ -112,7 +168,9 @@ onMounted(async () => {
       :open="formOpen"
       :preset="preset"
       :session="editing"
+      :project-id="startContext?.projectId"
       @close="formOpen = false"
+      @saved="onSaved"
     />
   </main>
 </template>
@@ -159,6 +217,20 @@ onMounted(async () => {
 
   background: var(--rose-soft);
   color: #bf3a40;
+
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.notice-banner {
+  padding: 11px 14px;
+  margin: 0 0 16px;
+
+  border: 1px solid #d7ecdf;
+  border-radius: 10px;
+
+  background: #f2fbf6;
+  color: #157a52;
 
   font-size: 13px;
   line-height: 1.6;

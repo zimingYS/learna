@@ -127,8 +127,16 @@ function resolveDuration(
   return {ok: true, value: minutes};
 }
 
+export interface SessionCreateOptions {
+  projectId?: string;
+  taskId?: string;
+  contentId?: string;
+  createdSource?: "user" | "timer";
+}
+
 export function buildSessionCreatePayload(
   fields: SessionFormFields,
+  options: SessionCreateOptions = {},
 ): BuildResult<CreateSessionInput> {
   const range = resolveRange(fields);
 
@@ -168,6 +176,31 @@ export function buildSessionCreatePayload(
 
   if (fields.primaryProjectId) {
     payload.primary_project_id = fields.primaryProjectId;
+  } else if (options.projectId) {
+    payload.primary_project_id = options.projectId;
+  }
+
+  if (options.createdSource) {
+    payload.created_source = options.createdSource;
+  }
+
+  if (options.contentId) {
+    payload.contents = [
+      {content_id: options.contentId, contribution_type: "covered", note: null},
+    ];
+  }
+
+  // 任务分摊只在项目仍与来源一致时带入；用户改了主要项目就交回详情页手动关联。
+  if (options.taskId && payload.primary_project_id === options.projectId) {
+    const minutes =
+      duration.value ?? intervalMinutes(range.value.startedAt, range.value.endedAt) ?? 0;
+    payload.tasks = [
+      {
+        task_id: options.taskId,
+        contribution_minutes: Math.max(0, minutes),
+        note: null,
+      },
+    ];
   }
 
   const texts: [TextKey, string][] = [
