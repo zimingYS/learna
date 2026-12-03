@@ -57,6 +57,7 @@ const linksLoading = reactive<Record<string, boolean>>({});
 const linkChoice = reactive<Record<string, string>>({});
 const linkError = reactive<Record<string, string>>({});
 const linkLoading = reactive<Record<string, boolean>>({});
+const expandedLinks = reactive<Record<string, boolean>>({});
 
 const recentSessions = ref<SessionItem[]>([]);
 const recentError = ref("");
@@ -108,7 +109,7 @@ async function loadPlans(): Promise<void> {
       project_id: projectId,
     });
     activities.value = data.items;
-    await loadLinks(data.items);
+    await refreshExpandedLinks();
   } catch (err: unknown) {
     plansError.value = describeError(err);
   } finally {
@@ -116,21 +117,37 @@ async function loadPlans(): Promise<void> {
   }
 }
 
-async function loadLinks(items: ScheduledActivity[]): Promise<void> {
-  await Promise.all(
-    items.map(async (item) => {
-      linksLoading[item.id] = true;
-      linkError[item.id] = "";
-      try {
-        const data = await fetchActivitySessions(item.id);
-        linksByActivity[item.id] = data.items;
-      } catch (err: unknown) {
-        linkError[item.id] = describeError(err);
-      } finally {
-        linksLoading[item.id] = false;
-      }
-    }),
-  );
+async function loadLinksFor(activityId: string): Promise<void> {
+  linksLoading[activityId] = true;
+  linkError[activityId] = "";
+
+  try {
+    const data = await fetchActivitySessions(activityId);
+    linksByActivity[activityId] = data.items;
+  } catch (err: unknown) {
+    linkError[activityId] = describeError(err);
+  } finally {
+    linksLoading[activityId] = false;
+  }
+}
+
+async function toggleLinks(item: ScheduledActivity): Promise<void> {
+  if (expandedLinks[item.id]) {
+    expandedLinks[item.id] = false;
+    return;
+  }
+
+  expandedLinks[item.id] = true;
+  if (linksByActivity[item.id] === undefined) {
+    await loadLinksFor(item.id);
+  }
+}
+
+async function refreshExpandedLinks(): Promise<void> {
+  const expandedIds = activities.value
+    .filter((item) => expandedLinks[item.id])
+    .map((item) => item.id);
+  await Promise.all(expandedIds.map((id) => loadLinksFor(id)));
 }
 
 async function loadRecentSessions(): Promise<void> {
@@ -138,7 +155,7 @@ async function loadRecentSessions(): Promise<void> {
   try {
     const data = await fetchSessions({
       page: 1,
-      page_size: 30,
+      page_size: 100,
       primary_project_id: projectId,
     });
     recentSessions.value = data.items;
@@ -269,7 +286,7 @@ async function removeSession(id: string): Promise<void> {
   }
 
   await sessions.remove(id);
-  await loadLinks(activities.value);
+  await refreshExpandedLinks();
   await loadRecentSessions();
 }
 
@@ -340,10 +357,29 @@ async function onSessionSaved(id: string): Promise<void> {
           @delete="removeActivity"
         >
           <template #row-extra="{ item }">
-            <div class="link-block">
+            <button
+              v-if="!expandedLinks[item.id]"
+              class="pf-btn pf-btn--ghost link-toggle"
+              type="button"
+              @click="toggleLinks(item)"
+            >
+              查看关联学习记录
+              <span v-if="linksByActivity[item.id] !== undefined">
+                （{{ linksByActivity[item.id].length }}）
+              </span>
+            </button>
+
+            <div v-else class="link-block">
               <div class="link-head">
                 <span class="link-title">已关联学习记录</span>
                 <span class="link-hint">关联不等于完成计划</span>
+                <button
+                  class="pf-btn pf-btn--ghost link-collapse"
+                  type="button"
+                  @click="expandedLinks[item.id] = false"
+                >
+                  收起
+                </button>
               </div>
 
               <p v-if="linksLoading[item.id]" class="link-state">加载中…</p>
