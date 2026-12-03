@@ -1,28 +1,37 @@
 <script setup lang="ts">
-import {computed, onMounted, ref} from "vue";
-import {fetchDashboard, fetchReviewLoad, type DashboardData, type ReviewLoadData} from "../../api/analytics";
+import {computed, onMounted, ref, watch} from "vue";
+import {fetchDashboard, fetchProjectAnalysis, fetchReviewLoad, type DashboardData, type ProjectAnalysisData, type ReviewLoadData} from "../../api/analytics";
 import {fetchLifeRecords, type LifeRecord, type LifeRecordType} from "../../api/life";
 import {describeError} from "../../api/http";
+import {fetchProjects, type ProjectItem} from "../../api/projects";
 import {businessToday} from "../../lib/business-date";
 import {formatMinutes} from "../../views/schedule/schedule-rules";
 import LrCard from "../components/LrCard.vue";
 import LrEmptyState from "../components/LrEmptyState.vue";
 import LrErrorState from "../components/LrErrorState.vue";
 import LrPageHeader from "../components/LrPageHeader.vue";
+import LrSelect from "../components/LrSelect.vue";
 import LrSkeleton from "../components/LrSkeleton.vue";
 import LrTabs from "../components/LrTabs.vue";
 
 const tab = ref("study");
 const tabs = [
   {value: "study", label: "学习数据"},
+  {value: "project", label: "项目分析"},
   {value: "life", label: "生活记录"},
 ];
 const dashboard = ref<DashboardData | null>(null);
 const reviewLoad = ref<ReviewLoadData | null>(null);
+const projects = ref<ProjectItem[]>([]);
+const selectedProjectId = ref("");
+const projectAnalysis = ref<ProjectAnalysisData | null>(null);
 const lifeRecords = ref<LifeRecord[]>([]);
 const loading = ref(true);
 const error = ref("");
 
+const projectOptions = computed(() =>
+  projects.value.map((project) => ({value: project.id, label: project.name})),
+);
 const maxDailyMinutes = computed(() =>
   Math.max(1, ...(dashboard.value?.daily_series.map((point) => point.minutes) ?? [1])),
 );
@@ -54,9 +63,10 @@ async function load(): Promise<void> {
   try {
     const from = rangeFrom();
     const to = businessToday();
-    const [dashboardData, reviewData, sleep, exercise, meal, body] = await Promise.all([
+    const [dashboardData, reviewData, projectData, sleep, exercise, meal, body] = await Promise.all([
       fetchDashboard({from, to}),
       fetchReviewLoad(),
+      fetchProjects({page: 1, page_size: 100}),
       fetchLifeRecords({type: "sleep", from, to, page: 1, page_size: 100}),
       fetchLifeRecords({type: "exercise", from, to, page: 1, page_size: 100}),
       fetchLifeRecords({type: "meal", from, to, page: 1, page_size: 100}),
@@ -64,6 +74,11 @@ async function load(): Promise<void> {
     ]);
     dashboard.value = dashboardData;
     reviewLoad.value = reviewData;
+    projects.value = projectData.items;
+    if (!selectedProjectId.value) selectedProjectId.value = projectData.items[0]?.id ?? "";
+    if (selectedProjectId.value) {
+      projectAnalysis.value = await fetchProjectAnalysis(selectedProjectId.value, {from, to});
+    }
     lifeRecords.value = [...sleep.items, ...exercise.items, ...meal.items, ...body.items].sort((left, right) =>
       (right.record_date ?? "").localeCompare(left.record_date ?? ""),
     );
@@ -73,6 +88,15 @@ async function load(): Promise<void> {
     loading.value = false;
   }
 }
+
+watch(selectedProjectId, async (projectId) => {
+  if (!projectId) return;
+  try {
+    projectAnalysis.value = await fetchProjectAnalysis(projectId, {from: rangeFrom(), to: businessToday()});
+  } catch (cause: unknown) {
+    error.value = describeError(cause);
+  }
+});
 
 onMounted(load);
 </script>
@@ -128,6 +152,32 @@ onMounted(load);
       </LrCard>
     </template>
 
+    <template v-else-if="tab === 'project'">
+      <LrCard padding="lg">
+        <div class="project-picker">
+          <LrSelect id="analytics-project" v-model="selectedProjectId" :options="projectOptions" placeholder="选择项目"/>
+        </div>
+      </LrCard>
+      <template v-if="projectAnalysis">
+        <div class="analytics-stats">
+          <LrCard padding="lg"><span>学习时长</span><strong>{{ formatMinutes(projectAnalysis.summary.total_minutes) }}</strong></LrCard>
+          <LrCard padding="lg"><span>学习次数</span><strong>{{ projectAnalysis.summary.session_count }}</strong></LrCard>
+          <LrCard padding="lg"><span>任务完成</span><strong>{{ projectAnalysis.task_stats.completed }}/{{ projectAnalysis.task_stats.total }}</strong></LrCard>
+          <LrCard padding="lg"><span>阶段完成</span><strong>{{ projectAnalysis.stage_stats.completed }}/{{ projectAnalysis.stage_stats.total }}</strong></LrCard>
+        </div>
+        <LrCard padding="lg">
+          <div class="group-head"><h2>任务状态</h2><span>{{ projectAnalysis.project.name }}</span></div>
+          <div class="review-load">
+            <div><strong>{{ projectAnalysis.task_stats.todo }}</strong><span>待开始</span></div>
+            <div><strong>{{ projectAnalysis.task_stats.in_progress }}</strong><span>进行中</span></div>
+            <div><strong>{{ projectAnalysis.task_stats.blocked }}</strong><span>阻塞</span></div>
+            <div><strong>{{ projectAnalysis.task_stats.completed }}</strong><span>已完成</span></div>
+          </div>
+        </LrCard>
+      </template>
+      <LrEmptyState v-else title="选择项目查看分析" description="选择项目后展示学习时长、任务与阶段统计。"/>
+    </template>
+
     <template v-else-if="tab === 'life'">
       <LrEmptyState v-if="groupedLife.length === 0" title="近 30 天没有生活记录" description="记录睡眠、运动、饮食或身体数据后会在这里汇总。" />
       <LrCard v-for="group in groupedLife" v-else :key="group.type" padding="lg">
@@ -167,5 +217,6 @@ onMounted(load);
 .review-load div { display: flex; flex-direction: column; gap: 2px; }
 .review-load strong { color: var(--lr-ink); font-size: 20px; font-weight: 500; }
 .review-load span { color: var(--lr-ink-tertiary); font-size: 10.5px; }
+.project-picker { max-width: 320px; }
 @media (max-width: 760px) { .analytics-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .review-load { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>
