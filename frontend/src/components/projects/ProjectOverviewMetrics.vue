@@ -26,7 +26,8 @@ const artifactTotal = ref(0);
 function dateString(offsetDays: number): string {
   const date = new Date();
   date.setDate(date.getDate() - offsetDays);
-  return date.toISOString().slice(0, 10);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 onMounted(async () => {
@@ -55,7 +56,7 @@ onMounted(async () => {
 
 const taskTotal = computed(() => {
   const stats = analysis.value?.task_stats;
-  return stats ? stats.todo + stats.in_progress + stats.blocked + stats.completed + stats.cancelled : 0;
+  return stats ? stats.todo + stats.in_progress + stats.blocked + stats.completed : 0;
 });
 const taskDone = computed(() => analysis.value?.task_stats.completed ?? 0);
 const taskRate = computed(() =>
@@ -66,12 +67,15 @@ const contentTotal = computed(() => contentAnalysis.value?.summary.content_count
 const assessed = computed(() => contentAnalysis.value?.summary.assessed_count ?? 0);
 const weak = computed(() => contentAnalysis.value?.summary.weak_count ?? 0);
 
-const dueReviews = computed(() =>
-  reviews.value.filter((item) => {
+const dueReviews = computed(() => {
+  const endOfToday = new Date();
+  endOfToday.setHours(23, 59, 59, 999);
+
+  return reviews.value.filter((item) => {
     if (item.next_review_at === null) return false;
-    return new Date(item.next_review_at).getTime() <= Date.now() + 24 * 60 * 60 * 1000;
-  }).length,
-);
+    return new Date(item.next_review_at).getTime() <= endOfToday.getTime();
+  }).length;
+});
 
 function formatMinutes(minutes: number): string {
   if (minutes < 60) return `${minutes} 分钟`;
@@ -100,7 +104,7 @@ function formatMinutes(minutes: number): string {
 
       <article class="metric-card">
         <span class="metric-label">规划推进</span>
-        <strong>{{ taskRate }}%</strong>
+        <strong>{{ taskTotal > 0 ? `${taskRate}%` : "—" }}</strong>
         <p>{{ taskDone }} / {{ taskTotal }} 个任务 · 阶段 {{ analysis?.stage_stats.completed ?? 0 }} / {{ analysis?.stage_stats.total ?? 0 }}</p>
         <span class="progress"><span :style="{width: `${taskRate}%`}"/></span>
       </article>
@@ -117,7 +121,7 @@ function formatMinutes(minutes: number): string {
       <article class="metric-card">
         <span class="metric-label">复习与成果</span>
         <strong>{{ dueReviews }}</strong>
-        <p>待复习 · {{ artifactTotal }} 项成果</p>
+        <p>今日到期 · {{ artifactTotal }} 项成果</p>
       </article>
     </div>
 

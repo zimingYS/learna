@@ -10,11 +10,21 @@ import {
 } from "../../views/projects/project-rules";
 import ProjectStatusBadge from "./ProjectStatusBadge.vue";
 
-const props = defineProps<{ project: ProjectItem }>();
+const props = defineProps<{
+  project: ProjectItem;
+  taskTotal?: number;
+  taskDone?: number;
+  nextTaskTitle?: string;
+  nextTaskMinutes?: number | null;
+}>();
 
 const iconPaths = computed(() => PROJECT_TYPE_ICONS[props.project.project_type]);
 const typeLabel = computed(() => PROJECT_TYPE_LABELS[props.project.project_type]);
 const isArchived = computed(() => props.project.status === "archived");
+const taskRate = computed(() => {
+  const total = props.taskTotal ?? 0;
+  return total > 0 ? Math.round(((props.taskDone ?? 0) / total) * 100) : 0;
+});
 
 const deadlineDays = computed(() => daysUntil(props.project.deadline_at));
 
@@ -65,6 +75,24 @@ const isOverdue = computed(() => {
 
     <p v-if="project.description" class="project-desc">{{ project.description }}</p>
     <p v-else class="project-desc project-desc--empty">还没有填写项目描述</p>
+
+    <div class="card-progress">
+      <div class="progress-head">
+        <span>规划推进</span>
+        <strong v-if="(taskTotal ?? 0) > 0">{{ taskDone ?? 0 }} / {{ taskTotal }} 个任务</strong>
+        <strong v-else>暂无任务</strong>
+      </div>
+      <span class="progress-track">
+        <span :style="{width: `${taskRate}%`}"/>
+      </span>
+      <p class="next-task">
+        <span class="next-label">下一步</span>
+        <span class="next-title">
+          {{ nextTaskTitle || "进入工作空间安排任务" }}
+        </span>
+        <span v-if="nextTaskMinutes" class="next-minutes">预计 {{ nextTaskMinutes }} 分钟</span>
+      </p>
+    </div>
 
     <dl class="card-meta">
       <div class="meta-item">
@@ -213,6 +241,73 @@ const isOverdue = computed(() => {
 
 .project-desc--empty {
   color: var(--ink-4);
+}
+
+.card-progress {
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+.progress-head strong {
+  color: var(--ink-2);
+  font-weight: 650;
+}
+
+.progress-track {
+  display: block;
+  overflow: hidden;
+  height: 5px;
+  margin-top: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-sunken);
+}
+
+.progress-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand-strong);
+}
+
+.next-task {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px;
+
+  margin: 9px 0 0;
+
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.next-label {
+  color: var(--ink-4);
+}
+
+.next-title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+
+  color: var(--ink-2);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.next-minutes {
+  color: var(--ink-3);
 }
 
 .card-meta {

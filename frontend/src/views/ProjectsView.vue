@@ -1,12 +1,20 @@
 <script setup lang="ts">
-import {computed, onMounted, ref} from "vue";
+import {computed, onMounted, ref, watch} from "vue";
 import ProjectCard from "../components/projects/ProjectCard.vue";
 import ProjectFormDialog from "../components/projects/ProjectFormDialog.vue";
 import ProjectGridSkeleton from "../components/projects/ProjectGridSkeleton.vue";
 import ProjectsEmptyState from "../components/projects/ProjectsEmptyState.vue";
 import type {ProjectItem} from "../api/projects";
+import {fetchTasks, type TaskItem} from "../api/planning";
 import {useProjectsStore} from "../stores/projects";
 import {PROJECT_STATUS_OPTIONS} from "./projects/project-rules";
+
+interface CardContext {
+  total: number;
+  done: number;
+  nextTitle?: string;
+  nextMinutes: number | null;
+}
 
 const store = useProjectsStore();
 const keyword = ref("");
@@ -22,6 +30,66 @@ const visibleItems = computed(() => {
 });
 
 const showCreate = ref(false);
+const cardContext = ref<Record<string, CardContext>>({});
+
+function nextTaskOf(items: TaskItem[]): TaskItem | null {
+  const candidates = items.filter(
+    (item) =>
+      item.status === "in_progress" || item.status === "todo" || item.status === "blocked",
+  );
+  return (
+    [...candidates].sort(
+      (left, right) =>
+        left.priority - right.priority ||
+        (left.due_at ?? "").localeCompare(right.due_at ?? "") ||
+        left.created_at.localeCompare(right.created_at),
+    )[0] ?? null
+  );
+}
+
+async function loadCardContext(): Promise<void> {
+  const projects = store.items.filter((project) => project.status !== "archived");
+  if (projects.length === 0) {
+    cardContext.value = {};
+    return;
+  }
+
+  const results = await Promise.allSettled(
+    projects.map((project) => fetchTasks(project.id, {page: 1, page_size: 100})),
+  );
+  const next: Record<string, CardContext> = {};
+
+  results.forEach((result, index) => {
+    const project = projects[index];
+    if (!project) {
+      return;
+    }
+
+    if (result.status !== "fulfilled") {
+      next[project.id] = {total: 0, done: 0, nextMinutes: null};
+      return;
+    }
+
+    const items = result.value.items.filter((item) => item.status !== "cancelled");
+    const task = nextTaskOf(items);
+    next[project.id] = {
+      total: items.length,
+      done: items.filter((item) => item.status === "completed").length,
+      nextTitle: task?.title,
+      nextMinutes: task?.estimated_minutes ?? null,
+    };
+  });
+
+  cardContext.value = next;
+}
+
+watch(
+  () => store.items,
+  () => {
+    void loadCardContext();
+  },
+  {immediate: true},
+);
 
 async function handleToggleArchived(event: Event): Promise<void> {
   const target = event.target as HTMLInputElement;
@@ -109,7 +177,15 @@ onMounted(() => {
       <ProjectGridSkeleton v-if="store.loading && store.items.length === 0"/>
 
       <section v-else-if="store.items.length > 0 && visibleItems.length > 0" class="project-grid">
-        <ProjectCard v-for="project in visibleItems" :key="project.id" :project="project"/>
+        <ProjectCard
+          v-for="project in visibleItems"
+          :key="project.id"
+          :project="project"
+          :task-total="cardContext[project.id]?.total ?? 0"
+          :task-done="cardContext[project.id]?.done ?? 0"
+          :next-task-title="cardContext[project.id]?.nextTitle"
+          :next-task-minutes="cardContext[project.id]?.nextMinutes ?? null"
+        />
       </section>
 
       <div v-else-if="keyword.trim() !== '' && store.items.length > 0" class="search-empty">

@@ -184,6 +184,10 @@ function projectRatio(project: ProjectItem): number {
 const todayActivities = computed(() =>
   activities.value.filter((item) => item.status !== "cancelled").slice(0, 3),
 );
+const primaryActivity = computed(
+  () => todayActivities.value.find((item) => item.status !== "completed") ?? todayActivities.value[0] ?? null,
+);
+const nextProject = computed(() => featuredProjects.value[0] ?? null);
 const todayPlan = computed(() => todayActivitySummary(activities.value));
 const dueReviewCount = computed(() => dueReviews.value.length + overdueReviews.value.length);
 const hasLearningTrendNow = computed(() => hasLearningTrend(dashboard.value?.daily_series ?? []));
@@ -323,6 +327,13 @@ function activityAction(activity: ScheduledActivity): {label: string; to: string
     return {label: "去复习", to: "/reviews"};
   }
   return {label: "开始学习", to: sessionStartPath(activityStartContext(activity))};
+}
+
+function activityProjectName(activity: ScheduledActivity): string {
+  if (activity.project_id === null) {
+    return "未归属项目";
+  }
+  return projects.value.find((item) => item.id === activity.project_id)?.name ?? "未知项目";
 }
 
 function projectDeadline(project: ProjectItem): string {
@@ -470,6 +481,57 @@ onMounted(() => {
 
     <p v-if="error" class="notice" role="alert">{{ error }}</p>
 
+    <section class="today-action" aria-labelledby="today-action-title">
+      <p class="action-kicker">今天先做这件事</p>
+
+      <template v-if="primaryActivity">
+        <h2 id="today-action-title">
+          {{ primaryActivity.title?.trim() || ACTIVITY_TYPE_TEXT[primaryActivity.activity_type] }}
+        </h2>
+        <p class="action-reason">
+          来自今日计划 · {{ activityProjectName(primaryActivity) }} ·
+          预计 {{ primaryActivity.planned_minutes }} 分钟
+        </p>
+        <div class="action-actions">
+          <RouterLink class="action-btn action-btn--primary" :to="activityAction(primaryActivity).to">
+            {{ activityAction(primaryActivity).label }}
+          </RouterLink>
+          <RouterLink class="action-btn" to="/today">调整今日计划</RouterLink>
+        </div>
+      </template>
+
+      <template v-else-if="dueReviewCount > 0">
+        <h2 id="today-action-title">先复习 {{ dueReviewCount }} 项到期内容</h2>
+        <p class="action-reason">复习优先于新内容；完成后系统自动计算下次复习时间。</p>
+        <div class="action-actions">
+          <RouterLink class="action-btn action-btn--primary" to="/reviews">去复习</RouterLink>
+          <RouterLink class="action-btn" to="/today">安排今天</RouterLink>
+        </div>
+      </template>
+
+      <template v-else-if="nextProject">
+        <h2 id="today-action-title">为「{{ nextProject.name }}」安排下一步</h2>
+        <p class="action-reason">今天还没有计划活动。进入项目查看下一任务，或去今日计划添加。</p>
+        <div class="action-actions">
+          <RouterLink
+            class="action-btn action-btn--primary"
+            :to="`/projects/${nextProject.id}`"
+          >
+            进入项目
+          </RouterLink>
+          <RouterLink class="action-btn" to="/today">安排今天</RouterLink>
+        </div>
+      </template>
+
+      <template v-else>
+        <h2 id="today-action-title">先创建一个学习项目</h2>
+        <p class="action-reason">项目会把规划、内容、学习记录、掌握与复习串起来。</p>
+        <div class="action-actions">
+          <RouterLink class="action-btn action-btn--primary" to="/projects">去创建项目</RouterLink>
+        </div>
+      </template>
+    </section>
+
     <section class="stat-grid" aria-label="学习概览">
       <article class="stat-card">
         <div class="stat-head">
@@ -524,7 +586,7 @@ onMounted(() => {
               <path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.4l6.1-.9Z"/>
             </svg>
           </span>
-          <span class="stat-label">总体掌握度</span>
+          <span class="stat-label">掌握度参考</span>
         </div>
         <p v-if="masteryPercent !== null" class="stat-value">
           {{ masteryPercent }}<span class="stat-unit">%</span>
@@ -537,7 +599,10 @@ onMounted(() => {
             :style="{width: `${(item.count / (masteryTotal || 1)) * 100}%`, background: item.color}"
           />
         </div>
-        <p class="stat-caption">已评估 {{ masteryTotal }} 份内容</p>
+        <p class="stat-caption">
+          基于 {{ masteryTotal }} 份总体快照的均值
+          <RouterLink class="caption-link" to="/overall-mastery">查看</RouterLink>
+        </p>
       </article>
 
       <article class="stat-card">
@@ -706,7 +771,7 @@ onMounted(() => {
             </div>
 
             <div class="mastery-card">
-              <p class="mastery-title">知识掌握度分布</p>
+              <p class="mastery-title">掌握度分布（参考）</p>
               <div class="donut-wrap">
                 <span class="donut" :style="donutStyle"/>
                 <strong class="donut-center">
@@ -975,6 +1040,97 @@ onMounted(() => {
   color: #bf3a40;
 
   font-size: 13px;
+}
+
+/* ==============================
+   今日行动
+============================== */
+
+.today-action {
+  padding: 22px 24px;
+  margin-bottom: 16px;
+
+  border: 1px solid #c9d9f5;
+  border-radius: var(--radius-lg);
+
+  background: linear-gradient(135deg, #f5f9ff 0%, #ffffff 64%);
+  box-shadow: var(--shadow-sm);
+}
+
+.action-kicker {
+  margin: 0 0 6px;
+  color: var(--brand-strong);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+}
+
+.today-action h2 {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.action-reason {
+  margin: 7px 0 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.action-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.action-btn {
+  display: inline-flex;
+  align-items: center;
+
+  min-height: 36px;
+  padding: 0 15px;
+
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+
+  background: #fff;
+  color: var(--ink-2);
+
+  font-size: 12.5px;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.action-btn--primary {
+  border-color: transparent;
+  background: var(--brand-strong);
+  color: #fff;
+}
+
+.action-btn:hover {
+  border-color: var(--brand);
+  color: var(--brand-strong);
+}
+
+.action-btn--primary:hover {
+  color: #fff;
+  filter: brightness(1.04);
+}
+
+.caption-link {
+  margin-left: 4px;
+  color: var(--brand-strong);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.caption-link:hover {
+  text-decoration: underline;
 }
 
 /* ==============================
