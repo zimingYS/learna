@@ -333,3 +333,152 @@ async fn task_goal_link_is_validated_and_filterable(pool: PgPool) {
     assert_eq!(status, StatusCode::OK);
     assert!(cleared.data.unwrap()["goal_id"].is_null());
 }
+
+#[sqlx::test]
+async fn stage_plan_fields_and_milestone_goal_link(pool: PgPool) {
+    let app = support::build_app(pool);
+    let token = register_user(&app, "stage-plan@example.com").await;
+    let pid = create_project(&app, &token, "阶段计划").await;
+    let rid = create_roadmap(&app, &token, &pid).await;
+    let stage_a = create_stage(&app, &token, &pid, &rid, "阶段 A").await;
+    let stage_b = create_stage(&app, &token, &pid, &rid, "阶段 B").await;
+
+    let (status, stage) = send_json::<Value>(
+        &app,
+        Method::POST,
+        &format!("/api/v1/projects/{pid}/roadmaps/{rid}/stages"),
+        Some(&token),
+        Some(json!({
+            "name": "带日期的阶段",
+            "planned_start_at": "2026-09-01T00:00:00Z",
+            "planned_end_at": "2026-10-01T00:00:00Z",
+            "planned_duration_minutes": 43200,
+            "completion_rule": {"draft": "完成基础学习"}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "创建带计划的阶段应成功: {stage:?}");
+    let stage_data = stage.data.unwrap();
+    assert_eq!(stage_data["planned_duration_minutes"], 43200);
+    let plan_stage_id = stage_data["id"].as_str().unwrap().to_string();
+
+    let (status, updated) = send_json::<Value>(
+        &app,
+        Method::PATCH,
+        &format!("/api/v1/projects/{pid}/roadmaps/{rid}/stages/{plan_stage_id}"),
+        Some(&token),
+        Some(json!({"planned_duration_minutes": 120, "completion_rule": {"draft": "更新"}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(updated.data.unwrap()["planned_duration_minutes"], 120);
+
+    let goal_id = create_goal(
+        &app,
+        &token,
+        &pid,
+        json!({"title": "阶段目标", "stage_id": stage_a}),
+    )
+    .await;
+
+    let (status, milestone) = send_json::<Value>(
+        &app,
+        Method::POST,
+        &format!("/api/v1/projects/{pid}/milestones"),
+        Some(&token),
+        Some(json!({"stage_id": stage_a, "goal_id": goal_id, "title": "关键里程碑"})),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "里程碑关联目标应成功: {milestone:?}"
+    );
+    assert_eq!(milestone.data.unwrap()["goal_id"], goal_id);
+
+    let (status, _) = send_json::<Value>(
+        &app,
+        Method::POST,
+        &format!("/api/v1/projects/{pid}/milestones"),
+        Some(&token),
+        Some(json!({"stage_id": stage_b, "goal_id": goal_id, "title": "跨阶段里程碑"})),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "跨阶段里程碑应 422"
+    );
+}
+
+#[sqlx::test]
+async fn goal_contents_link_and_unlink_global_content(pool: PgPool) {
+    let app = support::build_app(pool);
+    let token = register_user(&app, "goal-content@example.com").await;
+    let pid = create_project(&app, &token, "目标内容").await;
+    let rid = create_roadmap(&app, &token, &pid).await;
+    let stage_id = create_stage(&app, &token, &pid, &rid, "阶段").await;
+    let goal_id = create_goal(
+        &app,
+        &token,
+        &pid,
+        json!({"title": "目标", "stage_id": stage_id}),
+    )
+    .await;
+
+    let (status, content) = send_json::<Value>(
+        &app,
+        Method::POST,
+        "/api/v1/learning-contents",
+        Some(&token),
+        Some(json!({"title": "函数与极限", "content_type": "knowledge_point"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "创建学习内容应成功: {content:?}");
+    let content_id = content.data.unwrap()["item"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let (status, linked) = send_json::<Value>(
+        &app,
+        Method::POST,
+        &format!("/api/v1/projects/{pid}/goals/{goal_id}/contents"),
+        Some(&token),
+        Some(json!({"content_id": content_id})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "关联目标内容应成功: {linked:?}");
+    assert_eq!(linked.data.unwrap()["title"], "函数与极限");
+
+    let (status, list) = send_json::<Value>(
+        &app,
+        Method::GET,
+        &format!("/api/v1/projects/{pid}/goals/{goal_id}/contents"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(list.data.unwrap()["items"].as_array().unwrap().len(), 1);
+
+    let (status, _) = send_json::<Value>(
+        &app,
+        Method::DELETE,
+        &format!("/api/v1/projects/{pid}/goals/{goal_id}/contents/{content_id}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (_, list) = send_json::<Value>(
+        &app,
+        Method::GET,
+        &format!("/api/v1/projects/{pid}/goals/{goal_id}/contents"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(list.data.unwrap()["items"].as_array().unwrap().len(), 0);
+}

@@ -14,8 +14,40 @@ use crate::shared::{AppError, AppResult, RoadmapStatus, StageStatus};
 
 const STAGE_COLUMNS: &str = r#"
     id, roadmap_id, name, description, sequence_no, status, completion_method,
+    planned_start_at, planned_end_at, planned_duration_minutes, completion_rule,
     started_at, completed_at, created_at, updated_at
 "#;
+
+/// 校验阶段计划时间与时长；阶段完成条件草案只做 JSON 对象约束。
+fn ensure_stage_plan(
+    start: Option<sqlx::types::chrono::DateTime<sqlx::types::chrono::Utc>>,
+    end: Option<sqlx::types::chrono::DateTime<sqlx::types::chrono::Utc>>,
+    duration: Option<i32>,
+    completion_rule: Option<&serde_json::Value>,
+) -> AppResult<()> {
+    if let Some(minutes) = duration
+        && minutes < 0
+    {
+        return Err(AppError::Validation(
+            "planned_duration_minutes 不能为负数".to_string(),
+        ));
+    }
+    if let (Some(start), Some(end)) = (start, end)
+        && end < start
+    {
+        return Err(AppError::Validation(
+            "计划结束时间不能早于开始时间".to_string(),
+        ));
+    }
+    if let Some(rule) = completion_rule
+        && !rule.is_object()
+    {
+        return Err(AppError::Validation(
+            "completion_rule 必须是 JSON 对象".to_string(),
+        ));
+    }
+    Ok(())
+}
 
 /// 路线归属校验：返回路线状态（一次查询同时完成存在性、归属、父链一致性）
 async fn ensure_roadmap(
@@ -131,12 +163,23 @@ pub async fn create(
         rules::ensure_sequence_no(seq)?;
     }
 
+    ensure_stage_plan(
+        payload.planned_start_at,
+        payload.planned_end_at,
+        payload.planned_duration_minutes,
+        payload.completion_rule.as_ref(),
+    )?;
+    let completion_rule = payload.completion_rule;
+
     let sql = format!(
         r#"
-        INSERT INTO stages (roadmap_id, name, description, sequence_no, status, completion_method)
+        INSERT INTO stages (
+            roadmap_id, name, description, sequence_no, status, completion_method,
+            planned_start_at, planned_end_at, planned_duration_minutes, completion_rule
+        )
         SELECT $1, $2, $3,
                COALESCE($4::int, (SELECT COALESCE(MAX(sequence_no), 0) + 1 FROM stages WHERE roadmap_id = $1)),
-               'pending', 'user'
+               'pending', 'user', $5, $6, $7, $8
         RETURNING {STAGE_COLUMNS}
         "#
     );
@@ -148,6 +191,10 @@ pub async fn create(
             .bind(&name)
             .bind(&payload.description)
             .bind(payload.sequence_no)
+            .bind(payload.planned_start_at)
+            .bind(payload.planned_end_at)
+            .bind(payload.planned_duration_minutes)
+            .bind(&completion_rule)
             .fetch_one(pool)
             .await
         {
@@ -214,8 +261,48 @@ pub async fn update(
 
     let description_set = payload.description.is_some();
     let description = payload.description.flatten();
+    let planned_start_set = payload.planned_start_at.is_some();
+    let planned_start = payload.planned_start_at.flatten();
+    let planned_end_set = payload.planned_end_at.is_some();
+    let planned_end = payload.planned_end_at.flatten();
+    let planned_duration_set = payload.planned_duration_minutes.is_some();
+    let planned_duration = payload.planned_duration_minutes.flatten();
+    let completion_rule_set = payload.completion_rule.is_some();
+    let completion_rule = payload.completion_rule.flatten();
 
-    if name.is_none() && !description_set && payload.sequence_no.is_none() {
+    let next_start = if planned_start_set {
+        planned_start
+    } else {
+        current.planned_start_at
+    };
+    let next_end = if planned_end_set {
+        planned_end
+    } else {
+        current.planned_end_at
+    };
+    let next_duration = if planned_duration_set {
+        planned_duration
+    } else {
+        current.planned_duration_minutes
+    };
+    let next_rule = if completion_rule_set {
+        completion_rule.as_ref()
+    } else {
+        current.completion_rule.as_ref()
+    };
+
+    if planned_start_set || planned_end_set || planned_duration_set || completion_rule_set {
+        ensure_stage_plan(next_start, next_end, next_duration, next_rule)?;
+    }
+
+    if name.is_none()
+        && !description_set
+        && payload.sequence_no.is_none()
+        && !planned_start_set
+        && !planned_end_set
+        && !planned_duration_set
+        && !completion_rule_set
+    {
         return StageItem::try_from(current);
     }
 
@@ -225,6 +312,10 @@ pub async fn update(
         SET name = COALESCE($3::text, name),
             description = CASE WHEN $4::bool THEN $5::text ELSE description END,
             sequence_no = COALESCE($6::int, sequence_no),
+            planned_start_at = CASE WHEN $7::bool THEN $8::timestamptz ELSE planned_start_at END,
+            planned_end_at = CASE WHEN $9::bool THEN $10::timestamptz ELSE planned_end_at END,
+            planned_duration_minutes = CASE WHEN $11::bool THEN $12::int ELSE planned_duration_minutes END,
+            completion_rule = CASE WHEN $13::bool THEN $14::jsonb ELSE completion_rule END,
             updated_at = now()
         WHERE id = $1 AND roadmap_id = $2
         RETURNING {STAGE_COLUMNS}
@@ -238,6 +329,14 @@ pub async fn update(
         .bind(description_set)
         .bind(description)
         .bind(payload.sequence_no)
+        .bind(planned_start_set)
+        .bind(planned_start)
+        .bind(planned_end_set)
+        .bind(planned_end)
+        .bind(planned_duration_set)
+        .bind(planned_duration)
+        .bind(completion_rule_set)
+        .bind(completion_rule)
         .fetch_one(pool)
         .await;
 

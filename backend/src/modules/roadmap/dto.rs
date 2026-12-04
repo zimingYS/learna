@@ -164,6 +164,27 @@ pub struct ReplaceGoalStageLinksRequest {
     pub links: Vec<GoalStageLink>,
 }
 
+/// 目标关联的学习内容摘要
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct GoalContentItem {
+    pub content_id: Uuid,
+    pub title: String,
+    pub content_type: String,
+    pub created_at: DateTime<Utc>,
+}
+
+/// 目标关联内容列表
+#[derive(Debug, Serialize)]
+pub struct GoalContentListData {
+    pub items: Vec<GoalContentItem>,
+}
+
+/// 添加目标内容关联请求
+#[derive(Debug, Deserialize)]
+pub struct AddGoalContentRequest {
+    pub content_id: Uuid,
+}
+
 // ---------------------------------------------------------------------------
 // 路线（Roadmap）
 // ---------------------------------------------------------------------------
@@ -252,6 +273,10 @@ pub struct StageRow {
     pub sequence_no: i32,
     pub status: String,
     pub completion_method: String,
+    pub planned_start_at: Option<DateTime<Utc>>,
+    pub planned_end_at: Option<DateTime<Utc>>,
+    pub planned_duration_minutes: Option<i32>,
+    pub completion_rule: Option<serde_json::Value>,
     pub started_at: Option<DateTime<Utc>>,
     pub completed_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
@@ -268,6 +293,10 @@ pub struct StageItem {
     pub sequence_no: i32,
     pub status: StageStatus,
     pub completion_method: CompletionMethod,
+    pub planned_start_at: Option<DateTime<Utc>>,
+    pub planned_end_at: Option<DateTime<Utc>>,
+    pub planned_duration_minutes: Option<i32>,
+    pub completion_rule: Option<serde_json::Value>,
     pub started_at: Option<DateTime<Utc>>,
     pub completed_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
@@ -286,6 +315,10 @@ impl TryFrom<StageRow> for StageItem {
             sequence_no: row.sequence_no,
             status: StageStatus::parse(&row.status)?,
             completion_method: CompletionMethod::parse(&row.completion_method)?,
+            planned_start_at: row.planned_start_at,
+            planned_end_at: row.planned_end_at,
+            planned_duration_minutes: row.planned_duration_minutes,
+            completion_rule: row.completion_rule,
             started_at: row.started_at,
             completed_at: row.completed_at,
             created_at: row.created_at,
@@ -307,6 +340,10 @@ pub struct CreateStageRequest {
     pub name: String,
     pub description: Option<String>,
     pub sequence_no: Option<i32>,
+    pub planned_start_at: Option<DateTime<Utc>>,
+    pub planned_end_at: Option<DateTime<Utc>>,
+    pub planned_duration_minutes: Option<i32>,
+    pub completion_rule: Option<serde_json::Value>,
 }
 
 /// 更新阶段请求（状态必须走动作端点）
@@ -316,6 +353,14 @@ pub struct UpdateStageRequest {
     #[serde(default, deserialize_with = "double_option")]
     pub description: Option<Option<String>>,
     pub sequence_no: Option<i32>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub planned_start_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub planned_end_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub planned_duration_minutes: Option<Option<i32>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub completion_rule: Option<Option<serde_json::Value>>,
 }
 
 // ---------------------------------------------------------------------------
@@ -327,6 +372,7 @@ pub struct UpdateStageRequest {
 pub struct MilestoneRow {
     pub id: Uuid,
     pub stage_id: Uuid,
+    pub goal_id: Option<Uuid>,
     pub title: String,
     pub description: Option<String>,
     pub status: String,
@@ -340,6 +386,7 @@ pub struct MilestoneRow {
 pub struct MilestoneItem {
     pub id: Uuid,
     pub stage_id: Uuid,
+    pub goal_id: Option<Uuid>,
     pub title: String,
     pub description: Option<String>,
     pub status: MilestoneStatus,
@@ -355,6 +402,7 @@ impl TryFrom<MilestoneRow> for MilestoneItem {
         Ok(Self {
             id: row.id,
             stage_id: row.stage_id,
+            goal_id: row.goal_id,
             title: row.title,
             description: row.description,
             status: MilestoneStatus::parse(&row.status)?,
@@ -376,6 +424,7 @@ pub struct MilestoneListData {
 #[derive(Debug, Deserialize)]
 pub struct CreateMilestoneRequest {
     pub stage_id: Uuid,
+    pub goal_id: Option<Uuid>,
     pub title: String,
     pub description: Option<String>,
 }
@@ -386,6 +435,8 @@ pub struct UpdateMilestoneRequest {
     pub title: Option<String>,
     #[serde(default, deserialize_with = "double_option")]
     pub description: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub goal_id: Option<Option<Uuid>>,
     pub status: Option<MilestoneStatus>,
 }
 

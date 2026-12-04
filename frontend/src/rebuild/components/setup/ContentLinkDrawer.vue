@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ref, watch} from "vue";
+import {computed, ref, watch} from "vue";
 
 import {
   attachContent,
@@ -10,6 +10,12 @@ import {
   type ContentType,
   type ProjectContentItem,
 } from "../../../api/contents";
+import {
+  addGoalContent,
+  fetchGoalContents,
+  removeGoalContent,
+  type GoalContentItem,
+} from "../../../api/planning";
 import {
   addTaskContent,
   fetchTaskContents,
@@ -24,7 +30,8 @@ import LrInput from "../LrInput.vue";
 const props = defineProps<{
   open: boolean;
   projectId: string;
-  taskId: string | null;
+  taskId?: string | null;
+  goalId?: string | null;
 }>();
 
 const emit = defineEmits<{close: []}>();
@@ -33,6 +40,7 @@ const query = ref("");
 const contents = ref<ContentItem[]>([]);
 const projectContents = ref<ProjectContentItem[]>([]);
 const taskContents = ref<TaskContentItem[]>([]);
+const goalContents = ref<GoalContentItem[]>([]);
 const selectedIds = ref<string[]>([]);
 const loading = ref(false);
 const saving = ref(false);
@@ -40,6 +48,30 @@ const error = ref("");
 const showCreate = ref(false);
 const newTitle = ref("");
 const newType = ref<ContentType>("knowledge_point");
+
+interface LinkedDisplay {
+  key: string;
+  title: string;
+  type: "goal" | "task";
+  contentId?: string;
+  projectContentId?: string;
+}
+
+const linkedItems = computed<LinkedDisplay[]>(() =>
+  props.goalId
+    ? goalContents.value.map((item) => ({
+        key: item.content_id,
+        title: item.title,
+        type: "goal" as const,
+        contentId: item.content_id,
+      }))
+    : taskContents.value.map((item) => ({
+        key: item.project_content_id,
+        title: item.title,
+        type: "task" as const,
+        projectContentId: item.project_content_id,
+      })),
+);
 
 const typeOptions = [
   {value: "knowledge_point" as ContentType, label: "知识点"},
@@ -54,6 +86,15 @@ async function loadTaskContents(): Promise<void> {
   }
   const data = await fetchTaskContents(props.projectId, props.taskId);
   taskContents.value = data.items;
+}
+
+async function loadGoalContents(): Promise<void> {
+  if (!props.goalId) {
+    goalContents.value = [];
+    return;
+  }
+  const data = await fetchGoalContents(props.projectId, props.goalId);
+  goalContents.value = data.items;
 }
 
 async function search(): Promise<void> {
@@ -73,7 +114,7 @@ async function load(): Promise<void> {
   const [projects] = await Promise.all([
     fetchProjectContents({project_id: props.projectId, page_size: 100}),
     search(),
-    loadTaskContents(),
+    props.goalId ? loadGoalContents() : loadTaskContents(),
   ]);
   projectContents.value = projects.items;
 }
@@ -92,13 +133,16 @@ watch(
 );
 
 function isLinked(contentId: string): boolean {
+  if (props.goalId) {
+    return goalContents.value.some((item) => item.content_id === contentId);
+  }
   const projectContent = projectContents.value.find((item) => item.content_id === contentId);
   if (!projectContent) return false;
   return taskContents.value.some((item) => item.project_content_id === projectContent.id);
 }
 
 function toggle(content: ContentItem): void {
-  if (!props.taskId) return;
+  if (!props.taskId && !props.goalId) return;
   if (isLinked(content.id)) return;
   if (selectedIds.value.includes(content.id)) {
     selectedIds.value = selectedIds.value.filter((id) => id !== content.id);
@@ -131,24 +175,38 @@ async function createNewContent(): Promise<void> {
   }
 }
 
-async function removeLinked(item: TaskContentItem): Promise<void> {
-  if (!props.taskId) return;
+async function removeLinked(item: LinkedDisplay): Promise<void> {
   try {
-    await removeTaskContent(props.projectId, props.taskId, item.project_content_id);
-    await loadTaskContents();
+    if (item.type === "goal" && props.goalId && item.contentId) {
+      await removeGoalContent(props.projectId, props.goalId, item.contentId);
+      await loadGoalContents();
+      return;
+    }
+    if (item.projectContentId && props.taskId) {
+      await removeTaskContent(props.projectId, props.taskId, item.projectContentId);
+      await loadTaskContents();
+    }
   } catch (cause: unknown) {
     error.value = cause instanceof Error ? cause.message : "解除关联失败";
   }
 }
 
 async function confirm(): Promise<void> {
-  if (!props.taskId) {
-    error.value = "请先创建任务再关联学习内容";
-    return;
-  }
   saving.value = true;
   error.value = "";
   try {
+    if (props.goalId) {
+      for (const contentId of selectedIds.value) {
+        await addGoalContent(props.projectId, props.goalId, contentId);
+      }
+      await loadGoalContents();
+      emit("close");
+      return;
+    }
+    if (!props.taskId) {
+      error.value = "请先创建任务再关联学习内容";
+      return;
+    }
     for (const contentId of selectedIds.value) {
       let projectContent = projectContents.value.find((item) => item.content_id === contentId);
       if (!projectContent) {
@@ -192,10 +250,10 @@ async function confirm(): Promise<void> {
       <p v-if="error" class="link-error" role="alert">{{ error }}</p>
       <p v-if="loading" class="lr-caption">正在搜索…</p>
 
-      <section v-if="taskContents.length > 0" class="linked-section">
-        <h3>已关联到当前任务</h3>
+      <section v-if="linkedItems.length > 0" class="linked-section">
+        <h3>{{ goalId ? "已关联到当前目标" : "已关联到当前任务" }}</h3>
         <ul>
-          <li v-for="item in taskContents" :key="item.project_content_id">
+          <li v-for="item in linkedItems" :key="item.key">
             <span>{{ item.title }}</span>
             <LrButton size="sm" variant="ghost" @click="removeLinked(item)">解除关联</LrButton>
           </li>

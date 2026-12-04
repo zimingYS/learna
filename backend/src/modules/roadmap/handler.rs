@@ -9,13 +9,16 @@ use uuid::Uuid;
 
 use crate::app_state::AppState;
 use crate::modules::roadmap::dto::{
-    CreateGoalRequest, CreateMilestoneRequest, CreateRoadmapRequest, CreateStageRequest, GoalItem,
-    GoalListData, GoalStageListData, MilestoneItem, MilestoneListData, MilestoneQuery, PageQuery,
+    AddGoalContentRequest, CreateGoalRequest, CreateMilestoneRequest, CreateRoadmapRequest,
+    CreateStageRequest, GoalContentItem, GoalContentListData, GoalItem, GoalListData,
+    GoalStageListData, MilestoneItem, MilestoneListData, MilestoneQuery, PageQuery,
     ReplaceGoalStageLinksRequest, RoadmapItem, RoadmapListData, StageItem, StageListData,
     UpdateGoalRequest, UpdateMilestoneRequest, UpdateRoadmapRequest, UpdateStageRequest,
 };
 use crate::modules::roadmap::rules::StageAction;
-use crate::modules::roadmap::{goal_service, milestone_service, roadmap_service, stage_service};
+use crate::modules::roadmap::{
+    goal_content_service, goal_service, milestone_service, roadmap_service, stage_service,
+};
 use crate::shared::types::UserId;
 use crate::shared::{ApiJson, ApiReply, RequestId};
 
@@ -116,6 +119,43 @@ pub async fn replace_goal_stages(
 ) -> ApiReply<GoalStageListData> {
     ApiReply(
         goal_service::replace_goal_stages(&state.db, user_id.0, project_id, goal_id, payload).await,
+        req_id,
+    )
+}
+
+pub async fn list_goal_contents(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path((project_id, goal_id)): Path<(Uuid, Uuid)>,
+) -> ApiReply<GoalContentListData> {
+    ApiReply(
+        goal_content_service::list(&state.db, user_id.0, project_id, goal_id).await,
+        req_id,
+    )
+}
+
+pub async fn add_goal_content(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path((project_id, goal_id)): Path<(Uuid, Uuid)>,
+    ApiJson(payload): ApiJson<AddGoalContentRequest>,
+) -> ApiReply<GoalContentItem> {
+    ApiReply(
+        goal_content_service::add(&state.db, user_id.0, project_id, goal_id, payload).await,
+        req_id,
+    )
+}
+
+pub async fn remove_goal_content(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path((project_id, goal_id, content_id)): Path<(Uuid, Uuid, Uuid)>,
+) -> ApiReply<()> {
+    ApiReply(
+        goal_content_service::remove(&state.db, user_id.0, project_id, goal_id, content_id).await,
         req_id,
     )
 }

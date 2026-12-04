@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.21.0"
+  version: "2.22.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -1203,6 +1203,74 @@ paths:
           $ref: "#/components/responses/NotFound"
         "422":
           $ref: "#/components/responses/ValidationError"
+
+  /api/v1/projects/{project_id}/goals/{goal_id}/contents:
+    x-learna-module: learning-planning
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - $ref: "#/components/parameters/GoalId"
+    get:
+      tags: [goals]
+      summary: 目标关联的学习内容列表
+      responses:
+        "200":
+          description: 关联列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoalContentListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [goals]
+      summary: 添加目标学习内容关联
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddGoalContentRequest"
+      responses:
+        "200":
+          description: 关联成功（重复添加幂等）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoalContentEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/projects/{project_id}/goals/{goal_id}/contents/{content_id}:
+    x-learna-module: learning-planning
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - $ref: "#/components/parameters/GoalId"
+      - name: content_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      tags: [goals]
+      summary: 解除目标学习内容关联
+      responses:
+        "200":
+          description: 解除成功（data 为 null）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /api/v1/projects/{project_id}/roadmaps:
     x-learna-module: learning-planning
@@ -7642,6 +7710,57 @@ components:
         contribution:
           $ref: "#/components/schemas/Contribution"
 
+    GoalContentItem:
+      type: object
+      required: [content_id, title, content_type, created_at]
+      properties:
+        content_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        content_type:
+          type: string
+          description: learning_contents.content_type
+        created_at:
+          type: string
+          format: date-time
+
+    GoalContentListData:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/GoalContentItem"
+
+    GoalContentListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/GoalContentListData"
+
+    GoalContentEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/GoalContentItem"
+
+    AddGoalContentRequest:
+      type: object
+      required: [content_id]
+      properties:
+        content_id:
+          type: string
+          format: uuid
+
     # ==================== 学习规划模块：路线与阶段 ====================
 
     RoadmapItem:
@@ -7744,6 +7863,19 @@ components:
           $ref: "#/components/schemas/StageStatus"
         completion_method:
           $ref: "#/components/schemas/CompletionMethod"
+        planned_start_at:
+          type: ["string", "null"]
+          format: date-time
+        planned_end_at:
+          type: ["string", "null"]
+          format: date-time
+        planned_duration_minutes:
+          type: ["integer", "null"]
+          minimum: 0
+        completion_rule:
+          type: object
+          nullable: true
+          description: 阶段完成条件草案；仅展示，不参与自动判定
         started_at:
           type: ["string", "null"]
           format: date-time
@@ -7792,6 +7924,17 @@ components:
           type: string
         sequence_no:
           type: integer
+        planned_start_at:
+          type: string
+          format: date-time
+        planned_end_at:
+          type: string
+          format: date-time
+        planned_duration_minutes:
+          type: integer
+          minimum: 0
+        completion_rule:
+          type: object
 
     UpdateStageRequest:
       type: object
@@ -7803,6 +7946,18 @@ components:
           type: ["string", "null"]
         sequence_no:
           type: integer
+        planned_start_at:
+          type: ["string", "null"]
+          format: date-time
+        planned_end_at:
+          type: ["string", "null"]
+          format: date-time
+        planned_duration_minutes:
+          type: ["integer", "null"]
+          minimum: 0
+        completion_rule:
+          type: object
+          nullable: true
 
     # ==================== 学习规划模块：里程碑 ====================
 
@@ -7817,6 +7972,10 @@ components:
         stage_id:
           type: string
           format: uuid
+        goal_id:
+          type: ["string", "null"]
+          format: uuid
+          description: 关联的阶段目标；可为空
         title:
           type: string
         description:
@@ -7871,6 +8030,10 @@ components:
         stage_id:
           type: string
           format: uuid
+        goal_id:
+          type: string
+          format: uuid
+          description: 关联阶段目标；目标阶段须与 stage_id 一致
         title:
           type: string
         description:
@@ -7886,6 +8049,10 @@ components:
           type: string
         description:
           type: ["string", "null"]
+        goal_id:
+          type: ["string", "null"]
+          format: uuid
+          description: 置 null 表示解除目标关联
         status:
           $ref: "#/components/schemas/MilestoneStatus"
 

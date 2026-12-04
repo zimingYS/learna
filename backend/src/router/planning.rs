@@ -23,6 +23,14 @@ pub fn router() -> Router<AppState> {
             "/{project_id}/goals/{goal_id}/stages",
             get(rm::list_goal_stages).put(rm::replace_goal_stages),
         )
+        .route(
+            "/{project_id}/goals/{goal_id}/contents",
+            get(rm::list_goal_contents).post(rm::add_goal_content),
+        )
+        .route(
+            "/{project_id}/goals/{goal_id}/contents/{content_id}",
+            axum::routing::delete(rm::remove_goal_content),
+        )
         // 路线
         .route(
             "/{project_id}/roadmaps",

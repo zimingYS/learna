@@ -87,6 +87,50 @@ export interface GoalStageLink {
   contribution: Contribution;
 }
 
+export interface GoalContentItem {
+  content_id: string;
+  title: string;
+  content_type: string;
+  created_at: string;
+}
+
+export interface GoalContentListData {
+  items: GoalContentItem[];
+}
+
+export function fetchGoalContents(
+  projectId: string,
+  goalId: string,
+): Promise<GoalContentListData> {
+  return request<GoalContentListData>({
+    url: `${base(projectId)}/goals/${goalId}/contents`,
+    method: "GET",
+  });
+}
+
+export function addGoalContent(
+  projectId: string,
+  goalId: string,
+  contentId: string,
+): Promise<GoalContentItem> {
+  return request<GoalContentItem>({
+    url: `${base(projectId)}/goals/${goalId}/contents`,
+    method: "POST",
+    data: {content_id: contentId},
+  });
+}
+
+export async function removeGoalContent(
+  projectId: string,
+  goalId: string,
+  contentId: string,
+): Promise<void> {
+  await request<void>({
+    url: `${base(projectId)}/goals/${goalId}/contents/${contentId}`,
+    method: "DELETE",
+  });
+}
+
 // ---------------------------------------------------------------------------
 // 路线
 // ---------------------------------------------------------------------------
@@ -130,6 +174,10 @@ export interface StageItem {
   sequence_no: number;
   status: StageStatus;
   completion_method: CompletionMethod;
+  planned_start_at: string | null;
+  planned_end_at: string | null;
+  planned_duration_minutes: number | null;
+  completion_rule: Record<string, unknown> | null;
   started_at: string | null;
   completed_at: string | null;
   created_at: string;
@@ -140,12 +188,20 @@ export interface CreateStageInput {
   name: string;
   description?: string;
   sequence_no?: number;
+  planned_start_at?: string;
+  planned_end_at?: string;
+  planned_duration_minutes?: number;
+  completion_rule?: Record<string, unknown>;
 }
 
 export interface UpdateStageInput {
   name?: string;
   description?: string | null;
   sequence_no?: number;
+  planned_start_at?: string | null;
+  planned_end_at?: string | null;
+  planned_duration_minutes?: number | null;
+  completion_rule?: Record<string, unknown> | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -155,6 +211,7 @@ export interface UpdateStageInput {
 export interface MilestoneItem {
   id: string;
   stage_id: string;
+  goal_id: string | null;
   title: string;
   description: string | null;
   status: MilestoneStatus;
@@ -170,6 +227,7 @@ export interface MilestoneListData {
 
 export interface CreateMilestoneInput {
   stage_id: string;
+  goal_id?: string | null;
   title: string;
   description?: string;
 }
@@ -177,6 +235,7 @@ export interface CreateMilestoneInput {
 export interface UpdateMilestoneInput {
   title?: string;
   description?: string | null;
+  goal_id?: string | null;
   status?: MilestoneStatus;
 }
 

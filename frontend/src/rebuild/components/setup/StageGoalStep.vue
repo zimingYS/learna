@@ -15,6 +15,7 @@ import LrCard from "../../components/LrCard.vue";
 import LrDrawer from "../../components/LrDrawer.vue";
 import LrEmptyState from "../../components/LrEmptyState.vue";
 import LrInput from "../../components/LrInput.vue";
+import ContentLinkDrawer from "../../components/setup/ContentLinkDrawer.vue";
 import ProjectSetupFooter from "../../components/setup/ProjectSetupFooter.vue";
 
 const props = defineProps<{projectId: string}>();
@@ -29,6 +30,8 @@ const error = ref("");
 const savedAt = ref<string | null>(null);
 const drawerOpen = ref(false);
 const editing = ref<GoalItem | null>(null);
+const contentGoalId = ref<string | null>(null);
+const contentOpen = ref(false);
 const goalForm = ref({
   title: "",
   description: "",
@@ -93,6 +96,11 @@ function openEdit(goal: GoalItem): void {
 
 function addCriterion(): void {
   goalForm.value.criteria.push("");
+}
+
+function openContent(goal: GoalItem): void {
+  contentGoalId.value = goal.id;
+  contentOpen.value = true;
 }
 
 function removeCriterion(index: number): void {
@@ -215,7 +223,10 @@ onMounted(load);
             <article v-for="goal in stageGoals" :key="goal.id" class="goal-card">
               <div class="goal-card__head">
                 <strong>{{ goal.title }}</strong>
-                <LrButton size="sm" variant="ghost" @click="openEdit(goal)">编辑</LrButton>
+                <div class="goal-card__actions">
+                  <LrButton size="sm" variant="ghost" @click="openContent(goal)">关联内容</LrButton>
+                  <LrButton size="sm" variant="ghost" @click="openEdit(goal)">编辑</LrButton>
+                </div>
               </div>
               <p v-if="goal.description" class="goal-description">{{ goal.description }}</p>
               <p v-if="goal.target_definition?.expected_result" class="goal-line">
@@ -282,6 +293,13 @@ onMounted(load);
       </div>
     </template>
   </LrDrawer>
+
+  <ContentLinkDrawer
+    :open="contentOpen"
+    :project-id="projectId"
+    :goal-id="contentGoalId"
+    @close="contentOpen = false"
+  />
 </template>
 
 <style scoped>
@@ -298,6 +316,12 @@ onMounted(load);
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+}
+
+.goal-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .section-head h2,

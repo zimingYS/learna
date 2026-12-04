@@ -918,9 +918,9 @@ frontend/src/rebuild/
 
 1. **多最终成果是否作为 v1.0 强制项**：本文档按“支持多个”冻结；若不改后端，只能实现单成果，需明确降级范围。
 2. **目标「预期成果/完成条件」是否强制**：本文档建议至少 1 条完成条件才能保存并继续；若产品希望完全可选，可放宽为提示。
-3. **目标与学习内容关联是否首版必须**：当前无表/接口；若不做，S3 目标抽屉不出现该入口，仅任务可关联内容。
+3. **目标与学习内容关联是否首版必须**：已落地 `goal_contents`（迁移 0031），S3 目标卡支持关联/解除全局学习内容。
 4. **初始化进度是否跨设备恢复**：本文档默认 localStorage（仅本机）；跨设备需 B-07。
-5. **阶段计划日期字段**：当前 `stages` 无日期；若首版不做 B-04，界面只显示「时间待确认」，不能展示假日期。
+5. **阶段计划日期字段**：已落地 `planned_start_at/planned_end_at/planned_duration_minutes/completion_rule`（迁移 0031）。
 6. **项目开始日期**：当前 `learning_projects` 无 start_at；创建弹窗更多设置首版不显示该字段。
 
 ---
@@ -939,6 +939,9 @@ frontend/src/rebuild/
 - 后端 B-01：`project_outcomes` 多成果表 + CRUD API（迁移 0030），第一条 active 成果同步 `learning_projects.outcome_*` 兼容字段。
 - 后端 B-02：`project_goals.target_definition` JSONB 已暴露到 Goal DTO 与创建/更新 API，并校验 `expected_result`、`completion_criteria[]`、`evidence_required`。
 - 后端 B-03：`learning_tasks.goal_id`（迁移 0030）+ 创建/更新/列表过滤；目标阶段一致性校验，缺省阶段时继承目标阶段。
+- 后端 B-04：`stages` 计划开始/结束、预计时长、`completion_rule` 草案已进 API（迁移 0031）；S2 阶段卡可编辑时间与完成条件草案。
+- 后端 B-05：`goal_contents` 关联表与目标内容 API（迁移 0031）；目标卡支持关联/解除全局学习内容。
+- 后端 B-06：`milestones.goal_id`（迁移 0031）+ 创建/更新校验目标阶段一致；S4 里程碑自动关联当前阶段目标。
 - 前端：创建弹窗简化为名称 + 描述，创建后进入 `/projects/:projectId/initialize?step=outcome`。
 - 前端：初始化壳、5 步 stepper、固定底部操作条、localStorage 步骤恢复。
 - 前端 S1：多最终成果编辑（含考研年份/院校/专业/报考类型/考试科目的未确定语义）。
@@ -948,15 +951,12 @@ frontend/src/rebuild/
 - 前端 S5：选择任务、日期/时长/具体时间或今日待安排，创建 `ScheduledActivity`。
 - 完成页：真实汇总 + 激活项目 + 清空进度 + 进入工作空间。
 - 项目概览与项目列表：未完成初始化提示/继续初始化入口；概览开始学习携带 `task_id`。
-- 验收：后端集成测试 `project_setup_flow` 3/3；前端 `vue-tsc`/ESLint/Vitest 通过；「28考研」端到端 10 项断言全 PASS（active 项目、1 成果、active 路线、2 目标、2 任务且关联目标、1 次安排、0 学习记录、0 控制台错误）。
+- 验收：后端集成测试 `project_setup_flow` 5/5；前端 `vue-tsc`/ESLint/Vitest 通过；「28考研」桌面与移动端各 10 项断言全 PASS（active 项目、1 成果、active 路线、2 目标、2 任务且关联目标、1 次安排、0 学习记录、0 控制台错误）。
 
 ### 未完成 / 下一批
 
 | 项 | 说明 |
 |---|---|
-| B-04 阶段计划日期 | `stages` 仍无 `planned_start_at/planned_end_at`，S2 只支持名称/描述/顺序，不显示假日期 |
-| B-05 目标内容关联 | 无 `goal_contents` 表，目标抽屉不出现内容关联入口；任务内容关联已可用 |
-| B-06 里程碑目标关联 | 里程碑仍只关联阶段 |
 | B-07 跨设备进度 | 初始化步骤位置仍存 localStorage |
 | S2 重新生成差异 | 尚未实现「新草案 vs 当前草案」差异视图 |
 | 退出草稿 | 已保存数据不丢失；尚未点「保存并继续」的表单内容仅存页面内存 |

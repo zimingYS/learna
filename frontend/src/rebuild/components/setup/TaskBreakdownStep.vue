@@ -136,6 +136,7 @@ async function addMilestone(): Promise<void> {
   try {
     await createMilestone(props.projectId, {
       stage_id: currentStage.value.id,
+      goal_id: selectedGoal.value?.id ?? null,
       title: newMilestoneTitle.value.trim(),
     });
     newMilestoneTitle.value = "";

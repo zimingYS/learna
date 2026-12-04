@@ -29,6 +29,10 @@ interface StageDraft {
   description: string;
   sequence_no: number;
   status: StageStatus;
+  planned_start_at: string;
+  planned_end_at: string;
+  planned_duration_minutes: string;
+  completion_rule: string;
 }
 
 const roadmap = ref<RoadmapItem | null>(null);
@@ -49,12 +53,18 @@ const sourceLabel = computed(() =>
 );
 
 function toDraft(stage: StageItem): StageDraft {
+  const rule = stage.completion_rule as {draft?: unknown} | null;
   return {
     id: stage.id,
     name: stage.name,
     description: stage.description ?? "",
     sequence_no: stage.sequence_no,
     status: stage.status,
+    planned_start_at: stage.planned_start_at?.slice(0, 10) ?? "",
+    planned_end_at: stage.planned_end_at?.slice(0, 10) ?? "",
+    planned_duration_minutes:
+      stage.planned_duration_minutes == null ? "" : String(stage.planned_duration_minutes),
+    completion_rule: typeof rule?.draft === "string" ? rule.draft : "",
   };
 }
 
@@ -94,9 +104,22 @@ async function saveAllStages(): Promise<void> {
     throw new Error(`请填写第 ${empty + 1} 个阶段的名称`);
   }
   for (const stage of stages.value) {
+    const duration = stage.planned_duration_minutes.trim()
+      ? Number(stage.planned_duration_minutes)
+      : null;
     await updateStage(props.projectId, roadmap.value.id, stage.id, {
       name: stage.name.trim(),
       description: stage.description.trim() || null,
+      planned_start_at: stage.planned_start_at
+        ? `${stage.planned_start_at}T00:00:00+08:00`
+        : null,
+      planned_end_at: stage.planned_end_at
+        ? `${stage.planned_end_at}T23:59:59+08:00`
+        : null,
+      planned_duration_minutes: duration,
+      completion_rule: stage.completion_rule.trim()
+        ? {draft: stage.completion_rule.trim()}
+        : null,
     });
   }
   savedAt.value = new Date().toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"});
@@ -237,6 +260,36 @@ onMounted(load);
                 :disabled="readonly"
               />
             </div>
+            <details class="stage-extra">
+              <summary>时间与完成条件（可选）</summary>
+              <div class="stage-extra__grid">
+                <LrInput
+                  :id="`stage-start-${stage.id}`"
+                  v-model="stage.planned_start_at"
+                  label="计划开始日期"
+                  type="date"
+                  :disabled="readonly"
+                />
+                <LrInput
+                  :id="`stage-end-${stage.id}`"
+                  v-model="stage.planned_end_at"
+                  label="计划结束日期"
+                  type="date"
+                  :disabled="readonly"
+                />
+                <LrInput
+                  :id="`stage-duration-${stage.id}`"
+                  v-model="stage.planned_duration_minutes"
+                  label="预计时长（分钟）"
+                  type="number"
+                  :disabled="readonly"
+                />
+              </div>
+              <label class="stage-rule">
+                <span class="lr-field__label">阶段完成条件草案</span>
+                <textarea v-model="stage.completion_rule" rows="2" placeholder="仅作为草案展示，不参与自动判定" :disabled="readonly"/>
+              </label>
+            </details>
             <div class="stage-card__meta">
               <label class="stage-current">
                 <input v-model="selectedStageId" type="radio" :value="stage.id" :disabled="readonly">
@@ -376,6 +429,46 @@ onMounted(load);
   align-items: center;
   gap: 8px;
   margin-top: 8px;
+}
+
+.stage-extra {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--lr-border-soft);
+  border-radius: var(--lr-radius-sm);
+  background: var(--lr-surface-muted);
+}
+
+.stage-extra summary {
+  color: var(--lr-ink-secondary);
+  font-size: var(--lr-text-xs);
+  cursor: pointer;
+}
+
+.stage-extra__grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 8px;
+}
+
+.stage-rule {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.stage-rule textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--lr-border);
+  border-radius: var(--lr-radius-sm);
+  background: var(--lr-surface);
+  color: var(--lr-ink);
+  font: inherit;
+  font-size: var(--lr-text-sm);
+  resize: vertical;
 }
 
 .stage-current {
