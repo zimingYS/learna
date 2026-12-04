@@ -47,8 +47,8 @@ async function load(): Promise<void> {
         page: 1,
         page_size: 100,
         primary_project_id: projectFilter.value || undefined,
-        from: from.value || undefined,
-        to: to.value || undefined,
+        from: from.value ? `${from.value}T00:00:00+08:00` : undefined,
+        to: to.value ? `${to.value}T23:59:59+08:00` : undefined,
       }),
     ]);
     projects.value = projectData.items;

@@ -122,8 +122,8 @@ const routes: RouteRecordRaw[] = [
         component: () => import("../rebuild/pages/RebuildSearchPage.vue"),
       },
       {
-        path: "assets",
-        name: "assets",
+        path: "learning-assets",
+        name: "learning-assets",
         meta: {title: "学习资产"},
         component: () => import("../rebuild/pages/RebuildAssetsPage.vue"),
       },
