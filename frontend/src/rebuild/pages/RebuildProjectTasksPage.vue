@@ -20,6 +20,7 @@ import LrSelect from "../components/LrSelect.vue";
 import LrSkeleton from "../components/LrSkeleton.vue";
 import LrStatCard from "../components/LrStatCard.vue";
 import RebuildProjectTabs from "../components/RebuildProjectTabs.vue";
+import RebuildScheduleDialog from "../components/RebuildScheduleDialog.vue";
 import RebuildTaskCard from "../components/RebuildTaskCard.vue";
 import {showLrToast} from "../components/lrToast";
 
@@ -46,6 +47,8 @@ const editingTask = ref<TaskItem | null>(null);
 const deleteTarget = ref<TaskItem | null>(null);
 const saving = ref(false);
 const advancedOpen = ref(false);
+const scheduleOpen = ref(false);
+const scheduleTaskId = ref("");
 const form = ref({
   title: "",
   description: "",
@@ -120,6 +123,11 @@ function scheduledTextOf(task: TaskItem): string {
   if (!activity) return "";
   const time = activity.starts_at ? activity.starts_at.slice(11, 16) : "未定时间";
   return `今天 ${time} · ${activity.planned_minutes} 分钟`;
+}
+
+function openSchedule(task: TaskItem): void {
+  scheduleTaskId.value = task.id;
+  scheduleOpen.value = true;
 }
 
 function openCreate(): void {
@@ -314,13 +322,13 @@ onMounted(async () => {
           <section v-if="todayFiltered.length > 0" class="task-group">
             <div class="task-group-head"><h3>今日任务</h3><span>{{ todayFiltered.length }}</span></div>
             <div class="task-stack">
-              <RebuildTaskCard v-for="task in todayFiltered" :key="task.id" :task="task" :stage-name="stageName.get(task.stage_id ?? '') ?? ''" :scheduled-text="scheduledTextOf(task)" @toggle="toggleTask" @edit="openEdit" @change-status="changeStatus" @delete="deleteTarget = $event"/>
+              <RebuildTaskCard v-for="task in todayFiltered" :key="task.id" :task="task" :stage-name="stageName.get(task.stage_id ?? '') ?? ''" :scheduled-text="scheduledTextOf(task)" @toggle="toggleTask" @edit="openEdit" @change-status="changeStatus" @schedule="openSchedule" @delete="deleteTarget = $event"/>
             </div>
           </section>
           <section v-if="otherFiltered.length > 0" class="task-group">
             <div class="task-group-head"><h3>其他任务</h3><span>{{ otherFiltered.length }}</span></div>
             <div class="task-stack">
-              <RebuildTaskCard v-for="task in otherFiltered" :key="task.id" :task="task" :stage-name="stageName.get(task.stage_id ?? '') ?? ''" :scheduled-text="scheduledTextOf(task)" @toggle="toggleTask" @edit="openEdit" @change-status="changeStatus" @delete="deleteTarget = $event"/>
+              <RebuildTaskCard v-for="task in otherFiltered" :key="task.id" :task="task" :stage-name="stageName.get(task.stage_id ?? '') ?? ''" :scheduled-text="scheduledTextOf(task)" @toggle="toggleTask" @edit="openEdit" @change-status="changeStatus" @schedule="openSchedule" @delete="deleteTarget = $event"/>
             </div>
           </section>
         </div>
@@ -345,6 +353,7 @@ onMounted(async () => {
                 @toggle="toggleTask"
                 @edit="openEdit"
                 @change-status="changeStatus"
+                @schedule="openSchedule"
                 @delete="deleteTarget = $event"
               />
               <p v-if="column.tasks.length === 0" class="kanban-empty">拖拽任务到这里</p>
@@ -380,6 +389,13 @@ onMounted(async () => {
     </LrDialog>
 
     <LrDialog :open="deleteTarget !== null" title="确认删除任务" :description="deleteTarget ? `删除「${deleteTarget.title}」后无法恢复。` : ''" confirm-label="删除" danger @close="deleteTarget = null" @confirm="confirmDelete"/>
+
+    <RebuildScheduleDialog
+      :open="scheduleOpen"
+      :preset-task-id="scheduleTaskId"
+      @close="scheduleOpen = false"
+      @scheduled="load"
+    />
   </div>
 </template>
 

@@ -1,40 +1,45 @@
 .lr-root {
-  --lr-canvas: #f1efe8;
-  --lr-surface: #ffffff;
-  --lr-surface-muted: #f7f5ef;
-  --lr-brand: #0f6e56;
-  --lr-brand-soft: #e1f5ee;
-  --lr-brand-strong: #0b5643;
-  --lr-ink: #2c2c2a;
-  --lr-ink-secondary: #5f5e5a;
-  --lr-ink-tertiary: #87857d;
-  --lr-border: #d3d1c7;
-  --lr-border-soft: #e5e2d8;
-  --lr-info: #185fa5;
-  --lr-info-soft: #e8f0f9;
-  --lr-warning: #ba7517;
+  /* Learna study-desk palette: warm paper + deep teal + burnt orange */
+  --lr-canvas: #f4f1ea;
+  --lr-surface: #fffdf8;
+  --lr-surface-muted: #f0eee6;
+  --lr-brand: #0d6b5f;
+  --lr-brand-soft: #e1f0ea;
+  --lr-brand-strong: #08483f;
+  --lr-accent: #c2410c;
+  --lr-accent-strong: #9a3412;
+  --lr-accent-soft: #fbede3;
+  --lr-ink: #1e2a26;
+  --lr-ink-secondary: #5c665f;
+  --lr-ink-tertiary: #8a918a;
+  --lr-border: #ddd7cb;
+  --lr-border-soft: #ece7dd;
+  --lr-info: #1f5f8b;
+  --lr-info-soft: #e8f0f7;
+  --lr-warning: #a65a12;
   --lr-warning-soft: #fbf1e3;
-  --lr-danger: #a32d2d;
+  --lr-danger: #a3312f;
   --lr-danger-soft: #faecec;
-  --lr-success: #2e7d5b;
+  --lr-success: #2f7355;
   --lr-success-soft: #e9f4ef;
-  --lr-focus: rgb(15 110 86 / 28%);
+  --lr-focus: rgb(13 107 95 / 24%);
   --lr-radius-sm: 8px;
-  --lr-radius-md: 12px;
+  --lr-radius-md: 14px;
+  --lr-radius-lg: 20px;
   --lr-radius-pill: 999px;
-  --lr-shadow-sm: 0 1px 2px rgb(44 44 42 / 5%);
-  --lr-shadow-md: 0 8px 24px rgb(44 44 42 / 6%);
-  --lr-sidebar: 224px;
+  --lr-shadow-sm: 0 1px 0 rgb(30 42 38 / 4%);
+  --lr-shadow-md: 0 14px 34px rgb(30 42 38 / 7%);
+  --lr-sidebar: 228px;
   --lr-topbar: 64px;
   --lr-content: 1440px;
+  --lr-font-display: "Fraunces", "Songti SC", "Noto Serif SC", Georgia, serif;
+  --lr-font-body: "Plus Jakarta Sans", "PingFang SC", "Microsoft YaHei", -apple-system, sans-serif;
 
   min-height: 100vh;
   color: var(--lr-ink);
   background: var(--lr-canvas);
 
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
-    "Microsoft YaHei", sans-serif;
+  font-family: var(--lr-font-body);
   font-size: 14px;
   font-weight: 400;
   line-height: 1.6;

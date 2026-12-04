@@ -4,7 +4,7 @@ withDefaults(
     id: string;
     label?: string;
     modelValue: string;
-    type?: "text" | "email" | "password" | "number" | "search" | "date" | "datetime-local";
+    type?: "text" | "email" | "password" | "number" | "search" | "date" | "time" | "datetime-local";
     placeholder?: string;
     hint?: string;
     error?: string;

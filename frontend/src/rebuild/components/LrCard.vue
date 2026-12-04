@@ -19,7 +19,11 @@ withDefaults(
   border: 1px solid var(--lr-border-soft);
   border-radius: var(--lr-radius-md);
   background: var(--lr-surface);
-  box-shadow: var(--lr-shadow-sm);
+  box-shadow: none;
+}
+
+.lr-card--lg {
+  padding: 24px;
 }
 
 .lr-card--none {

@@ -77,14 +77,14 @@ function handleClick(event: MouseEvent): void {
 }
 
 .lr-btn--primary {
-  border-color: var(--lr-brand);
-  background: var(--lr-brand);
+  border-color: var(--lr-accent);
+  background: var(--lr-accent);
   color: #fff;
 }
 
 .lr-btn--primary:hover:not(:disabled) {
-  border-color: var(--lr-brand-strong);
-  background: var(--lr-brand-strong);
+  border-color: var(--lr-accent-strong);
+  background: var(--lr-accent-strong);
 }
 
 .lr-btn--secondary {
@@ -96,6 +96,7 @@ function handleClick(event: MouseEvent): void {
 .lr-btn--secondary:hover:not(:disabled) {
   border-color: var(--lr-brand);
   color: var(--lr-brand-strong);
+  background: var(--lr-brand-soft);
 }
 
 .lr-btn--ghost {

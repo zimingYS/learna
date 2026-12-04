@@ -32,26 +32,40 @@ defineProps<{
 }
 
 .lr-page-header__eyebrow {
-  margin-bottom: 4px;
-  color: var(--lr-brand-strong);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.03em;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 6px;
+  color: var(--lr-accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.lr-page-header__eyebrow::before {
+  width: 18px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--lr-accent);
+  content: "";
 }
 
 .lr-page-header h1 {
   margin: 0;
   color: var(--lr-ink);
-  font-size: 22px;
+  font-family: var(--lr-font-display);
+  font-size: 30px;
   font-weight: 500;
-  line-height: 1.35;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
 }
 
 .lr-page-header__description {
   max-width: 72ch;
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   color: var(--lr-ink-secondary);
-  font-size: 13px;
+  font-size: 13.5px;
   line-height: 1.65;
 }
 

@@ -20,6 +20,7 @@ const emit = defineEmits<{
   toggle: [task: TaskItem];
   edit: [task: TaskItem];
   delete: [task: TaskItem];
+  schedule: [task: TaskItem];
   dragstart: [taskId: string];
   changeStatus: [task: TaskItem, status: TaskStatus];
 }>();
@@ -75,6 +76,7 @@ const tone = computed(() => {
       <details class="task-more">
         <summary aria-label="更多操作">⋯</summary>
         <div class="task-more__menu">
+          <button type="button" @click="emit('schedule', task)">安排今日</button>
           <button type="button" @click="emit('changeStatus', task, 'in_progress')">进行中</button>
           <button type="button" @click="emit('changeStatus', task, 'blocked')">阻塞</button>
           <button type="button" @click="emit('changeStatus', task, 'todo')">待开始</button>

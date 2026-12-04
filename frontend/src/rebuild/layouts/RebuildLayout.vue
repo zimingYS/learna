@@ -73,12 +73,12 @@ const navItems = [
 
 const navSections = [
   {label: "", items: [navItems[0]]},
-  {label: "", items: [navItems[1]]},
-  {label: "学习资产", items: [navItems[2]]},
-  {label: "学习中心", items: [navItems[3], navItems[4], navItems[5]]},
+  {label: "我的项目", items: [navItems[1]]},
+  {label: "学习中心", items: [navItems[2], navItems[3], navItems[4], navItems[5]]},
   {label: "数据分析", items: [navItems[6]]},
-  {label: "", items: [navItems[7], navItems[8]]},
-  {label: "", items: [navItems[9]]},
+  {label: "AI 助手", items: [navItems[7]]},
+  {label: "提案中心", items: [navItems[8]]},
+  {label: "设置", items: [navItems[9]]},
 ];
 
 const mobileNavItems = [navItems[0], navItems[1], navItems[4], navItems[7], navItems[9]];
@@ -336,14 +336,27 @@ function handleEscape(event: KeyboardEvent): void {
 }
 
 .lr-brand__mark {
+  position: relative;
   display: flex;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   align-items: center;
   justify-content: center;
-  border-radius: 9px;
+  border-radius: 10px;
   background: var(--lr-brand);
   color: #fff;
+}
+
+.lr-brand__mark::after {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--lr-surface);
+  border-radius: 50%;
+  background: var(--lr-accent);
+  content: "";
 }
 
 .lr-brand__mark svg {
@@ -363,6 +376,7 @@ function handleEscape(event: KeyboardEvent): void {
 }
 
 .lr-sidebar__nav a {
+  position: relative;
   display: flex;
   min-height: 40px;
   align-items: center;
@@ -374,6 +388,17 @@ function handleEscape(event: KeyboardEvent): void {
   color: var(--lr-ink-secondary);
   font-size: 13px;
   text-decoration: none;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.lr-sidebar__nav a.router-link-active::before {
+  position: absolute;
+  left: 2px;
+  width: 3px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--lr-accent);
+  content: "";
 }
 
 .lr-nav-section {

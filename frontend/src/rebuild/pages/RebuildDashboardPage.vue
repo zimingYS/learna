@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, onMounted, ref} from "vue";
-import {RouterLink} from "vue-router";
+import {RouterLink, useRoute, useRouter} from "vue-router";
 import {fetchDashboard, type DashboardData} from "../../api/analytics";
 import {fetchProjects, type ProjectItem} from "../../api/projects";
 import {fetchReviewItems} from "../../api/review";
@@ -19,6 +19,7 @@ import LrPageHeader from "../components/LrPageHeader.vue";
 import LrSkeleton from "../components/LrSkeleton.vue";
 import LrStatCard from "../components/LrStatCard.vue";
 import LrTabs from "../components/LrTabs.vue";
+import RebuildScheduleDialog from "../components/RebuildScheduleDialog.vue";
 import RebuildTodoPanel from "../components/RebuildTodoPanel.vue";
 
 const dashboard = ref<DashboardData | null>(null);
@@ -36,13 +37,22 @@ const todayTabs = [
   {value: "plan", label: "学习计划"},
   {value: "todo", label: "待办清单"},
 ];
+const route = useRoute();
+const router = useRouter();
+const scheduleOpen = ref(false);
+const scheduleTab = ref<"task" | "review">("task");
+const schedulePresetTask = ref("");
 
 const activeProjects = computed(() => projects.value.filter((item) => item.status === "active"));
+const hasProjects = computed(() => projects.value.length > 0);
 const todayTasks = computed(() => todayActivities.value.filter((item) => item.status !== "cancelled"));
+const todayMinutes = computed(() => todayTasks.value.reduce((sum, item) => sum + item.planned_minutes, 0));
+const todayDone = computed(() => todayTasks.value.filter((item) => item.status === "completed").length);
 const continueProject = computed(
   () =>
     activeProjects.value.find((project) => taskSummaries.value[project.id]?.next_task) ??
     activeProjects.value[0] ??
+    projects.value[0] ??
     null,
 );
 const continueTask = computed(() =>
@@ -56,7 +66,7 @@ async function load(): Promise<void> {
   const today = businessToday();
   const results = await Promise.allSettled([
     fetchDashboard(),
-    fetchProjects({page: 1, page_size: 100, status: "active"}),
+    fetchProjects({page: 1, page_size: 100}),
     fetchScheduledActivities({from: today, to: today}),
     fetchSessions({page: 1, page_size: 5}),
     fetchProposals({page: 1, page_size: 100, status: "pending"}),
@@ -97,7 +107,39 @@ function activityTitle(activity: ScheduledActivity): string {
   return activity.title?.trim() || (activity.activity_type === "task" ? "计划任务" : activity.activity_type === "review" ? "复习计划" : "自由学习");
 }
 
-onMounted(load);
+function openSchedule(tab: "task" | "review" = "task"): void {
+  scheduleTab.value = tab;
+  scheduleOpen.value = true;
+}
+
+function goFirstActivity(): void {
+  const activity = todayTasks.value[0];
+  if (activity?.project_id) {
+    const query = activity.task_id ? `?task_id=${activity.task_id}` : "";
+    void router.push(`/projects/${activity.project_id}/execute${query}`);
+  } else {
+    void router.push("/projects");
+  }
+}
+
+function goProjects(): void {
+  void router.push("/projects");
+}
+
+async function onScheduled(): Promise<void> {
+  await load();
+}
+
+onMounted(async () => {
+  await load();
+  if (route.query.schedule === "review") {
+    scheduleTab.value = "review";
+    scheduleOpen.value = true;
+  } else if (route.query.schedule === "task") {
+    scheduleTab.value = "task";
+    scheduleOpen.value = true;
+  }
+});
 </script>
 
 <template>
@@ -108,16 +150,16 @@ onMounted(load);
       :description="`${businessToday()} · 先完成今天最重要的一段学习。`"
     >
       <template #actions>
-        <LrButton size="sm" variant="secondary" @click="todayTab = 'todo'">+ 添加待办</LrButton>
+        <LrButton variant="primary" @click="openSchedule('task')">安排今日</LrButton>
+        <LrButton size="sm" variant="secondary" @click="todayTab = 'todo'">+ 待办</LrButton>
         <RouterLink class="lr-link" to="/assistant">问 AI 助手 →</RouterLink>
-        <RouterLink class="lr-link" to="/projects">查看项目 →</RouterLink>
       </template>
     </LrPageHeader>
 
     <LrErrorState v-if="error" :message="error" @retry="load"/>
 
     <div class="lr-grid-3 dashboard-stats">
-      <LrStatCard label="今日任务" :value="loading ? '—' : todayTasks.length" hint="今天已安排的计划" />
+      <LrStatCard label="今日安排" :value="loading ? '—' : todayTasks.length" :hint="loading ? '今日计划中的学习活动' : `已完成 ${todayDone} 段`" />
       <LrStatCard label="到期复习" :value="loading ? '—' : dueToday" hint="今天到期，不含逾期" tone="info" />
       <LrStatCard label="逾期复习" :value="loading ? '—' : overdue" hint="只生成重排建议，不自动改期" tone="warning" />
       <LrStatCard label="AI 待确认" :value="loading ? '—' : pendingDrafts" hint="草案需人工确认后才写入" tone="danger" />
@@ -131,27 +173,34 @@ onMounted(load);
       </div>
     </LrCard>
 
-    <LrCard v-else-if="continueProject" padding="lg" class="continue-card">
-      <div class="continue-card__copy">
-        <p class="lr-caption">继续学习</p>
-        <h2>{{ continueTask?.title ?? continueProject.name }}</h2>
-        <p class="lr-muted">
-          {{ continueProject.name }}
-          <template v-if="continueTask?.estimated_minutes"> · 预计 {{ formatMinutes(continueTask.estimated_minutes) }}</template>
+    <LrCard v-else-if="hasProjects" padding="lg" class="today-hero">
+      <div class="today-hero__main">
+        <p class="today-hero__date">{{ businessToday() }} · 今天</p>
+        <h2>{{ todayTasks.length > 0 ? `今天安排了 ${todayTasks.length} 段学习` : "今天还没有安排" }}</h2>
+        <p class="today-hero__sub">
+          计划 {{ formatMinutes(todayMinutes) }}<template v-if="todayTasks.length > 0"> · 已完成 {{ todayDone }} 段</template>
+          <template v-if="continueTask"> · 下一步：{{ continueTask.title }}</template>
         </p>
+        <div class="today-hero__actions">
+          <LrButton v-if="todayTasks.length > 0" variant="primary" @click="goFirstActivity">开始学习</LrButton>
+          <LrButton v-else-if="activeProjects.length > 0" variant="primary" @click="openSchedule('task')">安排今日</LrButton>
+          <LrButton v-else variant="primary" @click="goProjects">去项目管理</LrButton>
+          <LrButton variant="secondary" @click="openSchedule('review')">安排复习</LrButton>
+        </div>
       </div>
-      <RouterLink class="lr-btn lr-btn--primary" :to="`/projects/${continueProject.id}/execute`">
-        继续学习
-      </RouterLink>
+      <div class="today-hero__meter">
+        <strong>{{ todayDone }}</strong>
+        <span>/ {{ todayTasks.length }} 段完成</span>
+      </div>
     </LrCard>
 
     <LrEmptyState
       v-else-if="!loading"
-      title="今天还没有学习项目"
-      description="创建第一个项目，把目标拆成阶段和任务后开始学习。"
+      title="先创建第一个学习项目"
+      description="项目会承载目标、任务与学习记录；创建后即可安排今天的学习。"
     >
       <template #actions>
-        <RouterLink class="lr-btn lr-btn--primary" to="/projects">去创建项目</RouterLink>
+        <LrButton variant="primary" @click="goProjects">去创建项目</LrButton>
       </template>
     </LrEmptyState>
 
@@ -159,7 +208,10 @@ onMounted(load);
       <LrCard padding="lg">
         <div class="section-title-row section-title-row--tabs">
           <h2>今日计划</h2>
-          <LrTabs :tabs="todayTabs" :model-value="todayTab" aria-label="今日计划分区" @update="todayTab = $event"/>
+          <div class="plan-head-actions">
+            <LrButton size="sm" variant="secondary" @click="openSchedule('task')">+ 安排</LrButton>
+            <LrTabs :tabs="todayTabs" :model-value="todayTab" aria-label="今日计划分区" @update="todayTab = $event"/>
+          </div>
         </div>
         <template v-if="todayTab === 'plan'">
           <p v-if="loading" class="lr-caption">正在读取今日计划…</p>
@@ -175,7 +227,9 @@ onMounted(load);
               </RouterLink>
             </li>
           </ul>
-          <LrEmptyState v-else title="今天没有安排任务" description="从项目里选择任务加入今日计划。" compact/>
+          <LrEmptyState v-else title="今天没有安排任务" description="从任务或复习中选一项加入今天。">
+            <template #actions><LrButton variant="primary" @click="openSchedule('task')">安排今日学习</LrButton></template>
+          </LrEmptyState>
         </template>
         <RebuildTodoPanel v-else/>
       </LrCard>
@@ -191,6 +245,7 @@ onMounted(load);
             <div><strong>{{ dueToday }}</strong><span>今日到期</span></div>
           </div>
           <p class="lr-caption">逾期不会自动改期，确认重排建议后才生效。</p>
+          <div class="review-actions"><LrButton size="sm" variant="secondary" @click="openSchedule('review')">安排复习</LrButton></div>
         </LrCard>
 
         <LrCard padding="lg">
@@ -206,7 +261,7 @@ onMounted(load);
               </RouterLink>
             </li>
           </ul>
-          <p v-else class="lr-caption">暂无进行中的项目。</p>
+          <p v-else class="lr-caption">当前没有进行中的项目，去项目页启用或创建一个。</p>
         </LrCard>
       </div>
     </div>
@@ -227,6 +282,14 @@ onMounted(load);
       </ul>
       <p v-else class="lr-caption">完成一次学习后，这里会出现活动记录。</p>
     </LrCard>
+
+    <RebuildScheduleDialog
+      :open="scheduleOpen"
+      :default-tab="scheduleTab"
+      :preset-task-id="schedulePresetTask"
+      @close="scheduleOpen = false"
+      @scheduled="onScheduled"
+    />
   </div>
 </template>
 
@@ -235,37 +298,80 @@ onMounted(load);
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.continue-card {
+.today-hero {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-
-  background: linear-gradient(110deg, var(--lr-brand-soft), var(--lr-surface) 70%);
+  gap: 24px;
+  border-color: transparent;
+  background: var(--lr-brand-soft);
 }
 
-.continue-card__copy h2 {
-  margin: 4px 0 4px;
+.today-hero__date {
+  margin: 0 0 4px;
+  color: var(--lr-accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.today-hero__main h2 {
+  margin: 0 0 6px;
   color: var(--lr-ink);
-  font-size: 20px;
+  font-family: var(--lr-font-display);
+  font-size: 28px;
   font-weight: 500;
+  line-height: 1.15;
 }
 
-.continue-card__copy .lr-caption {
+.today-hero__sub {
   margin: 0;
+  color: var(--lr-ink-secondary);
+  font-size: 12.5px;
 }
 
-.continue-card > .lr-btn {
-  display: inline-flex;
-  min-height: 40px;
+.today-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.today-hero__meter {
+  display: flex;
+  min-width: 108px;
+  flex-direction: column;
   align-items: center;
-  padding: 0 16px;
-  border-radius: var(--lr-radius-sm);
-  background: var(--lr-brand);
-  color: #fff;
-  font-size: 13px;
+  justify-content: center;
+  padding: 14px 16px;
+  border: 1px solid var(--lr-brand);
+  border-radius: var(--lr-radius-md);
+  background: var(--lr-surface);
+}
+
+.today-hero__meter strong {
+  color: var(--lr-brand-strong);
+  font-family: var(--lr-font-display);
+  font-size: 36px;
   font-weight: 500;
-  text-decoration: none;
+  line-height: 1;
+}
+
+.today-hero__meter span {
+  margin-top: 4px;
+  color: var(--lr-ink-tertiary);
+  font-size: 10.5px;
+}
+
+.plan-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.review-actions {
+  margin-top: 12px;
 }
 
 .dashboard-columns {
@@ -425,9 +531,16 @@ onMounted(load);
 }
 
 @media (max-width: 640px) {
-  .continue-card {
+  .today-hero {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .today-hero__meter {
+    width: 100%;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 8px;
   }
 }
 </style>

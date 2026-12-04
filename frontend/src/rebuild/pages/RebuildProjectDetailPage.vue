@@ -122,7 +122,7 @@ onMounted(load);
             <h2>今日任务</h2>
             <RouterLink class="lr-link" :to="`/projects/${project.id}/tasks`">全部任务 →</RouterLink>
           </div>
-          <p v-if="todayTasks.length === 0" class="lr-caption">今天还没有安排任务。</p>
+          <p v-if="todayTasks.length === 0" class="lr-caption">今天还没有安排任务。 <RouterLink class="lr-link" to="/dashboard?schedule=task">去安排 →</RouterLink></p>
           <ul v-else class="project-task-list">
             <li v-for="activity in todayTasks" :key="activity.id">
               <span class="task-dot" aria-hidden="true"/>
