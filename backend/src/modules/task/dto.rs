@@ -16,6 +16,7 @@ pub struct TaskRow {
     pub project_id: Uuid,
     pub milestone_id: Option<Uuid>,
     pub stage_id: Option<Uuid>,
+    pub goal_id: Option<Uuid>,
     pub title: String,
     pub description: Option<String>,
     pub status: String,
@@ -35,6 +36,7 @@ pub struct TaskItem {
     pub project_id: Uuid,
     pub milestone_id: Option<Uuid>,
     pub stage_id: Option<Uuid>,
+    pub goal_id: Option<Uuid>,
     pub title: String,
     pub description: Option<String>,
     pub status: TaskStatus,
@@ -56,6 +58,7 @@ impl TryFrom<TaskRow> for TaskItem {
             project_id: row.project_id,
             milestone_id: row.milestone_id,
             stage_id: row.stage_id,
+            goal_id: row.goal_id,
             title: row.title,
             description: row.description,
             status: TaskStatus::parse(&row.status)?,
@@ -77,7 +80,7 @@ pub struct TaskListData {
     pub total: i64,
 }
 
-/// 任务列表查询。`stage_id` 虽未在 openapi 参数表登记，但端点描述明确要求支持。
+/// 任务列表查询
 #[derive(Debug, Deserialize)]
 pub struct TaskQuery {
     pub page: Option<i64>,
@@ -85,6 +88,7 @@ pub struct TaskQuery {
     pub status: Option<TaskStatus>,
     pub milestone_id: Option<Uuid>,
     pub stage_id: Option<Uuid>,
+    pub goal_id: Option<Uuid>,
 }
 
 impl TaskQuery {
@@ -103,6 +107,7 @@ pub struct CreateTaskRequest {
     pub description: Option<String>,
     pub milestone_id: Option<Uuid>,
     pub stage_id: Option<Uuid>,
+    pub goal_id: Option<Uuid>,
     pub priority: Option<i16>,
     pub due_at: Option<DateTime<Utc>>,
     pub estimated_minutes: Option<i32>,
@@ -118,6 +123,8 @@ pub struct UpdateTaskRequest {
     pub milestone_id: Option<Option<Uuid>>,
     #[serde(default, deserialize_with = "double_option")]
     pub stage_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub goal_id: Option<Option<Uuid>>,
     pub priority: Option<i16>,
     #[serde(default, deserialize_with = "double_option")]
     pub due_at: Option<Option<DateTime<Utc>>>,

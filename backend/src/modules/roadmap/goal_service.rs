@@ -11,8 +11,8 @@ use crate::modules::roadmap::rules;
 use crate::shared::{AppError, AppResult, Contribution, GoalStatus, GoalType};
 
 const GOAL_COLUMNS: &str = r#"
-    id, project_id, parent_goal_id, stage_id, title, description, goal_type, status,
-    target_at, created_at, updated_at
+    id, project_id, parent_goal_id, stage_id, title, description, target_definition,
+    goal_type, status, target_at, created_at, updated_at
 "#;
 
 /// 确认项目属于当前用户；返回其是否存在（越权与不存在都得到 404）
@@ -122,6 +122,9 @@ pub async fn create(
     if let Some(stage_id) = payload.stage_id {
         ensure_stage(pool, project_id, stage_id).await?;
     }
+    if let Some(definition) = payload.target_definition.as_ref() {
+        rules::ensure_target_definition(definition)?;
+    }
 
     match payload.parent_goal_id {
         Some(parent_id) => ensure_parent(pool, project_id, parent_id).await?,
@@ -132,8 +135,9 @@ pub async fn create(
     let sql = format!(
         r#"
         INSERT INTO project_goals (
-            project_id, parent_goal_id, stage_id, title, description, goal_type, status, target_at
-        ) VALUES ($1, $2, $3, $4, $5, $6, 'active', $7)
+            project_id, parent_goal_id, stage_id, title, description, target_definition,
+            goal_type, status, target_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'active', $8)
         RETURNING {GOAL_COLUMNS}
         "#
     );
@@ -144,6 +148,7 @@ pub async fn create(
         .bind(payload.stage_id)
         .bind(title)
         .bind(payload.description)
+        .bind(payload.target_definition)
         .bind(goal_type.as_str())
         .bind(payload.target_at)
         .fetch_one(pool)
@@ -296,6 +301,16 @@ pub async fn update(
         separated
             .push("description = ")
             .push_bind_unseparated(description);
+        touched = true;
+    }
+
+    if let Some(definition) = payload.target_definition {
+        if let Some(value) = definition.as_ref() {
+            rules::ensure_target_definition(value)?;
+        }
+        separated
+            .push("target_definition = ")
+            .push_bind_unseparated(definition);
         touched = true;
     }
 

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.20.0"
+  version: "2.21.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -449,6 +449,98 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+
+
+  /api/v1/projects/{project_id}/outcomes:
+    x-learna-module: learning-planning
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    get:
+      tags: [projects]
+      summary: 项目最终成果列表
+      description: 按 sort_order 升序返回；第一条 active 成果同步到项目兼容字段 outcome_*。
+      responses:
+        "200":
+          description: 成果列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectOutcomeListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [projects]
+      summary: 创建项目最终成果
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProjectOutcomeRequest"
+      responses:
+        "200":
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectOutcomeEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/projects/{project_id}/outcomes/{outcome_id}:
+    x-learna-module: learning-planning
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - name: outcome_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [projects]
+      summary: 更新项目最终成果
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProjectOutcomeRequest"
+      responses:
+        "200":
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectOutcomeEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [projects]
+      summary: 删除项目最终成果
+      responses:
+        "200":
+          description: 删除成功（data 为 null）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /api/v1/projects/{project_id}/activate:
     x-learna-module: learning-planning
@@ -1620,7 +1712,7 @@ paths:
     get:
       tags: [tasks]
       summary: 任务列表
-      description: "可按 status / milestone_id / stage_id 过滤；排序固定 priority DESC, created_at DESC, id DESC（ERD §7 索引，D-14）；不含软删行（D-17）。"
+      description: "可按 status / milestone_id / stage_id / goal_id 过滤；排序固定 priority DESC, created_at DESC, id DESC（ERD §7 索引，D-14）；不含软删行（D-17）。"
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
@@ -1641,6 +1733,13 @@ paths:
           in: query
           required: false
           description: 按所属阶段过滤（直接挂在阶段上的任务，不含仅靠里程碑间接关联的任务）
+          schema:
+            type: string
+            format: uuid
+        - name: goal_id
+          in: query
+          required: false
+          description: 按关联的阶段目标过滤
           schema:
             type: string
             format: uuid
@@ -6710,6 +6809,116 @@ components:
           type: string
           format: date-time
 
+    ProjectOutcomeItem:
+      type: object
+      description: 项目最终成果（一个项目可有多个）
+      required: [id, project_id, title, outcome_type, sort_order, status, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          maxLength: 300
+        description:
+          type: ["string", "null"]
+        target_at:
+          type: ["string", "null"]
+          format: date-time
+        outcome_type:
+          type: string
+          enum: [admission, score, skill, certificate, custom]
+        metadata:
+          type: object
+          nullable: true
+          description: 类型相关的结构化信息（如考研年份、院校、专业、科目），未确定字段必须留空
+        sort_order:
+          type: integer
+        status:
+          type: string
+          enum: [active, archived]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    ProjectOutcomeListData:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectOutcomeItem"
+
+    ProjectOutcomeEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ProjectOutcomeItem"
+
+    ProjectOutcomeListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ProjectOutcomeListData"
+
+    CreateProjectOutcomeRequest:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          maxLength: 300
+        description:
+          type: string
+        target_at:
+          type: string
+          format: date-time
+        outcome_type:
+          type: string
+          enum: [admission, score, skill, certificate, custom]
+          default: custom
+        metadata:
+          type: object
+        sort_order:
+          type: integer
+
+    UpdateProjectOutcomeRequest:
+      type: object
+      description: 三态更新；description/target_at/metadata 置 null 表示清空。
+      properties:
+        title:
+          type: string
+          maxLength: 300
+        description:
+          type: ["string", "null"]
+        target_at:
+          type: ["string", "null"]
+          format: date-time
+        outcome_type:
+          type: string
+          enum: [admission, score, skill, certificate, custom]
+        metadata:
+          type: object
+          nullable: true
+        sort_order:
+          type: integer
+        status:
+          type: string
+          enum: [active, archived]
+
     ProjectListData:
       type: object
       required: [items, total]
@@ -7257,6 +7466,11 @@ components:
           type: string
         description:
           type: ["string", "null"]
+        target_definition:
+          allOf:
+            - $ref: "#/components/schemas/TargetDefinition"
+          nullable: true
+          description: 阶段目标完成定义；不是百分比进度
         goal_type:
           $ref: "#/components/schemas/GoalType"
         status:
@@ -7270,6 +7484,26 @@ components:
         updated_at:
           type: string
           format: date-time
+
+    TargetDefinition:
+      type: object
+      description: |
+        阶段目标完成定义：预期成果 + 完成条件 + 是否需要证据。
+        完成状态依据验收条件与证据判断，不强制使用百分比。
+      additionalProperties: false
+      properties:
+        expected_result:
+          type: string
+          maxLength: 1000
+        completion_criteria:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            minLength: 1
+            maxLength: 300
+        evidence_required:
+          type: boolean
 
     GoalListData:
       type: object
@@ -7319,6 +7553,8 @@ components:
           type: ["string", "null"]
           format: uuid
           description: 归属阶段；必须是当前项目的阶段
+        target_definition:
+          $ref: "#/components/schemas/TargetDefinition"
         goal_type:
           $ref: "#/components/schemas/GoalType"
         target_at:
@@ -7342,6 +7578,11 @@ components:
           type: string
           format: uuid
           description: 变更归属阶段时必须属于当前项目；阶段目标不可清空阶段归属
+        target_definition:
+          allOf:
+            - $ref: "#/components/schemas/TargetDefinition"
+          nullable: true
+          description: 三态更新；null 表示清空完成定义
         goal_type:
           $ref: "#/components/schemas/GoalType"
         target_at:
@@ -7670,6 +7911,10 @@ components:
           description: |
             直接所属阶段（D-05 已决策：模型补列）。与 milestone_id 可同时为空；
             同时存在时阶段必须与里程碑所属阶段一致。
+        goal_id:
+          type: ["string", "null"]
+          format: uuid
+          description: 关联的阶段目标；为空表示未关联目标
         title:
           type: string
         description:
@@ -7817,6 +8062,10 @@ components:
         stage_id:
           type: string
           format: uuid
+        goal_id:
+          type: string
+          format: uuid
+          description: 关联阶段目标；省略 stage_id 时由目标继承阶段
         priority:
           type: integer
           minimum: 1
@@ -7846,6 +8095,10 @@ components:
         stage_id:
           type: ["string", "null"]
           format: uuid
+        goal_id:
+          type: ["string", "null"]
+          format: uuid
+          description: 置 null 表示解除目标关联
         priority:
           type: integer
           minimum: 1

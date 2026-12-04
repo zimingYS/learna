@@ -13,6 +13,14 @@ pub fn router() -> Router<AppState> {
             "/{project_id}",
             get(pj::detail).patch(pj::update).delete(pj::delete),
         )
+        .route(
+            "/{project_id}/outcomes",
+            get(pj::list_outcomes).post(pj::create_outcome),
+        )
+        .route(
+            "/{project_id}/outcomes/{outcome_id}",
+            patch(pj::update_outcome).delete(pj::delete_outcome),
+        )
         .route("/{project_id}/activate", post(pj::activate))
         .route("/{project_id}/pause", post(pj::pause))
         .route("/{project_id}/resume", post(pj::resume))

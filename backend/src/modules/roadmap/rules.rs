@@ -251,6 +251,82 @@ pub fn ensure_title(field: &str, value: &str, max: usize) -> AppResult<String> {
     Ok(trimmed.to_string())
 }
 
+/// 目标完成定义（`target_definition`）的结构校验。
+///
+/// 约定结构：
+/// - `expected_result`: 可选字符串，≤1000 字符；
+/// - `completion_criteria`: 可选字符串数组，最多 10 条，每条 1–300 字符；
+/// - `evidence_required`: 可选布尔值。
+///
+/// 拒绝未知字段，避免前端写入拼写错误后静默丢失。
+pub fn ensure_target_definition(value: &serde_json::Value) -> AppResult<()> {
+    let Some(object) = value.as_object() else {
+        return Err(AppError::Validation(
+            "target_definition 必须是 JSON 对象".to_string(),
+        ));
+    };
+
+    for key in object.keys() {
+        if !matches!(
+            key.as_str(),
+            "expected_result" | "completion_criteria" | "evidence_required"
+        ) {
+            return Err(AppError::Validation(format!(
+                "target_definition 不支持的字段：{key}"
+            )));
+        }
+    }
+
+    if let Some(expected) = object.get("expected_result") {
+        let Some(text) = expected.as_str() else {
+            return Err(AppError::Validation(
+                "expected_result 必须是字符串".to_string(),
+            ));
+        };
+        if text.chars().count() > 1000 {
+            return Err(AppError::Validation(
+                "expected_result 长度不能超过 1000 个字符".to_string(),
+            ));
+        }
+    }
+
+    if let Some(criteria) = object.get("completion_criteria") {
+        let Some(items) = criteria.as_array() else {
+            return Err(AppError::Validation(
+                "completion_criteria 必须是字符串数组".to_string(),
+            ));
+        };
+        if items.len() > 10 {
+            return Err(AppError::Validation(
+                "completion_criteria 最多 10 条".to_string(),
+            ));
+        }
+        for item in items {
+            let Some(text) = item.as_str() else {
+                return Err(AppError::Validation(
+                    "completion_criteria 的每一项都必须是字符串".to_string(),
+                ));
+            };
+            let trimmed = text.trim();
+            if trimmed.is_empty() || trimmed.chars().count() > 300 {
+                return Err(AppError::Validation(
+                    "completion_criteria 每条需为 1–300 个字符".to_string(),
+                ));
+            }
+        }
+    }
+
+    if let Some(flag) = object.get("evidence_required")
+        && !flag.is_boolean()
+    {
+        return Err(AppError::Validation(
+            "evidence_required 必须是布尔值".to_string(),
+        ));
+    }
+
+    Ok(())
+}
+
 /// 顺序号必须为正
 pub fn ensure_sequence_no(value: i32) -> AppResult<()> {
     if value < 1 {

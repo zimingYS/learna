@@ -25,6 +25,7 @@ pub struct GoalRow {
     pub stage_id: Option<Uuid>,
     pub title: String,
     pub description: Option<String>,
+    pub target_definition: Option<serde_json::Value>,
     pub goal_type: String,
     pub status: String,
     pub target_at: Option<DateTime<Utc>>,
@@ -41,6 +42,7 @@ pub struct GoalItem {
     pub stage_id: Option<Uuid>,
     pub title: String,
     pub description: Option<String>,
+    pub target_definition: Option<serde_json::Value>,
     pub goal_type: GoalType,
     pub status: GoalStatus,
     pub target_at: Option<DateTime<Utc>>,
@@ -59,6 +61,7 @@ impl TryFrom<GoalRow> for GoalItem {
             stage_id: row.stage_id,
             title: row.title,
             description: row.description,
+            target_definition: row.target_definition,
             goal_type: GoalType::parse(&row.goal_type)?,
             status: GoalStatus::parse(&row.status)?,
             target_at: row.target_at,
@@ -84,6 +87,7 @@ pub struct CreateGoalRequest {
     pub goal_type: Option<GoalType>,
     pub target_at: Option<DateTime<Utc>>,
     pub stage_id: Option<Uuid>,
+    pub target_definition: Option<serde_json::Value>,
 }
 
 /// 更新目标请求（三态语义）
@@ -99,6 +103,8 @@ pub struct UpdateGoalRequest {
     pub target_at: Option<Option<DateTime<Utc>>>,
     pub status: Option<GoalStatus>,
     pub stage_id: Option<Uuid>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub target_definition: Option<Option<serde_json::Value>>,
 }
 
 /// 目标-阶段关联行

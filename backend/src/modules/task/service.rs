@@ -20,7 +20,7 @@ use crate::modules::task::rules::{self, TransitionOutcome};
 use crate::shared::{AppError, AppResult, CreatedSource, DependencyType, TaskStatus};
 
 const TASK_COLUMNS: &str = r#"
-    id, project_id, milestone_id, stage_id, title, description, status, priority,
+    id, project_id, milestone_id, stage_id, goal_id, title, description, status, priority,
     due_at, estimated_minutes, completed_at, created_source, created_at, updated_at
 "#;
 
@@ -113,6 +113,43 @@ async fn fetch_milestone_stage(
     .fetch_optional(pool)
     .await?
     .ok_or_else(|| AppError::Validation("milestone_id 不属于该项目".to_string()))
+}
+
+/// 校验目标归属并返回其所属阶段（任务与目标一致性）。
+async fn fetch_goal_stage(
+    pool: &PgPool,
+    project_id: Uuid,
+    goal_id: Uuid,
+) -> AppResult<Option<Uuid>> {
+    sqlx::query_scalar::<_, Option<Uuid>>(
+        "SELECT g.stage_id FROM project_goals g WHERE g.id = $1 AND g.project_id = $2",
+    )
+    .bind(goal_id)
+    .bind(project_id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| AppError::Validation("goal_id 不属于该项目".to_string()))
+}
+
+/// 校验任务阶段与目标阶段一致；目标无阶段归属时不额外限制。
+async fn ensure_goal_stage_consistent(
+    pool: &PgPool,
+    project_id: Uuid,
+    stage_id: Option<Uuid>,
+    goal_id: Option<Uuid>,
+) -> AppResult<()> {
+    let Some(goal_id) = goal_id else {
+        return Ok(());
+    };
+    let goal_stage = fetch_goal_stage(pool, project_id, goal_id).await?;
+    if let (Some(task_stage), Some(goal_stage)) = (stage_id, goal_stage)
+        && task_stage != goal_stage
+    {
+        return Err(AppError::Validation(
+            "goal_id 与 stage_id 所属阶段不一致".to_string(),
+        ));
+    }
+    Ok(())
 }
 
 /// 校验 `stage_id` 与 `milestone_id` 的组合一致（D-05）：
@@ -272,8 +309,9 @@ pub async fn list(
           AND ($2::text IS NULL OR status = $2)
           AND ($3::uuid IS NULL OR milestone_id = $3)
           AND ($4::uuid IS NULL OR stage_id = $4)
+          AND ($5::uuid IS NULL OR goal_id = $5)
         ORDER BY priority DESC, created_at DESC, id DESC
-        LIMIT $5 OFFSET $6
+        LIMIT $6 OFFSET $7
         "#
     );
 
@@ -282,6 +320,7 @@ pub async fn list(
         .bind(&status_filter)
         .bind(query.milestone_id)
         .bind(query.stage_id)
+        .bind(query.goal_id)
         .bind(limit)
         .bind(offset)
         .fetch_all(pool)
@@ -296,12 +335,14 @@ pub async fn list(
           AND ($2::text IS NULL OR status = $2)
           AND ($3::uuid IS NULL OR milestone_id = $3)
           AND ($4::uuid IS NULL OR stage_id = $4)
+          AND ($5::uuid IS NULL OR goal_id = $5)
         "#,
     )
     .bind(project_id)
     .bind(&status_filter)
     .bind(query.milestone_id)
     .bind(query.stage_id)
+    .bind(query.goal_id)
     .fetch_one(pool)
     .await?;
 
@@ -330,15 +371,23 @@ pub async fn create(
         rules::ensure_estimated_minutes(minutes)?;
     }
 
-    ensure_stage_milestone_consistent(pool, project_id, payload.stage_id, payload.milestone_id)
-        .await?;
+    let mut stage_id = payload.stage_id;
+    let goal_id = payload.goal_id;
+    if let Some(goal_id) = goal_id
+        && stage_id.is_none()
+    {
+        stage_id = fetch_goal_stage(pool, project_id, goal_id).await?;
+    }
+
+    ensure_stage_milestone_consistent(pool, project_id, stage_id, payload.milestone_id).await?;
+    ensure_goal_stage_consistent(pool, project_id, stage_id, goal_id).await?;
 
     let sql = format!(
         r#"
         INSERT INTO learning_tasks (
-            project_id, milestone_id, stage_id, title, description, status,
+            project_id, milestone_id, stage_id, goal_id, title, description, status,
             priority, due_at, estimated_minutes, created_source
-        ) VALUES ($1, $2, $3, $4, $5, 'todo', $6, $7, $8, $9)
+        ) VALUES ($1, $2, $3, $4, $5, $6, 'todo', $7, $8, $9, $10)
         RETURNING {TASK_COLUMNS}
         "#
     );
@@ -346,7 +395,8 @@ pub async fn create(
     let row = sqlx::query_as::<_, TaskRow>(sqlx::AssertSqlSafe(sql))
         .bind(project_id)
         .bind(payload.milestone_id)
-        .bind(payload.stage_id)
+        .bind(stage_id)
+        .bind(goal_id)
         .bind(title)
         .bind(payload.description)
         .bind(priority)
@@ -408,10 +458,15 @@ pub async fn update(
         Some(value) => value,
         None => current.milestone_id,
     };
+    let next_goal_id = match payload.goal_id {
+        Some(value) => value,
+        None => current.goal_id,
+    };
 
-    if payload.stage_id.is_some() || payload.milestone_id.is_some() {
+    if payload.stage_id.is_some() || payload.milestone_id.is_some() || payload.goal_id.is_some() {
         ensure_stage_milestone_consistent(pool, project_id, next_stage_id, next_milestone_id)
             .await?;
+        ensure_goal_stage_consistent(pool, project_id, next_stage_id, next_goal_id).await?;
     }
 
     let description_set = payload.description.is_some();
@@ -426,6 +481,7 @@ pub async fn update(
         && !description_set
         && payload.stage_id.is_none()
         && payload.milestone_id.is_none()
+        && payload.goal_id.is_none()
         && payload.priority.is_none()
         && !due_at_set
         && !estimated_set;
@@ -441,13 +497,14 @@ pub async fn update(
             description = CASE WHEN $3::bool THEN $4::text ELSE description END,
             milestone_id = CASE WHEN $5::bool THEN $6::uuid ELSE milestone_id END,
             stage_id = CASE WHEN $7::bool THEN $8::uuid ELSE stage_id END,
-            priority = COALESCE($9::smallint, priority),
-            due_at = CASE WHEN $10::bool THEN $11::timestamptz ELSE due_at END,
-            estimated_minutes = CASE WHEN $12::bool THEN $13::int ELSE estimated_minutes END,
-            status = $14,
+            goal_id = CASE WHEN $9::bool THEN $10::uuid ELSE goal_id END,
+            priority = COALESCE($11::smallint, priority),
+            due_at = CASE WHEN $12::bool THEN $13::timestamptz ELSE due_at END,
+            estimated_minutes = CASE WHEN $14::bool THEN $15::int ELSE estimated_minutes END,
+            status = $16,
             completed_at = CASE
-                WHEN $15 THEN now()
-                WHEN $16 THEN NULL
+                WHEN $17 THEN now()
+                WHEN $18 THEN NULL
                 ELSE completed_at
             END,
             updated_at = now()
@@ -465,6 +522,8 @@ pub async fn update(
         .bind(payload.milestone_id.flatten())
         .bind(payload.stage_id.is_some())
         .bind(payload.stage_id.flatten())
+        .bind(payload.goal_id.is_some())
+        .bind(payload.goal_id.flatten())
         .bind(payload.priority)
         .bind(due_at_set)
         .bind(due_at)

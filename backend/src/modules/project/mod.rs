@@ -5,6 +5,9 @@ pub mod delete;
 pub mod dto;
 pub mod event;
 pub mod handler;
+pub mod outcome_dto;
+pub mod outcome_handler;
+pub mod outcome_service;
 pub mod priority;
 pub mod rules;
 pub mod scheduling_dto;
@@ -17,5 +20,10 @@ pub use handler::{
     create_commitment_rule, create_priority_override, delete, delete_commitment_rule, detail,
     extend_deadline, list, list_commitment_rules, list_priority_overrides, list_project_events,
     pause, purge, reopen, resume, update, update_commitment_rule, update_priority_override,
+};
+pub use outcome_dto::{ProjectOutcomeItem, ProjectOutcomeListData};
+pub use outcome_handler::{
+    create as create_outcome, delete as delete_outcome, list as list_outcomes,
+    update as update_outcome,
 };
 pub use rules::ProjectAction;
