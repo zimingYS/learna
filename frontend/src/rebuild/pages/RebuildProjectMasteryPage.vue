@@ -33,7 +33,7 @@ type Row = {
   review: ReviewItem | null;
 };
 
-type Filter = "all" | "knowledge_point" | "skill_point" | "weak";
+type Filter = "all" | "knowledge_point" | "skill_point" | "weak" | "assessed" | "unassessed" | "achieved";
 
 const route = useRoute();
 const projectId = computed(() => String(route.params.projectId ?? ""));
@@ -45,6 +45,7 @@ const reviews = ref<ReviewItem[]>([]);
 const loading = ref(true);
 const error = ref("");
 const filter = ref<Filter>("all");
+const levelFilter = ref<number | null>(null);
 const search = ref("");
 const selectedId = ref("");
 const selectedOpen = ref(false);
@@ -108,8 +109,12 @@ const distribution = computed(() =>
 const filteredRows = computed(() => {
   const query = search.value.trim().toLowerCase();
   return rows.value.filter((row) => {
+    if (levelFilter.value !== null && row.level !== levelFilter.value) return false;
     if (filter.value === "weak" && !weakRows.value.includes(row)) return false;
-    if (filter.value !== "all" && filter.value !== "weak" && row.content?.content_type !== filter.value) return false;
+    if (filter.value === "assessed" && row.assessments.length === 0) return false;
+    if (filter.value === "unassessed" && row.level !== null) return false;
+    if (filter.value === "achieved" && !(row.target !== null && row.level !== null && row.level >= row.target)) return false;
+    if (filter.value !== "all" && !["weak", "assessed", "unassessed", "achieved"].includes(filter.value) && row.content?.content_type !== filter.value) return false;
     if (query === "") return true;
     return (row.content?.title ?? "").toLowerCase().includes(query) || (row.content?.description ?? "").toLowerCase().includes(query);
   });
@@ -162,6 +167,16 @@ function reviewLabel(row: Row): string {
 function openDetail(row: Row): void {
   selectedId.value = row.link.id;
   selectedOpen.value = true;
+}
+
+function focusStats(nextFilter: Filter, level: number | null = null): void {
+  filter.value = nextFilter;
+  levelFilter.value = level;
+  search.value = "";
+}
+
+function toggleLevel(level: number): void {
+  levelFilter.value = levelFilter.value === level ? null : level;
 }
 
 function openSelfDialog(row: Row): void {
@@ -247,20 +262,20 @@ onMounted(load);
       <RebuildMasteryReviewNav :project-id="project.id"/>
 
       <div class="mastery-stats">
-        <LrStatCard label="学习内容" :value="rows.length" hint="项目关联知识点与技能点"/>
-        <LrStatCard label="已评估" :value="assessedCount" hint="至少有一次有效评价" tone="info"/>
-        <LrStatCard label="达到目标等级" :value="targetAchieved" hint="已达到预设目标" tone="success"/>
-        <LrStatCard label="待巩固" :value="weakRows.length" hint="当前等级低于目标" :tone="weakRows.length > 0 ? 'warning' : 'neutral'"/>
+        <LrStatCard label="学习内容" :value="rows.length" hint="点击查看全部内容" class="mastery-stat-click" @click="focusStats('all')"/>
+        <LrStatCard label="已评估" :value="assessedCount" hint="点击查看已评估内容" tone="info" class="mastery-stat-click" @click="focusStats('assessed')"/>
+        <LrStatCard label="达到目标等级" :value="targetAchieved" hint="点击查看达标内容" tone="success" class="mastery-stat-click" @click="focusStats('achieved')"/>
+        <LrStatCard label="待巩固" :value="weakRows.length" hint="点击查看薄弱项" :tone="weakRows.length > 0 ? 'warning' : 'neutral'" class="mastery-stat-click" @click="focusStats('weak')"/>
       </div>
 
       <LrCard padding="lg">
         <div class="section-head"><div><h2>掌握度等级分布</h2><p>L0 独立统计；尚未评价的内容不进入等级分布。</p></div><span class="lr-caption">尚未评价 {{ unassessedCount }} 项 · 评价覆盖率 {{ rows.length ? Math.round((assessedCount / rows.length) * 100) : 0 }}%</span></div>
         <div class="distribution">
-          <div v-for="item in distribution" :key="item.level" class="distribution-row">
+          <button v-for="item in distribution" :key="item.level" type="button" :class="['distribution-row', {active: levelFilter === item.level}]" @click="toggleLevel(item.level)">
             <span class="distribution-label">{{ MASTERY_LEVEL_LABELS[item.level] }}</span>
             <span class="distribution-track"><span :class="['distribution-fill', `distribution-fill--${item.level}`]" :style="{width: `${rows.length ? (item.count / rows.length) * 100 : 0}%`}"/></span>
             <strong>{{ item.count }}</strong>
-          </div>
+          </button>
         </div>
       </LrCard>
 
@@ -353,11 +368,13 @@ onMounted(load);
 <style scoped>
 .mastery-loading { display: flex; flex-direction: column; gap: 14px; }
 .mastery-stats { display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.mastery-stat-click { cursor: pointer; }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .section-head h2, .section-head h3 { margin: 0; color: var(--lr-ink); font-size: var(--lr-text-md); font-weight: 700; }
 .section-head p { margin: 4px 0 0; color: var(--lr-ink-tertiary); font-size: var(--lr-text-xs); }
 .distribution { display: flex; flex-direction: column; gap: 9px; margin-top: 16px; }
-.distribution-row { display: flex; align-items: center; gap: 10px; }
+.distribution-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 4px 6px; border: 0; border-radius: var(--lr-radius-sm); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.distribution-row:hover, .distribution-row.active { background: var(--lr-brand-soft); }
 .distribution-label { width: 120px; color: var(--lr-ink-secondary); font-size: var(--lr-text-xs); }
 .distribution-track { overflow: hidden; height: 12px; flex: 1; border-radius: 99px; background: var(--lr-surface-muted); }
 .distribution-fill { display: block; height: 100%; border-radius: inherit; background: var(--lr-ink-tertiary); transition: width 0.3s ease; }
