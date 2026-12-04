@@ -51,6 +51,7 @@ const deleteImpact = ref("");
 const deleteImpactLoading = ref(false);
 const editorOpen = ref(false);
 const editingStage = ref<StageDraft | null>(null);
+const dragIndex = ref<number | null>(null);
 const stageForm = ref({
   name: "",
   description: "",
@@ -170,6 +171,27 @@ async function moveStage(index: number, delta: number): Promise<void> {
     await saveAllStages();
     await updateStage(props.projectId, roadmap.value.id, current.id, {sequence_no: target.sequence_no});
     await updateStage(props.projectId, roadmap.value.id, target.id, {sequence_no: current.sequence_no});
+    await loadStages();
+  } catch (cause: unknown) {
+    error.value = cause instanceof Error ? cause.message : "调整阶段顺序失败";
+  }
+}
+
+async function dropStage(targetIndex: number): Promise<void> {
+  const from = dragIndex.value;
+  dragIndex.value = null;
+  if (from === null || from === targetIndex || !roadmap.value || readonly.value) return;
+  const ordered = [...stages.value];
+  const [moved] = ordered.splice(from, 1);
+  if (!moved) return;
+  ordered.splice(targetIndex, 0, moved);
+  try {
+    await saveAllStages();
+    for (let index = 0; index < ordered.length; index += 1) {
+      if (ordered[index]!.sequence_no !== index + 1) {
+        await updateStage(props.projectId, roadmap.value.id, ordered[index]!.id, {sequence_no: index + 1});
+      }
+    }
     await loadStages();
   } catch (cause: unknown) {
     error.value = cause instanceof Error ? cause.message : "调整阶段顺序失败";
@@ -331,7 +353,15 @@ onMounted(load);
       </LrEmptyState>
 
       <div v-else class="stage-list">
-        <div v-for="(stage, index) in stages" :key="stage.id" :class="['stage-card', {current: selectedStageId === stage.id}]">
+        <div
+          v-for="(stage, index) in stages"
+          :key="stage.id"
+          :class="['stage-card', {current: selectedStageId === stage.id}]"
+          :draggable="!readonly"
+          @dragstart="dragIndex = index"
+          @dragover.prevent
+          @drop="dropStage(index)"
+        >
           <div class="stage-card__index">{{ String(index + 1).padStart(2, "0") }}</div>
           <div class="stage-card__body">
             <div class="stage-card__fields">
