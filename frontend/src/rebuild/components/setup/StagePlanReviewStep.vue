@@ -6,8 +6,11 @@ import {
   confirmRoadmap,
   createStage,
   deleteStage,
+  fetchGoals,
+  fetchMilestones,
   fetchRoadmaps,
   fetchStages,
+  fetchTasks,
   updateStage,
   type RoadmapItem,
   type StageItem,
@@ -16,6 +19,7 @@ import {
 import LrButton from "../../components/LrButton.vue";
 import LrCard from "../../components/LrCard.vue";
 import LrDialog from "../../components/LrDialog.vue";
+import LrDrawer from "../../components/LrDrawer.vue";
 import LrEmptyState from "../../components/LrEmptyState.vue";
 import LrInput from "../../components/LrInput.vue";
 import ProjectSetupFooter from "../../components/setup/ProjectSetupFooter.vue";
@@ -43,6 +47,18 @@ const saving = ref(false);
 const error = ref("");
 const savedAt = ref<string | null>(null);
 const deleteTarget = ref<StageDraft | null>(null);
+const deleteImpact = ref("");
+const deleteImpactLoading = ref(false);
+const editorOpen = ref(false);
+const editingStage = ref<StageDraft | null>(null);
+const stageForm = ref({
+  name: "",
+  description: "",
+  planned_start_at: "",
+  planned_end_at: "",
+  planned_duration_minutes: "",
+  completion_rule: "",
+});
 
 const readonly = computed(() => roadmap.value?.status !== "draft");
 const primaryLabel = computed(() =>
@@ -165,9 +181,81 @@ async function confirmDelete(): Promise<void> {
   try {
     await deleteStage(props.projectId, roadmap.value.id, deleteTarget.value.id);
     deleteTarget.value = null;
+    deleteImpact.value = "";
     await loadStages();
   } catch (cause: unknown) {
     error.value = cause instanceof Error ? cause.message : "删除阶段失败";
+  }
+}
+
+function openStageEditor(stage: StageDraft): void {
+  editingStage.value = stage;
+  stageForm.value = {
+    name: stage.name,
+    description: stage.description,
+    planned_start_at: stage.planned_start_at,
+    planned_end_at: stage.planned_end_at,
+    planned_duration_minutes: stage.planned_duration_minutes,
+    completion_rule: stage.completion_rule,
+  };
+  editorOpen.value = true;
+}
+
+async function saveStageEditor(): Promise<void> {
+  if (!roadmap.value || !editingStage.value) return;
+  if (!stageForm.value.name.trim()) {
+    error.value = "阶段名称不能为空";
+    return;
+  }
+  saving.value = true;
+  error.value = "";
+  try {
+    await updateStage(props.projectId, roadmap.value.id, editingStage.value.id, {
+      name: stageForm.value.name.trim(),
+      description: stageForm.value.description.trim() || null,
+      planned_start_at: stageForm.value.planned_start_at
+        ? `${stageForm.value.planned_start_at}T00:00:00+08:00`
+        : null,
+      planned_end_at: stageForm.value.planned_end_at
+        ? `${stageForm.value.planned_end_at}T23:59:59+08:00`
+        : null,
+      planned_duration_minutes: stageForm.value.planned_duration_minutes
+        ? Number(stageForm.value.planned_duration_minutes)
+        : null,
+      completion_rule: stageForm.value.completion_rule.trim()
+        ? {draft: stageForm.value.completion_rule.trim()}
+        : null,
+    });
+    editorOpen.value = false;
+    savedAt.value = new Date().toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"});
+    await loadStages();
+  } catch (cause: unknown) {
+    error.value = cause instanceof Error ? cause.message : "保存阶段失败";
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function prepareDelete(stage: StageDraft): Promise<void> {
+  deleteTarget.value = stage;
+  deleteImpact.value = "";
+  deleteImpactLoading.value = true;
+  try {
+    const [goalData, milestoneData, taskData] = await Promise.all([
+      fetchGoals(props.projectId, 1, 100),
+      fetchMilestones(props.projectId, {page: 1, page_size: 200}),
+      fetchTasks(props.projectId, {page: 1, page_size: 200}),
+    ]);
+    const goalsCount = goalData.items.filter((goal) => goal.stage_id === stage.id).length;
+    const milestonesCount = milestoneData.items.filter((item) => item.stage_id === stage.id).length;
+    const tasksCount = taskData.items.filter((task) => task.stage_id === stage.id).length;
+    deleteImpact.value =
+      `该阶段下：${goalsCount} 个目标、${milestonesCount} 个里程碑、${tasksCount} 个任务。` +
+      "删除后目标将解除阶段，里程碑随阶段删除，任务保留但解除阶段。";
+  } catch {
+    deleteImpact.value = "无法读取影响范围，请稍后重试。";
+  } finally {
+    deleteImpactLoading.value = false;
   }
 }
 
@@ -301,9 +389,10 @@ onMounted(load);
             </div>
           </div>
           <div v-if="!readonly" class="stage-card__actions">
+            <LrButton size="sm" variant="ghost" @click="openStageEditor(stage)">编辑</LrButton>
             <LrButton size="sm" variant="ghost" :disabled="index === 0" @click="moveStage(index, -1)">上移</LrButton>
             <LrButton size="sm" variant="ghost" :disabled="index === stages.length - 1" @click="moveStage(index, 1)">下移</LrButton>
-            <LrButton size="sm" variant="ghost" @click="deleteTarget = stage">删除</LrButton>
+            <LrButton size="sm" variant="ghost" @click="prepareDelete(stage)">删除</LrButton>
           </div>
         </div>
       </div>
@@ -323,12 +412,42 @@ onMounted(load);
   <LrDialog
     :open="deleteTarget !== null"
     title="删除这个阶段？"
-    description="删除后无法恢复；如果阶段中已有目标或任务，需先在对应模块处理。"
+    :description="deleteImpactLoading ? '正在统计影响范围…' : (deleteImpact || '删除后无法恢复。')"
     confirm-label="删除"
     danger
     @close="deleteTarget = null"
     @confirm="confirmDelete"
   />
+
+  <LrDrawer
+    :open="editorOpen"
+    title="编辑阶段"
+    description="阶段日期可以留空；后续可以调整、跳过或重新打开。"
+    @close="editorOpen = false"
+  >
+    <div class="stage-editor">
+      <LrInput id="stage-edit-name" v-model="stageForm.name" label="阶段名称" required/>
+      <label class="stage-edit-textarea">
+        <span class="lr-field__label">阶段描述</span>
+        <textarea v-model="stageForm.description" rows="3"/>
+      </label>
+      <div class="stage-extra__grid">
+        <LrInput id="stage-edit-start" v-model="stageForm.planned_start_at" label="开始日期" type="date"/>
+        <LrInput id="stage-edit-end" v-model="stageForm.planned_end_at" label="结束日期" type="date"/>
+        <LrInput id="stage-edit-duration" v-model="stageForm.planned_duration_minutes" label="预计时长（分钟）" type="number"/>
+      </div>
+      <label class="stage-edit-textarea">
+        <span class="lr-field__label">阶段完成说明</span>
+        <textarea v-model="stageForm.completion_rule" rows="3" placeholder="满足哪些条件，才认为本阶段完成？"/>
+      </label>
+    </div>
+    <template #footer>
+      <div class="stage-editor-actions">
+        <LrButton variant="ghost" @click="editorOpen = false">取消</LrButton>
+        <LrButton variant="primary" :loading="saving" @click="saveStageEditor">保存阶段</LrButton>
+      </div>
+    </template>
+  </LrDrawer>
 </template>
 
 <style scoped>
@@ -469,6 +588,36 @@ onMounted(load);
   font: inherit;
   font-size: var(--lr-text-sm);
   resize: vertical;
+}
+
+.stage-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.stage-edit-textarea {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.stage-edit-textarea textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--lr-border);
+  border-radius: var(--lr-radius-sm);
+  background: var(--lr-surface);
+  color: var(--lr-ink);
+  font: inherit;
+  font-size: var(--lr-text-sm);
+  resize: vertical;
+}
+
+.stage-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .stage-current {

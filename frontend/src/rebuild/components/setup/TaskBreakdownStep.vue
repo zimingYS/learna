@@ -9,6 +9,7 @@ import {
   fetchRoadmaps,
   fetchStages,
   fetchTasks,
+  updateTask,
   type GoalItem,
   type MilestoneItem,
   type StageItem,
@@ -16,6 +17,7 @@ import {
 } from "../../../api/planning";
 import LrButton from "../../components/LrButton.vue";
 import LrCard from "../../components/LrCard.vue";
+import LrDrawer from "../../components/LrDrawer.vue";
 import LrEmptyState from "../../components/LrEmptyState.vue";
 import LrInput from "../../components/LrInput.vue";
 import ContentLinkDrawer from "../../components/setup/ContentLinkDrawer.vue";
@@ -36,6 +38,16 @@ const priority = ref("3");
 const estimatedMinutes = ref("");
 const contentTaskId = ref<string | null>(null);
 const contentOpen = ref(false);
+const taskDrawerOpen = ref(false);
+const editingTask = ref<TaskItem | null>(null);
+const taskForm = ref({
+  title: "",
+  description: "",
+  priority: "3",
+  estimated_minutes: "",
+  due_at: "",
+  status: "todo",
+});
 const loading = ref(true);
 const saving = ref(false);
 const error = ref("");
@@ -154,6 +166,48 @@ function openContent(task: TaskItem): void {
   contentOpen.value = true;
 }
 
+function openTaskEditor(task: TaskItem): void {
+  editingTask.value = task;
+  taskForm.value = {
+    title: task.title,
+    description: task.description ?? "",
+    priority: String(task.priority),
+    estimated_minutes: task.estimated_minutes == null ? "" : String(task.estimated_minutes),
+    due_at: task.due_at?.slice(0, 10) ?? "",
+    status: task.status,
+  };
+  taskDrawerOpen.value = true;
+}
+
+async function saveTaskEditor(): Promise<void> {
+  if (!editingTask.value) return;
+  if (!taskForm.value.title.trim()) {
+    error.value = "任务名称不能为空";
+    return;
+  }
+  saving.value = true;
+  error.value = "";
+  try {
+    await updateTask(props.projectId, editingTask.value.id, {
+      title: taskForm.value.title.trim(),
+      description: taskForm.value.description.trim() || null,
+      priority: Number(taskForm.value.priority) || 3,
+      estimated_minutes: taskForm.value.estimated_minutes
+        ? Number(taskForm.value.estimated_minutes)
+        : null,
+      due_at: taskForm.value.due_at ? `${taskForm.value.due_at}T23:59:00+08:00` : null,
+      status: taskForm.value.status as TaskItem["status"],
+    });
+    taskDrawerOpen.value = false;
+    const data = await fetchTasks(props.projectId, {page: 1, page_size: 100});
+    tasks.value = data.items;
+  } catch (cause: unknown) {
+    error.value = cause instanceof Error ? cause.message : "保存任务失败";
+  } finally {
+    saving.value = false;
+  }
+}
+
 async function handleNext(): Promise<void> {
   if (tasks.value.length === 0) {
     error.value = "还没有创建学习任务；可以添加一个，或选择跳过此步";
@@ -231,6 +285,7 @@ onMounted(load);
                 <strong>{{ task.title }}</strong>
                 <small>{{ statusLabels[task.status] }} · {{ currentStage?.name ?? "未归属阶段" }}</small>
               </div>
+              <LrButton size="sm" variant="ghost" @click="openTaskEditor(task)">编辑</LrButton>
               <LrButton size="sm" variant="ghost" @click="openContent(task)">关联内容</LrButton>
             </li>
           </ul>
@@ -255,6 +310,42 @@ onMounted(load);
     :task-id="contentTaskId"
     @close="contentOpen = false"
   />
+
+  <LrDrawer
+    :open="taskDrawerOpen"
+    title="编辑学习任务"
+    description="任务状态可从详情调整；卡片主操作仍以勾选完成为准。"
+    @close="taskDrawerOpen = false"
+  >
+    <div class="task-editor">
+      <LrInput id="task-edit-title" v-model="taskForm.title" label="任务名称" required/>
+      <label class="task-edit-textarea">
+        <span class="lr-field__label">任务描述</span>
+        <textarea v-model="taskForm.description" rows="3"/>
+      </label>
+      <div class="task-edit-grid">
+        <LrInput id="task-edit-priority" v-model="taskForm.priority" label="优先级（1–5）" type="number"/>
+        <LrInput id="task-edit-minutes" v-model="taskForm.estimated_minutes" label="预计用时（分钟）" type="number"/>
+        <LrInput id="task-edit-due" v-model="taskForm.due_at" label="截止日期（可选）" type="date"/>
+        <label class="lr-field">
+          <span class="lr-field__label">任务状态</span>
+          <select v-model="taskForm.status" class="task-edit-select">
+            <option value="todo">待开始</option>
+            <option value="in_progress">进行中</option>
+            <option value="blocked">受阻</option>
+            <option value="completed">已完成</option>
+            <option value="cancelled">已取消</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <template #footer>
+      <div class="task-editor-actions">
+        <LrButton variant="ghost" @click="taskDrawerOpen = false">取消</LrButton>
+        <LrButton variant="primary" :loading="saving" @click="saveTaskEditor">保存任务</LrButton>
+      </div>
+    </template>
+  </LrDrawer>
 </template>
 
 <style scoped>
@@ -426,6 +517,43 @@ onMounted(load);
 .task-copy small {
   color: var(--lr-ink-tertiary);
   font-size: var(--lr-text-xs);
+}
+
+.task-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.task-edit-textarea {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.task-edit-textarea textarea,
+.task-edit-select {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--lr-border);
+  border-radius: var(--lr-radius-sm);
+  background: var(--lr-surface);
+  color: var(--lr-ink);
+  font: inherit;
+  font-size: var(--lr-text-sm);
+  resize: vertical;
+}
+
+.task-edit-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.task-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 @media (max-width: 1000px) {
