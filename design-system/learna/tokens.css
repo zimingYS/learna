@@ -8,24 +8,24 @@
 
 /* === SEMANTIC === */
 :root {
-  --color-primary: #0D9488;
-  --color-on-primary: #000000;
-  --color-secondary: #14B8A6;
-  --color-on-secondary: #0F172A;
-  --color-accent: #EA580C;
-  --color-on-accent: #000000;
-  --color-background: #F0FDFA;
-  --color-foreground: #134E4A;
+  --color-primary: #0E9F6E;
+  --color-on-primary: #062B22;
+  --color-secondary: #34D399;
+  --color-on-secondary: #12332B;
+  --color-accent: #D94B3B;
+  --color-on-accent: #062B22;
+  --color-background: #F7FAF8;
+  --color-foreground: #12332B;
   --color-card: #FFFFFF;
-  --color-card-foreground: #134E4A;
-  --color-muted: #E8F1F4;
-  --color-muted-foreground: #475569;
-  --color-border: #99F6E4;
+  --color-card-foreground: #12332B;
+  --color-muted: #F1F8F4;
+  --color-muted-foreground: #52665E;
+  --color-border: #DFEAE4;
   --color-destructive: #DC2626;
   --color-on-destructive: #FFFFFF;
-  --color-ring: #0D9488;
-  --font-heading: "Plus Jakarta Sans", sans-serif;
-  --font-body: "Plus Jakarta Sans", sans-serif;
+  --color-ring: #0E9F6E;
+  --font-heading: "Nunito", "PingFang SC", sans-serif;
+  --font-body: "Nunito", "PingFang SC", sans-serif;
 }
 
 /* === COMPONENTS === */

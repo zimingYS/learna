@@ -18,8 +18,9 @@ const props = withDefaults(
     open: boolean;
     defaultTab?: "task" | "review";
     presetTaskId?: string;
+    defaultProjectId?: string;
   }>(),
-  {defaultTab: "task", presetTaskId: ""},
+  {defaultTab: "task", presetTaskId: "", defaultProjectId: ""},
 );
 
 const emit = defineEmits<{close: []; scheduled: []}>();
@@ -63,8 +64,11 @@ async function loadCandidates(): Promise<void> {
   error.value = "";
   try {
     const projectData = await fetchProjects({page: 1, page_size: 50});
+    const sourceProjects = props.defaultProjectId
+      ? projectData.items.filter((project) => project.id === props.defaultProjectId)
+      : projectData.items;
     const taskGroups = await Promise.all(
-      projectData.items.slice(0, 20).map(async (project) => {
+      sourceProjects.slice(0, 20).map(async (project) => {
         try {
           const data = await fetchTasks(project.id, {page: 1, page_size: 100});
           return data.items

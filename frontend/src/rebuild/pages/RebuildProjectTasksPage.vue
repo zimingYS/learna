@@ -18,7 +18,6 @@ import LrInput from "../components/LrInput.vue";
 import LrPageHeader from "../components/LrPageHeader.vue";
 import LrSelect from "../components/LrSelect.vue";
 import LrSkeleton from "../components/LrSkeleton.vue";
-import LrStatCard from "../components/LrStatCard.vue";
 import RebuildProjectTabs from "../components/RebuildProjectTabs.vue";
 import RebuildScheduleDialog from "../components/RebuildScheduleDialog.vue";
 import RebuildTaskCard from "../components/RebuildTaskCard.vue";
@@ -127,6 +126,11 @@ function scheduledTextOf(task: TaskItem): string {
 
 function openSchedule(task: TaskItem): void {
   scheduleTaskId.value = task.id;
+  scheduleOpen.value = true;
+}
+
+function openScheduleForToday(): void {
+  scheduleTaskId.value = "";
   scheduleOpen.value = true;
 }
 
@@ -282,14 +286,8 @@ onMounted(async () => {
 
       <RebuildProjectTabs :project-id="project.id"/>
 
-      <div class="task-stats">
-        <LrStatCard label="未完成" :value="unfinishedCount" hint="不含已完成与已取消" tone="info"/>
-        <LrStatCard label="今日安排" :value="todayScheduledTasks.length" hint="今天计划执行的任务"/>
-        <LrStatCard label="已逾期" :value="overdueCount" hint="需要优先处理" :tone="overdueCount > 0 ? 'danger' : 'neutral'"/>
-        <LrStatCard label="本周完成" :value="weekDoneCount" hint="本周已完成任务" tone="success"/>
-      </div>
-
-      <LrCard padding="lg" class="task-panel">
+      <div class="task-workspace">
+        <LrCard padding="lg" class="task-panel">
         <div class="task-toolbar">
           <div class="filter-tabs" role="tablist" aria-label="任务状态筛选">
             <button
@@ -360,7 +358,43 @@ onMounted(async () => {
             </div>
           </section>
         </div>
-      </LrCard>
+        </LrCard>
+
+        <aside class="task-side">
+          <LrCard padding="lg" class="focus-card">
+            <div class="side-head">
+              <div><p class="side-kicker">今天</p><h2>今日聚焦</h2></div>
+              <LrButton size="sm" variant="secondary" @click="openScheduleForToday">+ 安排</LrButton>
+            </div>
+            <ul v-if="todayScheduledTasks.length > 0" class="focus-list">
+              <li v-for="activity in todayScheduledTasks" :key="activity.id">
+                <span class="focus-dot" aria-hidden="true"/>
+                <div>
+                  <strong>{{ activity.title || "计划任务" }}</strong>
+                  <small>{{ activity.starts_at ? businessDateOf(activity.starts_at) : "未定时间" }} · {{ activity.planned_minutes }} 分钟</small>
+                </div>
+                <RouterLink class="lr-link" :to="`/projects/${project.id}/execute${activity.task_id ? `?task_id=${activity.task_id}` : ''}`">开始</RouterLink>
+              </li>
+            </ul>
+            <p v-else class="side-empty">今天还没有安排任务。选一项加入今日计划，开始今天的节奏。</p>
+          </LrCard>
+
+          <LrCard padding="lg">
+            <p class="side-kicker">任务健康度</p>
+            <div class="side-metrics">
+              <div><strong>{{ unfinishedCount }}</strong><span>未完成</span></div>
+              <div><strong>{{ todayScheduledTasks.length }}</strong><span>今日安排</span></div>
+              <div><strong :class="{'is-danger': overdueCount > 0}">{{ overdueCount }}</strong><span>已逾期</span></div>
+              <div><strong class="is-success">{{ weekDoneCount }}</strong><span>本周完成</span></div>
+            </div>
+          </LrCard>
+
+          <LrCard padding="lg" class="side-note">
+            <strong>快速创建</strong>
+            <p>任务只需填写名称即可创建，阶段、截止时间、优先级和关联内容都在「更多设置」里。</p>
+          </LrCard>
+        </aside>
+      </div>
     </template>
 
     <LrDialog :open="taskDialogOpen" :title="editingTask ? '编辑任务' : '新建任务'" description="只需填写任务名称即可创建，其他属性可在更多设置中补充。" width="640px" confirm-label="保存任务" :prevent-close="saving" @close="taskDialogOpen = false" @confirm="saveTask">
@@ -435,6 +469,28 @@ onMounted(async () => {
 .advanced-toggle { padding: 6px 8px; border: 1px dashed var(--lr-border); border-radius: var(--lr-radius-sm); background: transparent; color: var(--lr-ink-secondary); font-size: 12px; text-align: left; cursor: pointer; }
 .advanced-toggle:hover { border-color: var(--lr-brand); color: var(--lr-brand-strong); }
 .advanced-fields { display: flex; flex-direction: column; gap: 13px; }
-@media (max-width: 1000px) { .task-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kanban-view { grid-template-columns: 1fr; } }
+
+.task-workspace { display: grid; align-items: start; gap: 16px; grid-template-columns: minmax(0, 1.65fr) minmax(280px, 0.75fr); }
+.task-side { display: flex; flex-direction: column; gap: 16px; }
+.side-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.side-kicker { margin: 0 0 3px; color: var(--lr-accent); font-size: 10px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; }
+.side-head h2, .task-side h2 { margin: 0; color: var(--lr-ink); font-family: var(--lr-font-display); font-size: 22px; font-weight: 800; }
+.focus-list { display: flex; flex-direction: column; gap: 0; padding: 0; margin: 12px 0 0; list-style: none; }
+.focus-list li { display: flex; align-items: flex-start; gap: 9px; padding: 9px 0; border-bottom: 1px solid var(--lr-border-soft); }
+.focus-list li:last-child { border-bottom: 0; }
+.focus-dot { width: 8px; height: 8px; flex-shrink: 0; margin-top: 5px; border-radius: 50%; background: var(--lr-accent); }
+.focus-list li > div { min-width: 0; flex: 1; }
+.focus-list strong { display: block; overflow: hidden; color: var(--lr-ink); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.focus-list small { color: var(--lr-ink-tertiary); font-size: 10.5px; }
+.side-empty { margin: 10px 0 0; color: var(--lr-ink-tertiary); font-size: 11.5px; line-height: 1.6; }
+.side-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.side-metrics div { padding: 10px; border-radius: 14px; background: var(--lr-surface-muted); }
+.side-metrics strong { display: block; color: var(--lr-ink); font-family: var(--lr-font-display); font-size: 26px; font-weight: 800; line-height: 1; }
+.side-metrics span { color: var(--lr-ink-tertiary); font-size: 10px; }
+.is-danger { color: var(--lr-danger) !important; }
+.is-success { color: var(--lr-brand-strong) !important; }
+.side-note strong { color: var(--lr-ink); font-size: 13px; }
+.side-note p { margin: 6px 0 0; color: var(--lr-ink-secondary); font-size: 11.5px; line-height: 1.65; }
+@media (max-width: 1000px) { .task-workspace { grid-template-columns: 1fr; } .kanban-view { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .task-toolbar { align-items: stretch; flex-direction: column; } .toolbar-right { align-items: stretch; flex-direction: column; } .task-search { width: 100%; } .form-row { grid-template-columns: 1fr; } }
 </style>

@@ -42,6 +42,7 @@ const router = useRouter();
 const scheduleOpen = ref(false);
 const scheduleTab = ref<"task" | "review">("task");
 const schedulePresetTask = ref("");
+const scheduleProjectId = ref("");
 
 const activeProjects = computed(() => projects.value.filter((item) => item.status === "active"));
 const hasProjects = computed(() => projects.value.length > 0);
@@ -109,6 +110,7 @@ function activityTitle(activity: ScheduledActivity): string {
 
 function openSchedule(tab: "task" | "review" = "task"): void {
   scheduleTab.value = tab;
+  if (tab === "review") scheduleProjectId.value = "";
   scheduleOpen.value = true;
 }
 
@@ -137,6 +139,7 @@ onMounted(async () => {
     scheduleOpen.value = true;
   } else if (route.query.schedule === "task") {
     scheduleTab.value = "task";
+    if (typeof route.query.project_id === "string") scheduleProjectId.value = route.query.project_id;
     scheduleOpen.value = true;
   }
 });
@@ -287,6 +290,7 @@ onMounted(async () => {
       :open="scheduleOpen"
       :default-tab="scheduleTab"
       :preset-task-id="schedulePresetTask"
+      :default-project-id="scheduleProjectId"
       @close="scheduleOpen = false"
       @scheduled="onScheduled"
     />

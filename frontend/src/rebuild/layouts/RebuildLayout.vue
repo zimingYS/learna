@@ -261,7 +261,7 @@ function handleEscape(event: KeyboardEvent): void {
   padding: 20px 14px;
 
   border-right: 1px solid var(--lr-border-soft);
-  background: var(--lr-surface);
+  background: #f3fbf7;
   transition: width 0.18s ease;
 }
 
@@ -413,14 +413,16 @@ function handleEscape(event: KeyboardEvent): void {
 }
 
 .lr-sidebar__nav a:hover {
-  background: var(--lr-surface-muted);
+  border-radius: 999px;
+  background: #e9f7f0;
   color: var(--lr-ink);
 }
 
 .lr-sidebar__nav a.router-link-active {
+  border-radius: 999px;
   background: var(--lr-brand-soft);
   color: var(--lr-brand-strong);
-  font-weight: 500;
+  font-weight: 700;
 }
 
 .lr-sidebar__nav svg {

@@ -7,7 +7,7 @@
 ---
 
 **Project:** Learna
-**Generated:** 2026-12-04 13:33:08
+**Generated:** 2026-12-04 13:56:37
 **Category:** Productivity Tool
 **Token files:** `tokens.json` (W3C Design Tokens Community Group JSON).
 **CSS variables:** `tokens.css` (`:root` custom properties).
@@ -21,35 +21,35 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 
 | Role | Hex | CSS Variable |
 |------|-----|--------------|
-| Primary | `#0D9488` | `--color-primary` |
-| On Primary | `#000000` | `--color-on-primary` |
-| Secondary | `#14B8A6` | `--color-secondary` |
+| Primary | `#0E9F6E` | `--color-primary` |
+| On Primary | `#062B22` | `--color-on-primary` |
+| Secondary | `#34D399` | `--color-secondary` |
 | On Secondary | `#0F172A` | `--color-on-secondary` |
-| Accent/CTA | `#EA580C` | `--color-accent` |
-| On Accent/CTA | `#000000` | `--color-on-accent` |
-| Background | `#F0FDFA` | `--color-background` |
-| Foreground | `#134E4A` | `--color-foreground` |
+| Accent/CTA | `#D94B3B` | `--color-accent` |
+| On Accent/CTA | `#FFFFFF` | `--color-on-accent` |
+| Background | `#F7FAF8` | `--color-background` |
+| Foreground | `#12332B` | `--color-foreground` |
 | Card | `#FFFFFF` | `--color-card` |
-| Card Foreground | `#134E4A` | `--color-card-foreground` |
-| Muted | `#E8F1F4` | `--color-muted` |
-| Muted Foreground | `#475569` | `--color-muted-foreground` |
-| Border | `#99F6E4` | `--color-border` |
+| Card Foreground | `#12332B` | `--color-card-foreground` |
+| Muted | `#F1F8F4` | `--color-muted` |
+| Muted Foreground | `#52665E` | `--color-muted-foreground` |
+| Border | `#DFEAE4` | `--color-border` |
 | Destructive | `#DC2626` | `--color-destructive` |
 | On Destructive | `#FFFFFF` | `--color-on-destructive` |
-| Ring | `#0D9488` | `--color-ring` |
+| Ring | `#0E9F6E` | `--color-ring` |
 
 **Color Notes:** Teal focus + action orange [Accent adjusted from #F97316]
 
 ### Typography
 
-- **Heading Font:** Plus Jakarta Sans
-- **Body Font:** Plus Jakarta Sans
+- **Heading Font:** Nunito
+- **Body Font:** DM Sans
 - **Mood:** friendly, modern, saas, clean, approachable, professional
-- **Google Fonts:** [Plus Jakarta Sans + Plus Jakarta Sans](https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap)
+- **Google Fonts:** [Nunito + DM Sans](https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Nunito:wght@400;600;700;800&display=swap)
 
 **CSS Import:**
 ```css
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Nunito:wght@400;600;700;800&display=swap');
 ```
 
 ### Spacing Variables
@@ -82,7 +82,7 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 ```css
 /* Primary Button */
 .btn-primary {
-  background: #EA580C;
+  background: #D94B3B;
   color: #000000;
   padding: 12px 24px;
   border-radius: 8px;
@@ -99,8 +99,8 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 /* Secondary Button */
 .btn-secondary {
   background: transparent;
-  color: #134E4A;
-  border: 2px solid #0D9488;
+  color: #12332B;
+  border: 2px solid #0E9F6E;
   padding: 12px 24px;
   border-radius: 8px;
   font-weight: 600;
@@ -113,7 +113,7 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 
 ```css
 .card {
-  background: #F0FDFA;
+  background: #F7FAF8;
   border-radius: 12px;
   padding: 24px;
   box-shadow: var(--shadow-md);
@@ -139,9 +139,9 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 }
 
 .input:focus {
-  border-color: #0D9488;
+  border-color: #0E9F6E;
   outline: none;
-  box-shadow: 0 0 0 3px #0D948820;
+  box-shadow: 0 0 0 3px #0E9F6E20;
 }
 ```
 

@@ -51,14 +51,14 @@ function handleClick(event: MouseEvent): void {
   gap: 7px;
 
   border: 1px solid transparent;
-  border-radius: var(--lr-radius-sm);
+  border-radius: 12px;
 
   font-size: 13px;
   font-weight: 500;
   line-height: 1;
 
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .lr-btn--md {

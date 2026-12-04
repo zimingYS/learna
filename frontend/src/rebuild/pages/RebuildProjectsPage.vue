@@ -104,6 +104,16 @@ function summaryOf(projectId: string): TaskSummaryItem | undefined {
   return summaries.value[projectId];
 }
 
+function progressOf(projectId: string): number {
+  const summary = summaries.value[projectId];
+  if (!summary || summary.total === 0) return 0;
+  return Math.min(100, Math.round((summary.done / summary.total) * 100));
+}
+
+const pendingProposalTotal = computed(() =>
+  Object.values(draftCounts.value).reduce((sum, count) => sum + count, 0),
+);
+
 async function load(): Promise<void> {
   loading.value = true;
   error.value = "";
@@ -196,7 +206,14 @@ onMounted(load);
     </LrPageHeader>
 
     <LrCard padding="lg" class="management-toolbar">
-      <div class="management-head"><div><h2>项目管理</h2><p>按状态、关键词和排序管理你的学习项目。</p></div><span class="lr-caption">共 {{ projects.length }} 个项目</span></div>
+      <div class="management-head">
+        <div><h2>项目管理</h2><p>按状态、关键词和排序管理你的学习项目。</p></div>
+        <div class="overview-chips">
+          <span class="overview-chip"><strong>{{ statusCounts.active ?? 0 }}</strong> 进行中</span>
+          <span class="overview-chip"><strong>{{ statusCounts.draft ?? 0 }}</strong> 草稿</span>
+          <span class="overview-chip overview-chip--coral"><strong>{{ pendingProposalTotal }}</strong> AI 待处理</span>
+        </div>
+      </div>
       <div class="status-row">
         <div class="status-tabs" role="tablist" aria-label="项目状态筛选">
           <button
@@ -247,7 +264,7 @@ onMounted(load);
       <section class="project-section">
         <div class="section-heading"><h2>项目列表</h2><span class="lr-caption">共 {{ visibleProjects.length }} 个项目</span></div>
         <div :class="['project-grid', {'project-grid--list': viewMode === 'list', 'project-grid--dense': visibleProjects.length > 6}]">
-          <LrCard v-for="project in visibleProjects" :key="project.id" padding="lg" class="project-card">
+          <LrCard v-for="project in visibleProjects" :key="project.id" padding="lg" class="project-card" :data-status="project.status">
             <div class="project-card__head">
               <div>
                 <h2>{{ project.name }}</h2>
@@ -259,6 +276,10 @@ onMounted(load);
             </div>
 
             <p class="project-description">{{ project.description || "暂无项目目标描述。" }}</p>
+
+            <div class="project-progress" :aria-label="`任务完成 ${progressOf(project.id)}%`">
+              <span :style="{ width: `${progressOf(project.id)}%` }"/>
+            </div>
 
             <div class="project-metrics">
               <span><strong>{{ summaryOf(project.id)?.done ?? 0 }}/{{ summaryOf(project.id)?.total ?? 0 }}</strong> 任务完成</span>
@@ -274,7 +295,10 @@ onMounted(load);
 
             <div class="project-card__foot">
               <span class="lr-caption">截止：{{ project.deadline_at ? formatDateTime(project.deadline_at) : "未设置" }}</span>
-              <RouterLink class="lr-link" :to="`/projects/${project.id}`">进入项目 →</RouterLink>
+              <div class="project-card__actions">
+                <RouterLink v-if="project.status === 'active' || project.status === 'draft'" class="project-quick-action" :to="`/dashboard?schedule=task&project_id=${project.id}`">安排今日</RouterLink>
+                <RouterLink class="lr-link" :to="`/projects/${project.id}`">进入项目 →</RouterLink>
+              </div>
             </div>
           </LrCard>
         </div>
@@ -582,4 +606,22 @@ onMounted(load);
 @media (max-width: 1200px) { .projects-layout--sidebar { grid-template-columns: 1fr; } .project-dynamics { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 0.6fr); } }
 @media (max-width: 900px) { .project-grid, .project-grid--dense { grid-template-columns: 1fr; } .project-dynamics { grid-template-columns: 1fr; } }
 @media (max-width: 650px) { .management-head { flex-direction: column; } .filter-row { align-items: stretch; flex-direction: column; } .project-search { width: 100%; } .view-switch { align-self: flex-start; margin-left: 0; } }
+
+.overview-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.overview-chip { padding: 4px 9px; border-radius: 999px; background: var(--lr-surface-muted); color: var(--lr-ink-secondary); font-size: 10.5px; }
+.overview-chip strong { margin-right: 2px; color: var(--lr-brand-strong); font-size: 12px; }
+.overview-chip--coral { background: var(--lr-accent-soft); }
+.overview-chip--coral strong { color: var(--lr-accent-strong); }
+.project-card { position: relative; overflow: hidden; border-radius: 20px; transition: box-shadow 0.18s ease, border-color 0.18s ease; }
+.project-card:hover { border-color: var(--lr-brand); box-shadow: var(--lr-shadow-md); }
+.project-card::before { position: absolute; top: 0; right: 0; left: 0; height: 4px; background: var(--lr-border); content: ""; }
+.project-card[data-status="active"]::before { background: var(--lr-brand); }
+.project-card[data-status="draft"]::before { background: var(--lr-accent); }
+.project-card[data-status="paused"]::before { background: var(--lr-warning); }
+.project-card[data-status="completed"]::before { background: var(--lr-info); }
+.project-progress { height: 7px; overflow: hidden; margin: 12px 0; border-radius: 999px; background: var(--lr-surface-muted); }
+.project-progress span { display: block; height: 100%; border-radius: 999px; background: var(--lr-brand); transition: width 0.3s ease; }
+.project-card__actions { display: flex; align-items: center; gap: 10px; }
+.project-quick-action { padding: 4px 9px; border-radius: 999px; background: var(--lr-accent-soft); color: var(--lr-accent-strong); font-size: 11px; font-weight: 600; text-decoration: none; }
+.project-quick-action:hover { background: var(--lr-accent); color: #fff; }
 </style>

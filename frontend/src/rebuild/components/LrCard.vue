@@ -19,7 +19,7 @@ withDefaults(
   border: 1px solid var(--lr-border-soft);
   border-radius: var(--lr-radius-md);
   background: var(--lr-surface);
-  box-shadow: none;
+  box-shadow: var(--lr-shadow-sm);
 }
 
 .lr-card--lg {
@@ -47,6 +47,6 @@ withDefaults(
 }
 
 .lr-card--flat {
-  box-shadow: none;
+  box-shadow: var(--lr-shadow-sm);
 }
 </style>
