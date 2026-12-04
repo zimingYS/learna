@@ -313,7 +313,7 @@ onMounted(async () => {
 
 .today-hero__date {
   margin: 0 0 4px;
-  color: var(--lr-accent);
+  color: var(--lr-brand-strong);
   font-size: var(--lr-text-xs);
   font-weight: 600;
   letter-spacing: 0.08em;

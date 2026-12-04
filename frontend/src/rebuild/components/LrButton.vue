@@ -77,14 +77,14 @@ function handleClick(event: MouseEvent): void {
 }
 
 .lr-btn--primary {
-  border-color: var(--lr-accent);
-  background: var(--lr-accent);
+  border-color: var(--lr-brand-strong);
+  background: var(--lr-brand-strong);
   color: var(--lr-on-accent);
 }
 
 .lr-btn--primary:hover:not(:disabled) {
-  border-color: var(--lr-accent-strong);
-  background: var(--lr-accent-strong);
+  border-color: var(--lr-brand-deep);
+  background: var(--lr-brand-deep);
 }
 
 .lr-btn--secondary {

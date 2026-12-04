@@ -618,12 +618,12 @@ onMounted(load);
 .project-card:hover { border-color: var(--lr-brand); box-shadow: var(--lr-shadow-md); }
 .project-card::before { position: absolute; top: 0; right: 0; left: 0; height: 4px; background: var(--lr-border); content: ""; }
 .project-card[data-status="active"]::before { background: var(--lr-brand); }
-.project-card[data-status="draft"]::before { background: var(--lr-accent); }
+.project-card[data-status="draft"]::before { background: var(--lr-ink-tertiary); }
 .project-card[data-status="paused"]::before { background: var(--lr-warning); }
 .project-card[data-status="completed"]::before { background: var(--lr-info); }
 .project-progress { height: 7px; overflow: hidden; margin: 12px 0; border-radius: 999px; background: var(--lr-surface-muted); }
 .project-progress span { display: block; height: 100%; border-radius: 999px; background: var(--lr-brand); transition: width 0.3s ease; }
 .project-card__actions { display: flex; align-items: center; gap: 10px; }
-.project-quick-action { padding: 4px 9px; border-radius: 999px; background: var(--lr-accent-soft); color: var(--lr-accent-strong); font-size: var(--lr-text-xs); font-weight: 600; text-decoration: none; }
-.project-quick-action:hover { background: var(--lr-accent); color: var(--lr-on-accent); }
+.project-quick-action { padding: 4px 9px; border-radius: 999px; background: var(--lr-brand-soft); color: var(--lr-brand-strong); font-size: var(--lr-text-xs); font-weight: 600; text-decoration: none; }
+.project-quick-action:hover { background: var(--lr-brand-strong); color: var(--lr-on-accent); }
 </style>

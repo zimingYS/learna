@@ -346,7 +346,7 @@ onMounted(load);
 .overview-columns { display: grid; align-items: start; gap: 16px; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.8fr); }
 .overview-main, .overview-side { display: flex; flex-direction: column; gap: 16px; }
 .stage-head, .subsection-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.section-kicker { margin: 0 0 3px; color: var(--lr-accent); font-size: var(--lr-text-xs); font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; }
+.section-kicker { margin: 0 0 3px; color: var(--lr-brand-strong); font-size: var(--lr-text-xs); font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; }
 .stage-card h2, .next-stage-card h2, .overview-side h2 { margin: 0; color: var(--lr-ink); font-family: var(--lr-font-display); font-size: var(--lr-text-xl); font-weight: 800; }
 .stage-progress { display: flex; align-items: center; gap: 10px; margin: 14px 0; }
 .stage-progress__bar { height: 9px; flex: 1; overflow: hidden; border-radius: 999px; background: var(--lr-surface-muted); }

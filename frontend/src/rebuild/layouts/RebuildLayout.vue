@@ -397,7 +397,7 @@ function handleEscape(event: KeyboardEvent): void {
   width: 3px;
   height: 18px;
   border-radius: 999px;
-  background: var(--lr-accent);
+  background: var(--lr-brand);
   content: "";
 }
 

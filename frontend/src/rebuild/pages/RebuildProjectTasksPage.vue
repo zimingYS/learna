@@ -475,12 +475,12 @@ onMounted(async () => {
 .task-workspace { display: grid; align-items: start; gap: 16px; grid-template-columns: minmax(0, 1.65fr) minmax(280px, 0.75fr); }
 .task-side { display: flex; flex-direction: column; gap: 16px; }
 .side-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.side-kicker { margin: 0 0 3px; color: var(--lr-accent); font-size: var(--lr-text-xs); font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; }
+.side-kicker { margin: 0 0 3px; color: var(--lr-brand-strong); font-size: var(--lr-text-xs); font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; }
 .side-head h2, .task-side h2 { margin: 0; color: var(--lr-ink); font-family: var(--lr-font-display); font-size: var(--lr-text-xl); font-weight: 800; }
 .focus-list { display: flex; flex-direction: column; gap: 0; padding: 0; margin: 12px 0 0; list-style: none; }
 .focus-list li { display: flex; align-items: flex-start; gap: 9px; padding: 9px 0; border-bottom: 1px solid var(--lr-border-soft); }
 .focus-list li:last-child { border-bottom: 0; }
-.focus-dot { width: 8px; height: 8px; flex-shrink: 0; margin-top: 5px; border-radius: 50%; background: var(--lr-accent); }
+.focus-dot { width: 8px; height: 8px; flex-shrink: 0; margin-top: 5px; border-radius: 50%; background: var(--lr-brand); }
 .focus-list li > div { min-width: 0; flex: 1; }
 .focus-list strong { display: block; overflow: hidden; color: var(--lr-ink); font-size: var(--lr-text-sm); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .focus-list small { color: var(--lr-ink-tertiary); font-size: var(--lr-text-xs); }

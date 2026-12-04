@@ -245,8 +245,8 @@ watch(
 .candidate-list { display: flex; max-height: 260px; flex-direction: column; gap: 6px; overflow-y: auto; padding-right: 2px; }
 .candidate { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--lr-border-soft); border-radius: var(--lr-radius-sm); cursor: pointer; transition: border-color 0.16s ease, background-color 0.16s ease; }
 .candidate:hover { border-color: var(--lr-brand); background: var(--lr-brand-soft); }
-.candidate.is-selected { border-color: var(--lr-accent); background: var(--lr-accent-soft); }
-.candidate input { margin-top: 3px; accent-color: var(--lr-accent); }
+.candidate.is-selected { border-color: var(--lr-brand); background: var(--lr-brand-soft); }
+.candidate input { margin-top: 3px; accent-color: var(--lr-brand); }
 .candidate__copy { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
 .candidate__copy strong { overflow: hidden; color: var(--lr-ink); font-size: var(--lr-text-sm); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .candidate__copy small { color: var(--lr-ink-tertiary); font-size: var(--lr-text-xs); }

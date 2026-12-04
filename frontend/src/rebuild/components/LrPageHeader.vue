@@ -36,7 +36,7 @@ defineProps<{
   align-items: center;
   gap: 7px;
   margin-bottom: 6px;
-  color: var(--lr-accent);
+  color: var(--lr-brand-strong);
   font-size: var(--lr-text-xs);
   font-weight: 600;
   letter-spacing: 0.1em;
@@ -47,7 +47,7 @@ defineProps<{
   width: 18px;
   height: 2px;
   border-radius: 999px;
-  background: var(--lr-accent);
+  background: var(--lr-brand-strong);
   content: "";
 }
 
