@@ -28,6 +28,12 @@ export type DependencyType = "finish_to_start";
 // 目标
 // ---------------------------------------------------------------------------
 
+export interface TargetDefinition {
+  expected_result?: string;
+  completion_criteria?: string[];
+  evidence_required?: boolean;
+}
+
 export interface GoalItem {
   id: string;
   project_id: string;
@@ -35,6 +41,7 @@ export interface GoalItem {
   stage_id: string | null;
   title: string;
   description: string | null;
+  target_definition: TargetDefinition | null;
   goal_type: GoalType;
   status: GoalStatus;
   target_at: string | null;
@@ -52,6 +59,7 @@ export interface CreateGoalInput {
   description?: string;
   parent_goal_id?: string | null;
   stage_id?: string | null;
+  target_definition?: TargetDefinition;
   goal_type?: GoalType;
   target_at?: string;
 }
@@ -62,6 +70,7 @@ export interface UpdateGoalInput {
   description?: string | null;
   parent_goal_id?: string | null;
   stage_id?: string | null;
+  target_definition?: TargetDefinition | null;
   goal_type?: GoalType;
   target_at?: string | null;
   status?: GoalStatus;
@@ -180,6 +189,7 @@ export interface TaskItem {
   project_id: string;
   milestone_id: string | null;
   stage_id: string | null;
+  goal_id: string | null;
   title: string;
   description: string | null;
   status: TaskStatus;
@@ -203,6 +213,7 @@ export interface TaskListQuery {
   status?: TaskStatus;
   milestone_id?: string;
   stage_id?: string;
+  goal_id?: string;
 }
 
 export interface CreateTaskInput {
@@ -210,6 +221,7 @@ export interface CreateTaskInput {
   description?: string;
   milestone_id?: string | null;
   stage_id?: string | null;
+  goal_id?: string | null;
   priority?: number;
   due_at?: string;
   estimated_minutes?: number;
@@ -220,6 +232,7 @@ export interface UpdateTaskInput {
   description?: string | null;
   milestone_id?: string | null;
   stage_id?: string | null;
+  goal_id?: string | null;
   priority?: number;
   due_at?: string | null;
   estimated_minutes?: number | null;

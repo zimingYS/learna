@@ -930,3 +930,33 @@ frontend/src/rebuild/
 - 本文档只冻结交互与接口规格；不修改前端/后端代码。
 - 实施阶段必须按 §10.1 的顺序推进，每一步完成后同步更新 `docs/接口契约/openapi.yaml`、对应模块设计与本规格的「实现状态」。
 - 任何与本文档冲突的实现变更，先更新本文档并记录决策，再进入编码。
+---
+
+## 13. 实施状态（2026-12-04）
+
+### 已完成
+
+- 后端 B-01：`project_outcomes` 多成果表 + CRUD API（迁移 0030），第一条 active 成果同步 `learning_projects.outcome_*` 兼容字段。
+- 后端 B-02：`project_goals.target_definition` JSONB 已暴露到 Goal DTO 与创建/更新 API，并校验 `expected_result`、`completion_criteria[]`、`evidence_required`。
+- 后端 B-03：`learning_tasks.goal_id`（迁移 0030）+ 创建/更新/列表过滤；目标阶段一致性校验，缺省阶段时继承目标阶段。
+- 前端：创建弹窗简化为名称 + 描述，创建后进入 `/projects/:projectId/initialize?step=outcome`。
+- 前端：初始化壳、5 步 stepper、固定底部操作条、localStorage 步骤恢复。
+- 前端 S1：多最终成果编辑（含考研年份/院校/专业/报考类型/考试科目的未确定语义）。
+- 前端 S2：AI/手动规划方式选择、AI 状态检查与配置引导、阶段草案增删改/排序/当前阶段、确认后激活。
+- 前端 S3：当前阶段目标左阶段右目标布局、目标编辑抽屉、预期成果与完成条件。
+- 前端 S4：目标/里程碑/任务三栏；任务只填名称即可创建并继承 `goal_id/stage_id`；任务内容关联抽屉。
+- 前端 S5：选择任务、日期/时长/具体时间或今日待安排，创建 `ScheduledActivity`。
+- 完成页：真实汇总 + 激活项目 + 清空进度 + 进入工作空间。
+- 项目概览与项目列表：未完成初始化提示/继续初始化入口；概览开始学习携带 `task_id`。
+- 验收：后端集成测试 `project_setup_flow` 3/3；前端 `vue-tsc`/ESLint/Vitest 通过；「28考研」端到端 10 项断言全 PASS（active 项目、1 成果、active 路线、2 目标、2 任务且关联目标、1 次安排、0 学习记录、0 控制台错误）。
+
+### 未完成 / 下一批
+
+| 项 | 说明 |
+|---|---|
+| B-04 阶段计划日期 | `stages` 仍无 `planned_start_at/planned_end_at`，S2 只支持名称/描述/顺序，不显示假日期 |
+| B-05 目标内容关联 | 无 `goal_contents` 表，目标抽屉不出现内容关联入口；任务内容关联已可用 |
+| B-06 里程碑目标关联 | 里程碑仍只关联阶段 |
+| B-07 跨设备进度 | 初始化步骤位置仍存 localStorage |
+| S2 重新生成差异 | 尚未实现「新草案 vs 当前草案」差异视图 |
+| 退出草稿 | 已保存数据不丢失；尚未点「保存并继续」的表单内容仅存页面内存 |

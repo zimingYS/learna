@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import {computed, onMounted, ref, watch} from "vue";
-import {RouterLink, useRoute} from "vue-router";
+import {RouterLink, useRoute, useRouter} from "vue-router";
 import {fetchReviewLoad, type ReviewLoadItem} from "../../api/analytics";
 import {fetchTaskSummaries, fetchTasks, type TaskItem, type TaskSummaryItem} from "../../api/planning";
 import {fetchAssessments, type MasteryAssessmentItem} from "../../api/mastery";
 import {fetchSessions, type SessionItem} from "../../api/sessions";
-import {fetchProjects, createProject, type ProjectItem, type ProjectStatus, type ProjectType} from "../../api/projects";
+import {fetchProjects, createProject, type ProjectItem, type ProjectStatus} from "../../api/projects";
 import {fetchProposals, type ProposalItem} from "../../api/proposals";
 import {describeError} from "../../api/http";
 import {formatDateTime} from "../../lib/datetime";
@@ -21,6 +21,7 @@ import LrPageHeader from "../components/LrPageHeader.vue";
 import LrSkeleton from "../components/LrSkeleton.vue";
 
 const route = useRoute();
+const router = useRouter();
 const projects = ref<ProjectItem[]>([]);
 const summaries = ref<Record<string, TaskSummaryItem>>({});
 const reviewLoad = ref<ReviewLoadItem[]>([]);
@@ -38,7 +39,7 @@ const activityProposals = ref<ProposalItem[]>([]);
 const createOpen = ref(false);
 const createError = ref("");
 const creating = ref(false);
-const form = ref({name: "", description: "", outcome_title: "", project_type: "study" as ProjectType, importance_level: "3"});
+const form = ref({name: "", description: ""});
 
 const statusOptions: {value: "all" | ProjectStatus; label: string}[] = [
   {value: "all", label: "全部"},
@@ -54,7 +55,6 @@ const sortOptions = [
   {value: "name", label: "项目名称"},
 ];
 
-const typeOptions = Object.entries(PROJECT_TYPE_LABELS).map(([value, label]) => ({value, label}));
 
 watch(
   () => route.query.q,
@@ -167,7 +167,7 @@ watch(
 
 function openCreate(): void {
   createError.value = "";
-  form.value = {name: "", description: "", outcome_title: "", project_type: "study", importance_level: "3"};
+  form.value = {name: "", description: ""};
   createOpen.value = true;
 }
 
@@ -179,15 +179,12 @@ async function submitCreate(): Promise<void> {
   creating.value = true;
   createError.value = "";
   try {
-    await createProject({
+    const created = await createProject({
       name: form.value.name.trim(),
       description: form.value.description.trim() || undefined,
-      outcome_title: form.value.outcome_title.trim() || undefined,
-      project_type: form.value.project_type,
-      importance_level: Number(form.value.importance_level),
     });
     createOpen.value = false;
-    await load();
+    await router.push(`/projects/${created.id}/initialize?step=outcome`);
   } catch (cause: unknown) {
     createError.value = describeError(cause);
   } finally {
@@ -297,7 +294,8 @@ onMounted(load);
             <div class="project-card__foot">
               <span class="lr-caption">截止：{{ project.deadline_at ? formatDateTime(project.deadline_at) : "未设置" }}</span>
               <div class="project-card__actions">
-                <RouterLink v-if="project.status === 'active' || project.status === 'draft'" class="project-quick-action" :to="`/dashboard?schedule=task&project_id=${project.id}`">安排今日</RouterLink>
+                <RouterLink v-if="project.status === 'draft'" class="project-quick-action" :to="`/projects/${project.id}/initialize`">继续初始化</RouterLink>
+                <RouterLink v-else-if="project.status === 'active'" class="project-quick-action" :to="`/dashboard?schedule=task&project_id=${project.id}`">安排今日</RouterLink>
                 <RouterLink class="lr-link" :to="`/projects/${project.id}`">进入项目 →</RouterLink>
               </div>
             </div>
@@ -339,24 +337,12 @@ onMounted(load);
       @confirm="submitCreate"
     >
       <div class="create-form">
-        <LrInput id="create-project-name" v-model="form.name" label="项目名称" required placeholder="例如：考研数学"/>
+        <LrInput id="create-project-name" v-model="form.name" label="项目名称" required placeholder="例如：28考研"/>
         <label class="lr-field">
-          <span class="lr-field__label">项目类型</span>
-          <select v-model="form.project_type" class="lr-select">
-            <option v-for="option in typeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-          </select>
+          <span class="lr-field__label">项目描述（可选）</span>
+          <textarea v-model="form.description" class="lr-textarea" rows="3" placeholder="简单描述这个项目想做什么"/>
         </label>
-        <label class="lr-field">
-          <span class="lr-field__label">重要程度</span>
-          <select v-model="form.importance_level" class="lr-select">
-            <option v-for="level in 5" :key="level" :value="String(level)">I{{ level }}</option>
-          </select>
-        </label>
-        <LrInput id="create-project-outcome" v-model="form.outcome_title" label="项目最终成果（可选）" placeholder="例如：独立完成并上线一个异步服务"/>
-        <label class="lr-field">
-          <span class="lr-field__label">项目目标描述</span>
-          <textarea v-model="form.description" class="lr-textarea" rows="3" placeholder="写下这个项目要达成的结果"/>
-        </label>
+        <p class="create-hint">创建后进入初始化向导：最终成果、阶段规划、阶段目标和第一次学习可以逐步完成，随时可以退出。</p>
         <p v-if="createError" class="create-error" role="alert">{{ createError }}</p>
       </div>
     </LrDialog>
@@ -514,6 +500,13 @@ onMounted(load);
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.create-hint {
+  margin: 0;
+  color: var(--lr-ink-tertiary);
+  font-size: var(--lr-text-xs);
+  line-height: 1.6;
 }
 
 .lr-field {

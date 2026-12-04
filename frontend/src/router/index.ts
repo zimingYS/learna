@@ -32,6 +32,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import("../rebuild/pages/RebuildProjectsPage.vue"),
       },
       {
+        path: "projects/:projectId/initialize",
+        name: "project-initialize",
+        meta: {title: "项目初始化"},
+        component: () => import("../rebuild/pages/RebuildProjectSetupPage.vue"),
+      },
+      {
         path: "projects/:projectId",
         name: "project-overview",
         meta: {title: "项目概览"},

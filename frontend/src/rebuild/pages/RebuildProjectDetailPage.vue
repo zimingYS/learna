@@ -26,6 +26,7 @@ import {describeError} from "../../api/http";
 import {businessToday} from "../../lib/business-date";
 import {formatMinutes} from "../../views/schedule/schedule-rules";
 import {STAGE_STATUS_LABELS, TASK_STATUS_LABELS} from "../../views/planning/planning-rules";
+import {projectSetupStorageKey} from "../types/project-setup";
 import LrBadge from "../components/LrBadge.vue";
 import LrButton from "../components/LrButton.vue";
 import LrCard from "../components/LrCard.vue";
@@ -54,6 +55,17 @@ const tasks = ref<TaskItem[]>([]);
 const analysis = ref<ProjectAnalysisData | null>(null);
 const loading = ref(true);
 const error = ref("");
+
+const setupUnfinished = computed(() => {
+  try {
+    const raw = localStorage.getItem(projectSetupStorageKey(projectId.value));
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as {currentStep?: string};
+    return Boolean(parsed.currentStep && parsed.currentStep !== "completed");
+  } catch {
+    return false;
+  }
+});
 
 const currentRoadmap = computed(() => roadmaps.value.find((item) => item.status === "active") ?? roadmaps.value[0] ?? null);
 const sortedStages = computed(() => [...stages.value].sort((left, right) => left.sequence_no - right.sequence_no));
@@ -201,6 +213,11 @@ onMounted(load);
         </template>
       </RebuildProjectHeader>
 
+      <LrCard v-if="setupUnfinished" padding="sm" class="setup-banner">
+        <span>初始化尚未完成，已确认的内容不会丢失。</span>
+        <RouterLink class="lr-link" :to="`/projects/${project.id}/initialize`">继续初始化 →</RouterLink>
+      </LrCard>
+
       <p v-if="error" class="overview-warning" role="alert">部分项目数据暂时不可用，已展示其余内容。</p>
 
       <LrCard padding="lg" class="outcome-card">
@@ -332,6 +349,7 @@ onMounted(load);
 <style scoped>
 .project-loading { display: flex; flex-direction: column; gap: 14px; }
 .overview-warning { margin: 0; color: var(--lr-warning); font-size: var(--lr-text-sm); }
+.setup-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--lr-ink-secondary); font-size: var(--lr-text-sm); }
 .outcome-card { border-color: transparent; background: var(--lr-brand-soft); }
 .outcome-kicker { margin: 0 0 4px; color: var(--lr-brand-strong); font-size: var(--lr-text-xs); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
 .outcome-card h2 { margin: 0; color: var(--lr-ink); font-family: var(--lr-font-display); font-size: var(--lr-text-2xl); font-weight: 800; line-height: 1.2; }

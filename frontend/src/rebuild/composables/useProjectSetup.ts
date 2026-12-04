@@ -1,0 +1,140 @@
+import {computed, ref} from "vue";
+import {useRoute, useRouter} from "vue-router";
+
+import {
+  PROJECT_SETUP_STEPS,
+  isProjectSetupStep,
+  projectSetupStorageKey,
+  setupStepIndex,
+  type ProjectSetupProgress,
+  type ProjectSetupStage,
+  type ProjectSetupStep,
+} from "../types/project-setup";
+
+function defaultProgress(projectId: string): ProjectSetupProgress {
+  return {
+    projectId,
+    currentStep: "outcome",
+    completedSteps: [],
+    skippedSteps: [],
+    draftUpdatedAt: new Date().toISOString(),
+  };
+}
+
+function readProgress(projectId: string): ProjectSetupProgress {
+  try {
+    const raw = localStorage.getItem(projectSetupStorageKey(projectId));
+    if (!raw) return defaultProgress(projectId);
+    const parsed = JSON.parse(raw) as Partial<ProjectSetupProgress>;
+    if (parsed.projectId !== projectId) return defaultProgress(projectId);
+    return {
+      projectId,
+      currentStep: isProjectSetupStep(parsed.currentStep) || parsed.currentStep === "completed"
+        ? parsed.currentStep
+        : "outcome",
+      completedSteps: Array.isArray(parsed.completedSteps)
+        ? parsed.completedSteps.filter(isProjectSetupStep)
+        : [],
+      skippedSteps: Array.isArray(parsed.skippedSteps)
+        ? parsed.skippedSteps.filter(isProjectSetupStep)
+        : [],
+      draftUpdatedAt: parsed.draftUpdatedAt ?? new Date().toISOString(),
+    };
+  } catch {
+    return defaultProgress(projectId);
+  }
+}
+
+export function useProjectSetup(projectId: string) {
+  const route = useRoute();
+  const router = useRouter();
+  const progress = ref<ProjectSetupProgress>(readProgress(projectId));
+
+  function persist(): void {
+    progress.value.draftUpdatedAt = new Date().toISOString();
+    localStorage.setItem(
+      projectSetupStorageKey(projectId),
+      JSON.stringify(progress.value),
+    );
+  }
+
+  function firstIncomplete(): ProjectSetupStage {
+    const done = new Set(progress.value.completedSteps);
+    const skipped = new Set(progress.value.skippedSteps);
+    const next = PROJECT_SETUP_STEPS.find(
+      (step) => !done.has(step.id) && !skipped.has(step.id),
+    );
+    return next?.id ?? "completed";
+  }
+
+  const currentStep = computed<ProjectSetupStage>(() => {
+    const queryStep = route.query.step;
+    if (isProjectSetupStep(queryStep) || queryStep === "completed") {
+      return queryStep;
+    }
+    return firstIncomplete();
+  });
+
+  const stepIndex = computed(() => setupStepIndex(currentStep.value));
+
+  const currentMeta = computed(() => {
+    if (currentStep.value === "completed") return null;
+    return PROJECT_SETUP_STEPS.find((step) => step.id === currentStep.value) ?? null;
+  });
+
+  function goStep(step: ProjectSetupStage): void {
+    progress.value.currentStep = step;
+    persist();
+    const query = step === "planning" ? {...route.query, step} : {step};
+    void router.replace({query});
+  }
+
+  function markCompleted(step: ProjectSetupStep): void {
+    if (!progress.value.completedSteps.includes(step)) {
+      progress.value.completedSteps.push(step);
+    }
+    progress.value.skippedSteps = progress.value.skippedSteps.filter((item) => item !== step);
+    persist();
+    goStep(firstIncomplete());
+  }
+
+  function markSkipped(step: ProjectSetupStep): void {
+    if (!progress.value.skippedSteps.includes(step)) {
+      progress.value.skippedSteps.push(step);
+    }
+    progress.value.completedSteps = progress.value.completedSteps.filter((item) => item !== step);
+    persist();
+    goStep(firstIncomplete());
+  }
+
+  function goBack(): void {
+    const previous = PROJECT_SETUP_STEPS[Math.max(0, stepIndex.value - 1)];
+    if (previous) goStep(previous.id);
+  }
+
+  function isDone(step: ProjectSetupStep): boolean {
+    return progress.value.completedSteps.includes(step);
+  }
+
+  function isSkipped(step: ProjectSetupStep): boolean {
+    return progress.value.skippedSteps.includes(step);
+  }
+
+  function clear(): void {
+    localStorage.removeItem(projectSetupStorageKey(projectId));
+  }
+
+  return {
+    progress,
+    currentStep,
+    stepIndex,
+    currentMeta,
+    goStep,
+    goBack,
+    markCompleted,
+    markSkipped,
+    isDone,
+    isSkipped,
+    clear,
+  };
+}

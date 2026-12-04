@@ -32,6 +32,47 @@ export interface ProjectItem {
   updated_at: string;
 }
 
+export type ProjectOutcomeType = "admission" | "score" | "skill" | "certificate" | "custom";
+
+export type ProjectOutcomeStatus = "active" | "archived";
+
+export interface ProjectOutcomeItem {
+  id: string;
+  project_id: string;
+  title: string;
+  description: string | null;
+  target_at: string | null;
+  outcome_type: ProjectOutcomeType;
+  metadata: Record<string, unknown> | null;
+  sort_order: number;
+  status: ProjectOutcomeStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectOutcomeListData {
+  items: ProjectOutcomeItem[];
+}
+
+export interface CreateProjectOutcomeInput {
+  title: string;
+  description?: string;
+  target_at?: string;
+  outcome_type?: ProjectOutcomeType;
+  metadata?: Record<string, unknown>;
+  sort_order?: number;
+}
+
+export interface UpdateProjectOutcomeInput {
+  title?: string;
+  description?: string | null;
+  target_at?: string | null;
+  outcome_type?: ProjectOutcomeType;
+  metadata?: Record<string, unknown> | null;
+  sort_order?: number;
+  status?: ProjectOutcomeStatus;
+}
+
 export interface ProjectListData {
   items: ProjectItem[];
   total: number;
@@ -116,6 +157,48 @@ export function updateProject(id: string, input: UpdateProjectInput): Promise<Pr
 export async function deleteProject(id: string): Promise<void> {
   await request<void>({
     url: `/projects/${id}`,
+    method: "DELETE",
+  });
+}
+
+// ==================== 项目最终成果 ====================
+
+export function fetchProjectOutcomes(projectId: string): Promise<ProjectOutcomeListData> {
+  return request<ProjectOutcomeListData>({
+    url: `/projects/${projectId}/outcomes`,
+    method: "GET",
+  });
+}
+
+export function createProjectOutcome(
+  projectId: string,
+  input: CreateProjectOutcomeInput,
+): Promise<ProjectOutcomeItem> {
+  return request<ProjectOutcomeItem>({
+    url: `/projects/${projectId}/outcomes`,
+    method: "POST",
+    data: input,
+  });
+}
+
+export function updateProjectOutcome(
+  projectId: string,
+  outcomeId: string,
+  input: UpdateProjectOutcomeInput,
+): Promise<ProjectOutcomeItem> {
+  return request<ProjectOutcomeItem>({
+    url: `/projects/${projectId}/outcomes/${outcomeId}`,
+    method: "PATCH",
+    data: input,
+  });
+}
+
+export async function deleteProjectOutcome(
+  projectId: string,
+  outcomeId: string,
+): Promise<void> {
+  await request<void>({
+    url: `/projects/${projectId}/outcomes/${outcomeId}`,
     method: "DELETE",
   });
 }

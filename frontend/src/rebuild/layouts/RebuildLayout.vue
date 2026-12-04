@@ -11,6 +11,7 @@ const aiStore = useAiStore();
 const router = useRouter();
 const route = useRoute();
 const focusMode = computed(() => route.meta.focus === true);
+const isSetupPage = computed(() => route.name === "project-initialize");
 
 const SIDEBAR_COLLAPSED_KEY = "learna.sidebar.collapsed";
 const search = ref("");
@@ -217,7 +218,7 @@ function handleEscape(event: KeyboardEvent): void {
       </main>
     </div>
 
-    <nav class="lr-mobile-nav" aria-label="移动端主导航">
+    <nav v-if="!isSetupPage" class="lr-mobile-nav" aria-label="移动端主导航">
       <RouterLink v-for="item in mobileNavItems" :key="item.to" :to="item.to">
         <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
              stroke-linejoin="round" stroke-width="1.7" viewBox="0 0 24 24">

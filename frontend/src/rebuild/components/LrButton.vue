@@ -56,6 +56,7 @@ function handleClick(event: MouseEvent): void {
   font-size: var(--lr-text-base);
   font-weight: 500;
   line-height: 1;
+  white-space: nowrap;
 
   cursor: pointer;
   transition: background-color var(--lr-transition), border-color var(--lr-transition), color var(--lr-transition), box-shadow var(--lr-transition);

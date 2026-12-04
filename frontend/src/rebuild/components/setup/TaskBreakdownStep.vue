@@ -1,0 +1,449 @@
+<script setup lang="ts">
+import {computed, onMounted, ref} from "vue";
+
+import {
+  createMilestone,
+  createTask,
+  fetchGoals,
+  fetchMilestones,
+  fetchRoadmaps,
+  fetchStages,
+  fetchTasks,
+  type GoalItem,
+  type MilestoneItem,
+  type StageItem,
+  type TaskItem,
+} from "../../../api/planning";
+import LrButton from "../../components/LrButton.vue";
+import LrCard from "../../components/LrCard.vue";
+import LrEmptyState from "../../components/LrEmptyState.vue";
+import LrInput from "../../components/LrInput.vue";
+import ContentLinkDrawer from "../../components/setup/ContentLinkDrawer.vue";
+import ProjectSetupFooter from "../../components/setup/ProjectSetupFooter.vue";
+
+const props = defineProps<{projectId: string}>();
+const emit = defineEmits<{back: []; skip: []; next: []}>();
+
+const stages = ref<StageItem[]>([]);
+const goals = ref<GoalItem[]>([]);
+const milestones = ref<MilestoneItem[]>([]);
+const tasks = ref<TaskItem[]>([]);
+const selectedGoalId = ref("");
+const newTaskTitle = ref("");
+const newMilestoneTitle = ref("");
+const showMore = ref(false);
+const priority = ref("3");
+const estimatedMinutes = ref("");
+const contentTaskId = ref<string | null>(null);
+const contentOpen = ref(false);
+const loading = ref(true);
+const saving = ref(false);
+const error = ref("");
+const savedAt = ref<string | null>(null);
+
+const statusLabels: Record<string, string> = {
+  todo: "待开始",
+  in_progress: "进行中",
+  blocked: "受阻",
+  completed: "已完成",
+  cancelled: "已取消",
+};
+
+const selectedGoal = computed(() => goals.value.find((goal) => goal.id === selectedGoalId.value) ?? null);
+const currentStage = computed(() =>
+  stages.value.find((stage) => stage.id === selectedGoal.value?.stage_id) ??
+  stages.value.find((stage) => stage.status === "active") ??
+  stages.value[0] ??
+  null,
+);
+const stageMilestones = computed(() =>
+  milestones.value.filter((item) => item.stage_id === currentStage.value?.id),
+);
+const goalTasks = computed(() => tasks.value.filter((item) => item.goal_id === selectedGoalId.value));
+
+async function load(): Promise<void> {
+  loading.value = true;
+  error.value = "";
+  try {
+    const roadmaps = await fetchRoadmaps(props.projectId, 1, 100);
+    const activeRoadmap = roadmaps.items.find((item) => item.status === "active");
+    if (!activeRoadmap) {
+      error.value = "还没有已确认的阶段规划，请返回上一步完成阶段确认";
+      return;
+    }
+    const stageData = await fetchStages(props.projectId, activeRoadmap.id);
+    stages.value = stageData.items.slice().sort((a, b) => a.sequence_no - b.sequence_no);
+
+    const goalData = await fetchGoals(props.projectId, 1, 100);
+    goals.value = goalData.items.filter((goal) => goal.status === "active" && goal.stage_id);
+    selectedGoalId.value = goals.value[0]?.id ?? "";
+
+    const [milestoneData, taskData] = await Promise.all([
+      fetchMilestones(props.projectId, {page: 1, page_size: 100}),
+      fetchTasks(props.projectId, {page: 1, page_size: 100}),
+    ]);
+    milestones.value = milestoneData.items;
+    tasks.value = taskData.items;
+  } catch (cause: unknown) {
+    error.value = cause instanceof Error ? cause.message : "读取任务拆解数据失败";
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function addTask(): Promise<void> {
+  if (!selectedGoal.value) {
+    error.value = "请先选择一个阶段目标";
+    return;
+  }
+  if (!newTaskTitle.value.trim()) {
+    error.value = "请输入任务名称";
+    return;
+  }
+  saving.value = true;
+  error.value = "";
+  try {
+    await createTask(props.projectId, {
+      title: newTaskTitle.value.trim(),
+      stage_id: selectedGoal.value.stage_id,
+      goal_id: selectedGoal.value.id,
+      priority: Number(priority.value) || 3,
+      estimated_minutes: estimatedMinutes.value ? Number(estimatedMinutes.value) : undefined,
+    });
+    newTaskTitle.value = "";
+    estimatedMinutes.value = "";
+    const taskData = await fetchTasks(props.projectId, {page: 1, page_size: 100});
+    tasks.value = taskData.items;
+    savedAt.value = new Date().toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"});
+  } catch (cause: unknown) {
+    error.value = cause instanceof Error ? cause.message : "创建任务失败";
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function addMilestone(): Promise<void> {
+  if (!currentStage.value) {
+    error.value = "请先选择阶段";
+    return;
+  }
+  if (!newMilestoneTitle.value.trim()) {
+    error.value = "请输入里程碑名称";
+    return;
+  }
+  saving.value = true;
+  error.value = "";
+  try {
+    await createMilestone(props.projectId, {
+      stage_id: currentStage.value.id,
+      title: newMilestoneTitle.value.trim(),
+    });
+    newMilestoneTitle.value = "";
+    const data = await fetchMilestones(props.projectId, {page: 1, page_size: 100});
+    milestones.value = data.items;
+  } catch (cause: unknown) {
+    error.value = cause instanceof Error ? cause.message : "创建里程碑失败";
+  } finally {
+    saving.value = false;
+  }
+}
+
+function openContent(task: TaskItem): void {
+  contentTaskId.value = task.id;
+  contentOpen.value = true;
+}
+
+async function handleNext(): Promise<void> {
+  if (tasks.value.length === 0) {
+    error.value = "还没有创建学习任务；可以添加一个，或选择跳过此步";
+    return;
+  }
+  emit("next");
+}
+
+onMounted(load);
+</script>
+
+<template>
+  <div class="task-step">
+    <LrCard padding="lg">
+      <div class="section-head">
+        <div>
+          <h2>把阶段目标拆解为行动</h2>
+          <p class="lr-caption">任务应该直接服务于目标。任务默认只需要名称，其他信息可以后续补充。</p>
+        </div>
+      </div>
+
+      <p v-if="loading" class="lr-caption">正在读取目标、里程碑与任务…</p>
+      <LrEmptyState
+        v-else-if="goals.length === 0"
+        title="当前阶段还没有目标"
+        description="先返回上一步创建阶段目标，才能把目标拆解为任务。"
+      />
+      <div v-else class="task-layout">
+        <aside class="goal-column" aria-label="阶段目标">
+          <p class="column-title">阶段目标</p>
+          <button
+            v-for="goal in goals"
+            :key="goal.id"
+            type="button"
+            :class="['goal-item', {active: goal.id === selectedGoalId}]"
+            @click="selectedGoalId = goal.id"
+          >
+            <span>{{ goal.title }}</span>
+            <small>{{ tasks.filter((task) => task.goal_id === goal.id).length }} 个任务</small>
+          </button>
+        </aside>
+
+        <section class="milestone-column">
+          <div class="column-head">
+            <p class="column-title">里程碑（可选）</p>
+          </div>
+          <ul v-if="stageMilestones.length > 0" class="milestone-list">
+            <li v-for="milestone in stageMilestones" :key="milestone.id">{{ milestone.title }}</li>
+          </ul>
+          <p v-else class="lr-caption">还没有里程碑，小型项目可以跳过。</p>
+          <div class="inline-add">
+            <input v-model="newMilestoneTitle" type="text" placeholder="添加里程碑名称" aria-label="里程碑名称" @keydown.enter="addMilestone">
+            <LrButton size="sm" variant="secondary" :loading="saving" @click="addMilestone">添加</LrButton>
+          </div>
+        </section>
+
+        <section class="task-column">
+          <div class="column-head">
+            <p class="column-title">学习任务</p>
+          </div>
+          <div class="task-quick-add">
+            <input v-model="newTaskTitle" type="text" placeholder="输入任务名称，按 Enter 添加" aria-label="任务名称" @keydown.enter="addTask">
+            <LrButton size="sm" variant="primary" :loading="saving" @click="addTask">添加</LrButton>
+          </div>
+          <button class="more-toggle" type="button" @click="showMore = !showMore">{{ showMore ? "收起更多设置" : "更多设置（可选）" }}</button>
+          <div v-if="showMore" class="more-settings">
+            <LrInput id="task-priority" v-model="priority" label="优先级（1–5）" type="number"/>
+            <LrInput id="task-minutes" v-model="estimatedMinutes" label="预计时长（分钟）" type="number"/>
+          </div>
+
+          <LrEmptyState v-if="goalTasks.length === 0" title="这个目标还没有任务" description="从上方输入任务名称即可创建。" compact/>
+          <ul v-else class="task-list">
+            <li v-for="task in goalTasks" :key="task.id">
+              <div class="task-copy">
+                <strong>{{ task.title }}</strong>
+                <small>{{ statusLabels[task.status] }} · {{ currentStage?.name ?? "未归属阶段" }}</small>
+              </div>
+              <LrButton size="sm" variant="ghost" @click="openContent(task)">关联内容</LrButton>
+            </li>
+          </ul>
+        </section>
+      </div>
+    </LrCard>
+
+    <ProjectSetupFooter
+      :can-skip="true"
+      :saving="saving"
+      :saved-at="savedAt"
+      :error="error"
+      @back="emit('back')"
+      @skip="emit('skip')"
+      @next="handleNext"
+    />
+  </div>
+
+  <ContentLinkDrawer
+    :open="contentOpen"
+    :project-id="projectId"
+    :task-id="contentTaskId"
+    @close="contentOpen = false"
+  />
+</template>
+
+<style scoped>
+.task-step {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.section-head h2 {
+  margin: 0 0 4px;
+  font-family: var(--lr-font-display);
+  font-size: var(--lr-text-xl);
+  font-weight: 800;
+}
+
+.task-layout {
+  display: grid;
+  align-items: start;
+  gap: 14px;
+  grid-template-columns: minmax(190px, 0.8fr) minmax(220px, 1fr) minmax(0, 1.6fr);
+  margin-top: 14px;
+}
+
+.goal-column,
+.milestone-column,
+.task-column {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--lr-border-soft);
+  border-radius: var(--lr-radius-md);
+  background: var(--lr-surface-muted);
+}
+
+.task-column {
+  background: var(--lr-surface);
+}
+
+.column-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.column-title {
+  margin: 0 0 8px;
+  color: var(--lr-ink-secondary);
+  font-size: var(--lr-text-xs);
+  font-weight: 700;
+}
+
+.goal-item {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 10px;
+  margin-bottom: 4px;
+  border: 0;
+  border-radius: var(--lr-radius-sm);
+  background: transparent;
+  color: var(--lr-ink-secondary);
+  font: inherit;
+  font-size: var(--lr-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.goal-item:hover,
+.goal-item.active {
+  background: var(--lr-brand-soft);
+  color: var(--lr-brand-strong);
+}
+
+.goal-item small {
+  color: var(--lr-ink-tertiary);
+  font-size: var(--lr-text-xs);
+}
+
+.milestone-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 0;
+  margin: 0 0 10px;
+  list-style: none;
+}
+
+.milestone-list li {
+  padding: 7px 8px;
+  border-left: 2px solid var(--lr-brand);
+  background: var(--lr-surface);
+  color: var(--lr-ink-secondary);
+  font-size: var(--lr-text-sm);
+}
+
+.inline-add,
+.task-quick-add {
+  display: flex;
+  gap: 6px;
+}
+
+.inline-add input,
+.task-quick-add input,
+.more-settings input {
+  min-width: 0;
+  flex: 1;
+  min-height: 34px;
+  padding: 0 9px;
+  border: 1px solid var(--lr-border);
+  border-radius: var(--lr-radius-sm);
+  background: var(--lr-surface);
+  color: var(--lr-ink);
+  font: inherit;
+  font-size: var(--lr-text-sm);
+}
+
+.more-toggle {
+  padding: 0;
+  margin: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--lr-brand-strong);
+  font: inherit;
+  font-size: var(--lr-text-xs);
+  cursor: pointer;
+}
+
+.more-settings {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 8px;
+}
+
+.task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  margin: 10px 0 0;
+  list-style: none;
+}
+
+.task-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 8px;
+  border-bottom: 1px solid var(--lr-border-soft);
+}
+
+.task-copy {
+  min-width: 0;
+}
+
+.task-copy strong {
+  display: block;
+  overflow: hidden;
+  color: var(--lr-ink);
+  font-size: var(--lr-text-sm);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-copy small {
+  color: var(--lr-ink-tertiary);
+  font-size: var(--lr-text-xs);
+}
+
+@media (max-width: 1000px) {
+  .task-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .goal-column {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .goal-column .column-title {
+    width: 100%;
+  }
+
+  .goal-item {
+    width: auto;
+  }
+}
+</style>

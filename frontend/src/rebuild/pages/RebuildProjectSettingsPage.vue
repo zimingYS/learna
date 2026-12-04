@@ -340,6 +340,7 @@ onMounted(load);
         </label>
         <div class="settings-actions">
           <LrButton variant="primary" :loading="outcomeSaving" @click="saveOutcome">保存最终成果</LrButton>
+          <RouterLink class="lr-link" :to="`/projects/${projectId}/initialize?step=outcome`">管理全部最终成果 →</RouterLink>
         </div>
       </LrCard>
 
