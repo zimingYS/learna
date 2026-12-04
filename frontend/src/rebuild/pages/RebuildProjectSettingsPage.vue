@@ -32,10 +32,19 @@ const error = ref("");
 
 const name = ref("");
 const description = ref("");
+const outcomeTitle = ref("");
+const outcomeDescription = ref("");
+const outcomeTargetDate = ref("");
+const weeklyMinMinutes = ref("0");
+const theoryEnabled = ref(true);
+const practiceEnabled = ref(true);
 const projectType = ref<ProjectType>("study");
 const importance = ref("3");
 const deadlineType = ref<DeadlineType>("none");
 const deadlineDate = ref("");
+
+const outcomeSaving = ref(false);
+const planSaving = ref(false);
 
 const reviewPolicy = ref<ReviewPolicy | null>(null);
 const reviewEnabled = ref(true);
@@ -106,6 +115,12 @@ const lifecycleActions = computed<LifecycleAction[]>(() => {
 function fillForm(item: ProjectItem): void {
   name.value = item.name;
   description.value = item.description ?? "";
+  outcomeTitle.value = item.outcome_title ?? "";
+  outcomeDescription.value = item.outcome_description ?? "";
+  outcomeTargetDate.value = item.outcome_target_at ? businessDateOf(item.outcome_target_at) : "";
+  weeklyMinMinutes.value = String(item.weekly_min_minutes);
+  theoryEnabled.value = item.theory_enabled;
+  practiceEnabled.value = item.practice_enabled;
   projectType.value = item.project_type;
   importance.value = String(item.importance_level);
   deadlineType.value = item.deadline_type;
@@ -165,6 +180,55 @@ async function saveBasic(): Promise<void> {
     error.value = describeError(cause);
   } finally {
     saving.value = false;
+  }
+}
+
+async function saveOutcome(): Promise<void> {
+  if (outcomeSaving.value) return;
+  if (outcomeTitle.value.trim().length > 300) {
+    error.value = "项目最终成果标题不能超过 300 个字符";
+    return;
+  }
+  outcomeSaving.value = true;
+  error.value = "";
+  try {
+    const updated = await updateProject(projectId.value, {
+      outcome_title: outcomeTitle.value.trim() || null,
+      outcome_description: outcomeDescription.value.trim() || null,
+      outcome_target_at: outcomeTargetDate.value ? `${outcomeTargetDate.value}T23:59:00+08:00` : null,
+    });
+    project.value = updated;
+    fillForm(updated);
+    showLrToast("项目最终成果已保存");
+  } catch (cause: unknown) {
+    error.value = describeError(cause);
+  } finally {
+    outcomeSaving.value = false;
+  }
+}
+
+async function savePlan(): Promise<void> {
+  if (planSaving.value) return;
+  const minutes = Number(weeklyMinMinutes.value);
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > 10080) {
+    error.value = "每周最低学习投入需为 0–10080 之间的整数分钟";
+    return;
+  }
+  planSaving.value = true;
+  error.value = "";
+  try {
+    const updated = await updateProject(projectId.value, {
+      weekly_min_minutes: minutes,
+      theory_enabled: theoryEnabled.value,
+      practice_enabled: practiceEnabled.value,
+    });
+    project.value = updated;
+    fillForm(updated);
+    showLrToast("投入与模块设置已保存");
+  } catch (cause: unknown) {
+    error.value = describeError(cause);
+  } finally {
+    planSaving.value = false;
   }
 }
 
@@ -245,6 +309,68 @@ onMounted(load);
         </label>
         <div class="settings-actions">
           <LrButton variant="primary" :loading="saving" @click="saveBasic">保存基本信息</LrButton>
+        </div>
+      </LrCard>
+
+      <LrCard padding="lg" id="outcome">
+        <div class="settings-head">
+          <div>
+            <h2>项目最终成果</h2>
+            <p class="lr-caption">项目的长期方向，横跨所有阶段；阶段目标应服务于它。</p>
+          </div>
+          <LrBadge :tone="outcomeTitle ? 'success' : 'neutral'">{{ outcomeTitle ? "已定义" : "待定义" }}</LrBadge>
+        </div>
+        <div class="settings-grid">
+          <LrInput
+            id="project-outcome-title"
+            v-model="outcomeTitle"
+            label="最终成果"
+            placeholder="例如：能独立完成一个 Rust 异步服务并部署"
+          />
+          <LrInput
+            id="project-outcome-target"
+            v-model="outcomeTargetDate"
+            label="期望达成日期（可选）"
+            type="date"
+          />
+        </div>
+        <label class="settings-textarea">
+          <span class="lr-caption">成果说明</span>
+          <textarea v-model="outcomeDescription" rows="3" placeholder="描述达成时的具体表现或验收标准"/>
+        </label>
+        <div class="settings-actions">
+          <LrButton variant="primary" :loading="outcomeSaving" @click="saveOutcome">保存最终成果</LrButton>
+        </div>
+      </LrCard>
+
+      <LrCard padding="lg" id="plan">
+        <div class="settings-head">
+          <div>
+            <h2>投入与模块</h2>
+            <p class="lr-caption">每周最低投入用于生成学习计划；理论与实践的开关决定项目提供哪些学习方式。</p>
+          </div>
+        </div>
+        <div class="settings-grid">
+          <LrInput
+            id="project-weekly-min"
+            v-model="weeklyMinMinutes"
+            label="每周最低学习投入（分钟）"
+            type="number"
+            hint="0 表示不设最低投入，上限 10080 分钟"
+          />
+        </div>
+        <div class="settings-switches">
+          <label class="settings-switch">
+            <input v-model="theoryEnabled" type="checkbox"/>
+            <span>启用理论学习</span>
+          </label>
+          <label class="settings-switch">
+            <input v-model="practiceEnabled" type="checkbox"/>
+            <span>启用实践练习</span>
+          </label>
+        </div>
+        <div class="settings-actions">
+          <LrButton variant="primary" :loading="planSaving" @click="savePlan">保存投入与模块</LrButton>
         </div>
       </LrCard>
 
@@ -341,6 +467,13 @@ onMounted(load);
   align-items: center;
   gap: 8px;
   margin-top: 14px;
+}
+
+.settings-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  margin-top: 12px;
 }
 
 .settings-switch {

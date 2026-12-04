@@ -14,6 +14,10 @@ export interface ProjectItem {
   id: string;
   name: string;
   description: string | null;
+  outcome_title: string | null;
+  outcome_description: string | null;
+  outcome_target_at: string | null;
+  weekly_min_minutes: number;
   theory_enabled: boolean;
   practice_enabled: boolean;
   project_type: ProjectType;
@@ -43,6 +47,12 @@ export interface ProjectListQuery {
 export interface CreateProjectInput {
   name: string;
   description?: string;
+  outcome_title?: string;
+  outcome_description?: string;
+  outcome_target_at?: string;
+  weekly_min_minutes?: number;
+  theory_enabled?: boolean;
+  practice_enabled?: boolean;
   project_type?: ProjectType;
   importance_level?: number;
   importance_override_until?: string;
@@ -54,6 +64,12 @@ export interface CreateProjectInput {
 export interface UpdateProjectInput {
   name?: string;
   description?: string | null;
+  outcome_title?: string | null;
+  outcome_description?: string | null;
+  outcome_target_at?: string | null;
+  weekly_min_minutes?: number;
+  theory_enabled?: boolean;
+  practice_enabled?: boolean;
   project_type?: ProjectType;
   importance_level?: number;
   importance_override_until?: string | null;

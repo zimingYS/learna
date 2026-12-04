@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, onMounted, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
-import {fetchMilestones, fetchGoalStages, fetchGoals, fetchRoadmaps, fetchStages, fetchTasks, createGoal, updateGoal, deleteGoal, replaceGoalStages, createStage, updateStage, deleteStage, applyStageAction, createMilestone, updateMilestone, deleteMilestone, confirmRoadmap, createRoadmap, type GoalItem, type GoalType, type MilestoneItem, type MilestoneStatus, type RoadmapItem, type StageItem, type TaskAction} from "../../api/planning";
+import {fetchMilestones, fetchGoals, fetchRoadmaps, fetchStages, fetchTasks, createGoal, updateGoal, deleteGoal, createStage, updateStage, deleteStage, applyStageAction, createMilestone, updateMilestone, deleteMilestone, confirmRoadmap, createRoadmap, type GoalItem, type GoalType, type MilestoneItem, type MilestoneStatus, type RoadmapItem, type StageItem, type TaskAction} from "../../api/planning";
 import {fetchProject, type ProjectItem} from "../../api/projects";
 import {describeError} from "../../api/http";
 import {GOAL_STATUS_LABELS, GOAL_TYPE_LABELS, MILESTONE_STATUS_LABELS, ROADMAP_SOURCE_LABELS, ROADMAP_STATUS_LABELS, STAGE_STATUS_LABELS, TASK_STATUS_LABELS, stageActions} from "../../views/planning/planning-rules";
@@ -27,7 +27,7 @@ const ADVANCED_KEY = "learna.goals.advanced";
 const advancedMode = ref(localStorage.getItem(ADVANCED_KEY) === "1");
 const project = ref<ProjectItem | null>(null);
 const goals = ref<GoalItem[]>([]);
-const goalStageIds = ref<Record<string, string[]>>({});
+
 const roadmaps = ref<RoadmapItem[]>([]);
 const stages = ref<StageItem[]>([]);
 const milestones = ref<MilestoneItem[]>([]);
@@ -38,7 +38,7 @@ const error = ref("");
 const actionId = ref("");
 const editTarget = ref<EditTarget | null>(null);
 const deleteTarget = ref<{kind: "goal" | "stage" | "milestone"; id: string; name: string} | null>(null);
-const goalForm = ref({title: "", description: "", goal_type: "outcome" as GoalType, target_at: "", stage_ids: [] as string[]});
+const goalForm = ref({title: "", description: "", goal_type: "performance" as GoalType, target_at: "", stage_id: ""});
 const stageForm = ref({name: "", description: ""});
 const milestoneForm = ref({title: "", description: "", status: "pending" as MilestoneStatus});
 
@@ -60,14 +60,13 @@ const goalGroups = computed(() => [
     : []),
 ]);
 
-function stagesOfGoal(goalId: string): StageItem[] {
-  const ids = new Set(goalStageIds.value[goalId] ?? []);
-  return stages.value.filter((stage) => ids.has(stage.id));
+function stageNameOfGoal(goal: GoalItem): string | null {
+  return stages.value.find((stage) => stage.id === goal.stage_id)?.name ?? null;
 }
 
 function goalsForStage(stageId: string): GoalItem[] {
   return goals.value.filter(
-    (goal) => goal.status === "active" && (goalStageIds.value[goal.id] ?? []).includes(stageId),
+    (goal) => goal.status === "active" && goal.stage_id === stageId,
   );
 }
 
@@ -78,7 +77,7 @@ function openGoalForStage(stage: StageItem): void {
     description: "",
     goal_type: "performance",
     target_at: "",
-    stage_ids: [stage.id],
+    stage_id: stage.id,
   };
 }
 
@@ -111,9 +110,9 @@ function openGoalDialog(item: GoalItem | null): void {
   goalForm.value = {
     title: item?.title ?? "",
     description: item?.description ?? "",
-    goal_type: item?.goal_type ?? "outcome",
+    goal_type: item?.goal_type ?? "performance",
     target_at: item?.target_at?.slice(0, 10) ?? "",
-    stage_ids: item ? [...(goalStageIds.value[item.id] ?? [])] : [],
+    stage_id: item?.stage_id ?? sortedStages.value.find((stage) => stage.status === "active")?.id ?? "",
   };
 }
 
@@ -176,15 +175,7 @@ async function load(): Promise<void> {
     roadmaps.value = roadmapData.items;
     tasks.value = taskData.items;
     milestones.value = milestoneData.items;
-    const goalLinks = await Promise.all(
-      goalData.items.map((goal) => fetchGoalStages(projectId.value, goal.id).catch(() => ({items: []}))),
-    );
-    goalStageIds.value = Object.fromEntries(
-      goalData.items.map((goal, index) => [
-        goal.id,
-        goalLinks[index].items.map((link) => link.stage_id),
-      ]),
-    );
+
     if (!selectedRoadmapId.value) {
       selectedRoadmapId.value = (roadmapData.items.find((item) => item.status === "active") ?? roadmapData.items[0])?.id ?? "";
     }
@@ -214,21 +205,20 @@ async function saveEdit(): Promise<void> {
   const target = editTarget.value;
   try {
     if (target.kind === "goal") {
+      if (!goalForm.value.stage_id) {
+        error.value = "请先选择目标归属的阶段；每个阶段目标只能属于一个阶段";
+        return;
+      }
       const input = {
         title: goalForm.value.title.trim(),
         description: goalForm.value.description.trim() || undefined,
         goal_type: goalForm.value.goal_type,
         target_at: goalForm.value.target_at ? `${goalForm.value.target_at}T23:59:00+08:00` : undefined,
+        stage_id: goalForm.value.stage_id,
       };
 
-      const savedGoal = target.item
-        ? await updateGoal(projectId.value, target.item.id, input)
-        : await createGoal(projectId.value, input);
-      await replaceGoalStages(
-        projectId.value,
-        savedGoal.id,
-        goalForm.value.stage_ids.map((stageId) => ({stage_id: stageId, contribution: "primary" as const})),
-      );
+      if (target.item) await updateGoal(projectId.value, target.item.id, input);
+      else await createGoal(projectId.value, input);
     } else if (target.kind === "stage" && selectedRoadmap.value) {
       const input = {name: stageForm.value.name.trim(), description: stageForm.value.description.trim() || undefined};
       if (target.item) await updateStage(projectId.value, selectedRoadmap.value.id, target.item.id, input);
@@ -354,7 +344,7 @@ onMounted(load);
         <LrCard padding="lg" class="goal-panel">
           <div class="section-head">
             <div><h2>目标</h2><p>目标定义方向，阶段负责推进。</p></div>
-            <LrButton size="sm" variant="primary" @click="openGoalDialog(null)">+ 新建目标</LrButton>
+            <LrButton size="sm" variant="primary" @click="stages.length > 0 ? openGoalDialog(null) : openStageDialogFromNormal()">{{ stages.length > 0 ? "+ 新建目标" : "先建阶段" }}</LrButton>
           </div>
           <LrEmptyState v-if="goals.length === 0" title="还没有目标" description="先写下一个你想达成的结果。" compact/>
           <div v-else class="goal-groups">
@@ -372,13 +362,9 @@ onMounted(load);
                   <p>{{ goal.description || "暂无目标描述" }}</p>
                   <span class="lr-caption">{{ GOAL_TYPE_LABELS[goal.goal_type] }}<template v-if="goal.target_at"> · 目标日期 {{ goal.target_at.slice(0, 10) }}</template></span>
                   <div class="goal-stage-plan">
-                    <span class="goal-stage-label">阶段规划</span>
-                    <div v-if="stagesOfGoal(goal.id).length > 0" class="goal-stage-chips">
-                      <span v-for="stage in stagesOfGoal(goal.id)" :key="stage.id" class="goal-stage-chip">
-                        {{ stage.name }} <em>{{ STAGE_STATUS_LABELS[stage.status] }}</em>
-                      </span>
-                    </div>
-                    <span v-else class="lr-caption">尚未关联阶段</span>
+                    <span class="goal-stage-label">归属阶段</span>
+                    <span v-if="stageNameOfGoal(goal)" class="goal-stage-chip">{{ stageNameOfGoal(goal) }}</span>
+                    <span v-else class="lr-caption">未归属阶段</span>
                     <button class="text-action" type="button" @click="openGoalDialog(goal)">调整阶段</button>
                   </div>
                 </div>
@@ -500,14 +486,11 @@ onMounted(load);
         <label class="lr-field"><span class="lr-field__label">目标类型</span><select v-model="goalForm.goal_type" class="dialog-select"><option v-for="option in goalTypeOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select></label>
         <LrInput id="goal-target" v-model="goalForm.target_at" label="目标日期（可选）" type="date"/>
         <div class="goal-stage-options">
-          <span class="lr-field__label">阶段规划（可多选）</span>
-          <div v-if="stages.length > 0" class="goal-stage-option-list">
-            <label v-for="stage in stages" :key="stage.id" class="goal-stage-option">
-              <input v-model="goalForm.stage_ids" type="checkbox" :value="stage.id">
-              <span>{{ stage.name }}</span>
-              <em>{{ STAGE_STATUS_LABELS[stage.status] }}</em>
-            </label>
-          </div>
+          <span class="lr-field__label">归属阶段（每个目标只属于一个阶段）</span>
+          <select v-if="stages.length > 0" v-model="goalForm.stage_id" class="dialog-select">
+            <option value="" disabled>请选择阶段</option>
+            <option v-for="stage in sortedStages" :key="stage.id" :value="stage.id">{{ stage.name }} · {{ STAGE_STATUS_LABELS[stage.status] }}</option>
+          </select>
           <p v-else class="lr-caption">当前路线还没有阶段，请先在下方创建阶段。</p>
         </div>
       </div>

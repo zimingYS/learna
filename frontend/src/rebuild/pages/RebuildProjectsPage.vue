@@ -38,7 +38,7 @@ const activityProposals = ref<ProposalItem[]>([]);
 const createOpen = ref(false);
 const createError = ref("");
 const creating = ref(false);
-const form = ref({name: "", description: "", project_type: "study" as ProjectType, importance_level: "3"});
+const form = ref({name: "", description: "", outcome_title: "", project_type: "study" as ProjectType, importance_level: "3"});
 
 const statusOptions: {value: "all" | ProjectStatus; label: string}[] = [
   {value: "all", label: "全部"},
@@ -167,7 +167,7 @@ watch(
 
 function openCreate(): void {
   createError.value = "";
-  form.value = {name: "", description: "", project_type: "study", importance_level: "3"};
+  form.value = {name: "", description: "", outcome_title: "", project_type: "study", importance_level: "3"};
   createOpen.value = true;
 }
 
@@ -182,6 +182,7 @@ async function submitCreate(): Promise<void> {
     await createProject({
       name: form.value.name.trim(),
       description: form.value.description.trim() || undefined,
+      outcome_title: form.value.outcome_title.trim() || undefined,
       project_type: form.value.project_type,
       importance_level: Number(form.value.importance_level),
     });
@@ -275,7 +276,7 @@ onMounted(load);
               </LrBadge>
             </div>
 
-            <p class="project-description">{{ project.description || "暂无项目目标描述。" }}</p>
+            <p class="project-description">{{ project.outcome_title || project.description || "暂无项目最终成果。" }}</p>
 
             <div class="project-progress" :aria-label="`任务完成 ${progressOf(project.id)}%`">
               <span :style="{ width: `${progressOf(project.id)}%` }"/>
@@ -351,6 +352,7 @@ onMounted(load);
             <option v-for="level in 5" :key="level" :value="String(level)">I{{ level }}</option>
           </select>
         </label>
+        <LrInput id="create-project-outcome" v-model="form.outcome_title" label="项目最终成果（可选）" placeholder="例如：独立完成并上线一个异步服务"/>
         <label class="lr-field">
           <span class="lr-field__label">项目目标描述</span>
           <textarea v-model="form.description" class="lr-textarea" rows="3" placeholder="写下这个项目要达成的结果"/>

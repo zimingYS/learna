@@ -32,6 +32,7 @@ export interface GoalItem {
   id: string;
   project_id: string;
   parent_goal_id: string | null;
+  stage_id: string | null;
   title: string;
   description: string | null;
   goal_type: GoalType;
@@ -50,6 +51,7 @@ export interface CreateGoalInput {
   title: string;
   description?: string;
   parent_goal_id?: string | null;
+  stage_id?: string | null;
   goal_type?: GoalType;
   target_at?: string;
 }
@@ -59,6 +61,7 @@ export interface UpdateGoalInput {
   title?: string;
   description?: string | null;
   parent_goal_id?: string | null;
+  stage_id?: string | null;
   goal_type?: GoalType;
   target_at?: string | null;
   status?: GoalStatus;

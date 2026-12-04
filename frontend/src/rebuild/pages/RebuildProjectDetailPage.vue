@@ -4,7 +4,7 @@ import {useRoute, useRouter} from "vue-router";
 import {fetchProjectAnalysis, fetchReviewLoad, type ProjectAnalysisData} from "../../api/analytics";
 import {fetchProjectContents} from "../../api/contents";
 import {
-  fetchGoalStages,
+
   fetchGoals,
   fetchMilestones,
   fetchRoadmaps,
@@ -48,7 +48,7 @@ const sessions = ref<SessionItem[]>([]);
 const roadmaps = ref<RoadmapItem[]>([]);
 const stages = ref<StageItem[]>([]);
 const goals = ref<GoalItem[]>([]);
-const goalStageIds = ref<Record<string, string[]>>({});
+
 const milestones = ref<MilestoneItem[]>([]);
 const tasks = ref<TaskItem[]>([]);
 const analysis = ref<ProjectAnalysisData | null>(null);
@@ -67,13 +67,18 @@ const nextStage = computed(() => {
   if (!currentStage.value) return null;
   return sortedStages.value.find((stage) => stage.sequence_no > currentStage.value!.sequence_no && stage.status === "pending") ?? null;
 });
-const projectOutcome = computed(() =>
-  goals.value.find((goal) => goal.goal_type === "outcome" && goal.status === "active") ?? null,
-);
+const projectOutcome = computed(() => {
+  if (!project.value?.outcome_title) return null;
+  return {
+    title: project.value.outcome_title,
+    description: project.value.outcome_description,
+    targetAt: project.value.outcome_target_at,
+  };
+});
 const stageGoals = computed(() => {
   if (!currentStage.value) return [];
   return goals.value.filter(
-    (goal) => goal.status === "active" && (goalStageIds.value[goal.id] ?? []).includes(currentStage.value!.id),
+    (goal) => goal.status === "active" && goal.stage_id === currentStage.value!.id,
   );
 });
 const stageTasks = computed(() => {
@@ -165,19 +170,6 @@ async function load(): Promise<void> {
     milestones.value = milestoneData.items;
     tasks.value = taskData.items;
 
-    const linkGroups = await Promise.all(
-      goalData.items.map((goal) =>
-        fetchGoalStages(projectId.value, goal.id)
-          .then((data) => data.items)
-          .catch(() => []),
-      ),
-    );
-    goalStageIds.value = Object.fromEntries(
-      linkGroups.map((links, index) => [
-        goalData.items[index]?.id ?? "",
-        links.map((link) => link.stage_id),
-      ]),
-    );
   } catch (cause: unknown) {
     error.value = describeError(cause);
   } finally {
@@ -213,9 +205,13 @@ onMounted(load);
 
       <LrCard padding="lg" class="outcome-card">
         <p class="outcome-kicker">项目最终成果</p>
-        <h2>{{ projectOutcome?.title ?? project.description ?? "还没有定义项目最终成果" }}</h2>
+        <h2>{{ projectOutcome?.title ?? "还没有定义项目最终成果" }}</h2>
         <p v-if="projectOutcome?.description" class="outcome-note">{{ projectOutcome.description }}</p>
-        <p class="outcome-meta">所有阶段目标都应服务于这个长期成果；阶段目标在「规划」中维护。</p>
+        <p v-if="projectOutcome?.targetAt" class="outcome-note">期望达成：{{ projectOutcome.targetAt.slice(0, 10) }}</p>
+        <p class="outcome-meta">
+          所有阶段目标都应服务于这个长期成果；阶段目标在「规划」中维护。
+          <RouterLink class="lr-link" :to="`/projects/${project.id}/settings#outcome`">去设置 →</RouterLink>
+        </p>
       </LrCard>
 
       <div class="overview-stats">

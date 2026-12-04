@@ -26,7 +26,8 @@ use crate::shared::{
 /// 以 `format!` 拼进语句后由 `AssertSqlSafe` 放行：拼接内容只有这个常量，
 /// 不含任何用户输入，绑定参数仍走 `$n` 占位。
 const PROJECT_COLUMNS: &str = r#"
-    id, name, description, theory_enabled, practice_enabled, project_type, status, importance_level,
+    id, name, description, outcome_title, outcome_description, outcome_target_at, weekly_min_minutes,
+    theory_enabled, practice_enabled, project_type, status, importance_level,
     importance_override_until, deadline_type, deadline_at,
     archived_at, reopened_at, created_at, updated_at
 "#;
@@ -44,13 +45,26 @@ pub async fn create(
     let project_type = payload.project_type.unwrap_or(ProjectType::Study);
     let deadline_type = payload.deadline_type.unwrap_or(DeadlineType::None);
     rules::ensure_deadline_pair(deadline_type, payload.deadline_at)?;
+    let weekly_min_minutes = payload.weekly_min_minutes.unwrap_or(0);
+    if !(0..=10080).contains(&weekly_min_minutes) {
+        return Err(AppError::Validation(
+            "每周最低学习投入必须在 0–10080 分钟之间".to_string(),
+        ));
+    }
+    if let Some(title) = payload.outcome_title.as_deref()
+        && title.trim().chars().count() > 300
+    {
+        return Err(AppError::Validation("项目最终成果标题过长".to_string()));
+    }
 
     let sql = format!(
         r#"
         INSERT INTO learning_projects (
             owner_id, name, description, project_type, status,
-            importance_level, importance_override_until, deadline_type, deadline_at
-        ) VALUES ($1, $2, $3, $4, 'draft', $5, $6, $7, $8)
+            importance_level, importance_override_until, deadline_type, deadline_at,
+            outcome_title, outcome_description, outcome_target_at, weekly_min_minutes,
+            theory_enabled, practice_enabled
+        ) VALUES ($1, $2, $3, $4, 'draft', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
         RETURNING {PROJECT_COLUMNS}
         "#
     );
@@ -66,6 +80,12 @@ pub async fn create(
         .bind(payload.importance_override_until)
         .bind(deadline_type.as_str())
         .bind(payload.deadline_at)
+        .bind(payload.outcome_title)
+        .bind(payload.outcome_description)
+        .bind(payload.outcome_target_at)
+        .bind(weekly_min_minutes)
+        .bind(payload.theory_enabled.unwrap_or(true))
+        .bind(payload.practice_enabled.unwrap_or(true))
         .fetch_one(&mut *tx)
         .await
         .map_err(|e| AppError::Internal(format!("insert project: {e}")))?;
@@ -311,6 +331,58 @@ pub async fn update(
         separated
             .push("deadline_at = ")
             .push_bind_unseparated(deadline_at);
+        touched = true;
+    }
+
+    if let Some(outcome_title) = payload.outcome_title {
+        if let Some(title) = outcome_title.as_deref()
+            && title.trim().chars().count() > 300
+        {
+            return Err(AppError::Validation("项目最终成果标题过长".to_string()));
+        }
+        separated
+            .push("outcome_title = ")
+            .push_bind_unseparated(outcome_title);
+        touched = true;
+    }
+
+    if let Some(outcome_description) = payload.outcome_description {
+        separated
+            .push("outcome_description = ")
+            .push_bind_unseparated(outcome_description);
+        touched = true;
+    }
+
+    if let Some(outcome_target_at) = payload.outcome_target_at {
+        separated
+            .push("outcome_target_at = ")
+            .push_bind_unseparated(outcome_target_at);
+        touched = true;
+    }
+
+    if let Some(weekly) = payload.weekly_min_minutes {
+        if !(0..=10080).contains(&weekly) {
+            return Err(AppError::Validation(
+                "每周最低学习投入必须在 0–10080 分钟之间".to_string(),
+            ));
+        }
+        separated
+            .push("weekly_min_minutes = ")
+            .push_bind_unseparated(weekly);
+        touched = true;
+    }
+
+    if let Some(theory_enabled) = payload.theory_enabled {
+        separated
+            .push("theory_enabled = ")
+            .push_bind_unseparated(theory_enabled);
+        touched = true;
+    }
+
+    if let Some(practice_enabled) = payload.practice_enabled {
+        separated
+            .push("practice_enabled = ")
+            .push_bind_unseparated(practice_enabled);
         touched = true;
     }
 

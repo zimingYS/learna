@@ -18,6 +18,10 @@ pub struct ProjectRow {
     pub id: Uuid,
     pub name: String,
     pub description: Option<String>,
+    pub outcome_title: Option<String>,
+    pub outcome_description: Option<String>,
+    pub outcome_target_at: Option<DateTime<Utc>>,
+    pub weekly_min_minutes: i32,
     pub theory_enabled: bool,
     pub practice_enabled: bool,
     pub project_type: String,
@@ -38,6 +42,10 @@ pub struct ProjectItem {
     pub id: Uuid,
     pub name: String,
     pub description: Option<String>,
+    pub outcome_title: Option<String>,
+    pub outcome_description: Option<String>,
+    pub outcome_target_at: Option<DateTime<Utc>>,
+    pub weekly_min_minutes: i32,
     pub theory_enabled: bool,
     pub practice_enabled: bool,
     pub project_type: ProjectType,
@@ -60,6 +68,10 @@ impl TryFrom<ProjectRow> for ProjectItem {
             id: row.id,
             name: row.name,
             description: row.description,
+            outcome_title: row.outcome_title,
+            outcome_description: row.outcome_description,
+            outcome_target_at: row.outcome_target_at,
+            weekly_min_minutes: row.weekly_min_minutes,
             theory_enabled: row.theory_enabled,
             practice_enabled: row.practice_enabled,
             project_type: ProjectType::parse(&row.project_type)?,
@@ -93,6 +105,12 @@ pub struct CreateProjectRequest {
     pub importance_override_until: Option<DateTime<Utc>>,
     pub deadline_type: Option<DeadlineType>,
     pub deadline_at: Option<DateTime<Utc>>,
+    pub outcome_title: Option<String>,
+    pub outcome_description: Option<String>,
+    pub outcome_target_at: Option<DateTime<Utc>>,
+    pub weekly_min_minutes: Option<i32>,
+    pub theory_enabled: Option<bool>,
+    pub practice_enabled: Option<bool>,
 }
 
 /// 部分更新请求。可空字段用 `Option<Option<T>>` 表达三态（ADR-002）。
@@ -108,6 +126,15 @@ pub struct UpdateProjectRequest {
     pub deadline_type: Option<DeadlineType>,
     #[serde(default, deserialize_with = "double_option")]
     pub deadline_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub outcome_title: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub outcome_description: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub outcome_target_at: Option<Option<DateTime<Utc>>>,
+    pub weekly_min_minutes: Option<i32>,
+    pub theory_enabled: Option<bool>,
+    pub practice_enabled: Option<bool>,
 }
 
 /// 列表查询参数

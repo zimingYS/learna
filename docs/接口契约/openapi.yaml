@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.19.0"
+  version: "2.20.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -6651,7 +6651,7 @@ components:
     ProjectItem:
       type: object
       description: 学习项目（ERD §5.1）；owner_id 不外露（隐含为当前用户）
-      required: [id, name, theory_enabled, practice_enabled, project_type, status, importance_level, deadline_type, created_at, updated_at]
+      required: [id, name, theory_enabled, practice_enabled, weekly_min_minutes, project_type, status, importance_level, deadline_type, created_at, updated_at]
       properties:
         id:
           type: string
@@ -6660,6 +6660,21 @@ components:
           type: string
         description:
           type: ["string", "null"]
+        outcome_title:
+          type: ["string", "null"]
+          description: 项目最终成果标题，横跨所有阶段的长期方向；与阶段目标不同层级
+        outcome_description:
+          type: ["string", "null"]
+          description: 项目最终成果说明或验收标准
+        outcome_target_at:
+          type: ["string", "null"]
+          format: date-time
+          description: 项目最终成果期望达成时间（与项目截止日期相互独立）
+        weekly_min_minutes:
+          type: integer
+          minimum: 0
+          maximum: 10080
+          description: 每周最低学习投入（分钟），0 表示不设最低投入
         theory_enabled:
           type: boolean
           description: 理论模块是否开启；关闭只停新增，不删除历史
@@ -6755,6 +6770,29 @@ components:
         deadline_at:
           type: string
           format: date-time
+        outcome_title:
+          type: string
+          maxLength: 300
+          description: 项目最终成果标题（可选）
+        outcome_description:
+          type: string
+          description: 项目最终成果说明（可选）
+        outcome_target_at:
+          type: string
+          format: date-time
+          description: 项目最终成果期望达成时间（可选）
+        weekly_min_minutes:
+          type: integer
+          minimum: 0
+          maximum: 10080
+          default: 0
+          description: 每周最低学习投入（分钟）
+        theory_enabled:
+          type: boolean
+          default: true
+        practice_enabled:
+          type: boolean
+          default: true
 
     UpdateProjectRequest:
       type: object
@@ -6767,6 +6805,23 @@ components:
           type: string
         description:
           type: ["string", "null"]
+        outcome_title:
+          type: ["string", "null"]
+          maxLength: 300
+          description: 三态更新；null 表示清空最终成果标题
+        outcome_description:
+          type: ["string", "null"]
+        outcome_target_at:
+          type: ["string", "null"]
+          format: date-time
+        weekly_min_minutes:
+          type: integer
+          minimum: 0
+          maximum: 10080
+        theory_enabled:
+          type: boolean
+        practice_enabled:
+          type: boolean
         project_type:
           $ref: "#/components/schemas/ProjectType"
         importance_level:
@@ -7194,6 +7249,10 @@ components:
           description: |
             上级目标（D-06 已决策：parent_goal_id 自引用，最多两层）。
             为空表示主目标；子目标必须挂在本项目的主目标下，不得跨项目或成环。
+        stage_id:
+          type: ["string", "null"]
+          format: uuid
+          description: 目标归属的唯一阶段；跨阶段长期方向应写在项目最终成果中
         title:
           type: string
         description:
@@ -7256,6 +7315,10 @@ components:
         parent_goal_id:
           type: ["string", "null"]
           format: uuid
+        stage_id:
+          type: ["string", "null"]
+          format: uuid
+          description: 归属阶段；必须是当前项目的阶段
         goal_type:
           $ref: "#/components/schemas/GoalType"
         target_at:
@@ -7275,6 +7338,10 @@ components:
         parent_goal_id:
           type: ["string", "null"]
           format: uuid
+        stage_id:
+          type: string
+          format: uuid
+          description: 变更归属阶段时必须属于当前项目；阶段目标不可清空阶段归属
         goal_type:
           $ref: "#/components/schemas/GoalType"
         target_at:

@@ -11,7 +11,7 @@ use crate::modules::roadmap::rules;
 use crate::shared::{AppError, AppResult, Contribution, GoalStatus, GoalType};
 
 const GOAL_COLUMNS: &str = r#"
-    id, project_id, parent_goal_id, title, description, goal_type, status,
+    id, project_id, parent_goal_id, stage_id, title, description, goal_type, status,
     target_at, created_at, updated_at
 "#;
 
@@ -107,8 +107,8 @@ pub async fn list(
 /// 层级约束（D-06）：`parent_goal_id` 为空即主目标，非空必须是同项目的主目标
 /// （即父行自身的 `parent_goal_id` 为 NULL），由此天然保证「上限两层」。
 ///
-/// 「每项目最多一个主目标」的**冲突处置**仍是待决策项（M04 §7）：
-/// 这里取保守语义——已有主目标时再建主目标返回 409，不静默降级既有数据。
+/// 阶段目标（`stage_id` 非空）按阶段分区，允许同一项目存在多个；
+/// 无阶段归属的项目级主目标仍保持「每项目最多一个」，冲突时返回 409。
 pub async fn create(
     pool: &PgPool,
     owner_id: Uuid,
@@ -119,17 +119,21 @@ pub async fn create(
 
     let title = rules::ensure_title("title", &payload.title, 200)?;
     let goal_type = payload.goal_type.unwrap_or(GoalType::Outcome);
+    if let Some(stage_id) = payload.stage_id {
+        ensure_stage(pool, project_id, stage_id).await?;
+    }
 
     match payload.parent_goal_id {
         Some(parent_id) => ensure_parent(pool, project_id, parent_id).await?,
-        None => ensure_single_primary(pool, project_id, None).await?,
+        None if payload.stage_id.is_none() => ensure_single_primary(pool, project_id, None).await?,
+        None => {}
     }
 
     let sql = format!(
         r#"
         INSERT INTO project_goals (
-            project_id, parent_goal_id, title, description, goal_type, status, target_at
-        ) VALUES ($1, $2, $3, $4, $5, 'active', $6)
+            project_id, parent_goal_id, stage_id, title, description, goal_type, status, target_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, 'active', $7)
         RETURNING {GOAL_COLUMNS}
         "#
     );
@@ -137,6 +141,7 @@ pub async fn create(
     let row = sqlx::query_as::<_, GoalRow>(sqlx::AssertSqlSafe(sql))
         .bind(project_id)
         .bind(payload.parent_goal_id)
+        .bind(payload.stage_id)
         .bind(title)
         .bind(payload.description)
         .bind(goal_type.as_str())
@@ -145,6 +150,23 @@ pub async fn create(
         .await?;
 
     GoalItem::try_from(row)
+}
+
+async fn ensure_stage(pool: &PgPool, project_id: Uuid, stage_id: Uuid) -> AppResult<()> {
+    let exists = sqlx::query_scalar::<_, i32>(
+        "SELECT 1 FROM stages s JOIN roadmaps r ON r.id = s.roadmap_id \
+         WHERE s.id = $1 AND r.project_id = $2",
+    )
+    .bind(stage_id)
+    .bind(project_id)
+    .fetch_optional(pool)
+    .await?
+    .is_some();
+
+    if !exists {
+        return Err(AppError::NotFound("阶段不存在".to_string()));
+    }
+    Ok(())
 }
 
 /// 父目标必须是同项目、且自身为主目标（子目标不得再有子目标）
@@ -287,8 +309,10 @@ pub async fn update(
                 ensure_no_children(pool, goal_id).await?;
             }
             None => {
-                // 提升为主目标：须保证项目内没有第二个主目标
-                ensure_single_primary(pool, project_id, Some(goal_id)).await?;
+                // 提升为主目标：仅当目标没有阶段归属时，才占用项目级主目标名额
+                if payload.stage_id.or(current.stage_id).is_none() {
+                    ensure_single_primary(pool, project_id, Some(goal_id)).await?;
+                }
             }
         }
         separated
@@ -308,6 +332,14 @@ pub async fn update(
         separated
             .push("target_at = ")
             .push_bind_unseparated(target_at);
+        touched = true;
+    }
+
+    if let Some(stage_id) = payload.stage_id {
+        ensure_stage(pool, project_id, stage_id).await?;
+        separated
+            .push("stage_id = ")
+            .push_bind_unseparated(stage_id);
         touched = true;
     }
 

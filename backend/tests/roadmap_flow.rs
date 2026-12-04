@@ -92,7 +92,7 @@ async fn goal_hierarchy_limits_to_two_levels(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
-    // 已有主目标时再建主目标 → 409（保守语义，冲突处置方式待决策）
+    // 已有无阶段的项目级主目标时，再建无阶段主目标 → 409
     let (status, _) = send_json::<Value>(
         &app,
         Method::POST,
@@ -102,6 +102,65 @@ async fn goal_hierarchy_limits_to_two_levels(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
+}
+
+/// 阶段目标按阶段分区：不同阶段可各自拥有主目标（`stage_id` 非空）。
+#[sqlx::test]
+async fn stage_goals_allow_multiple_roots_per_stage(pool: PgPool) {
+    let app = support::build_app(pool);
+    let token = register_user(&app, "stage-goals@example.com").await;
+    let pid = create_project(&app, &token, "阶段目标").await;
+    let (rid, _) = create_roadmap(&app, &token, &pid).await;
+    let stage_a = create_stage(&app, &token, &pid, &rid, "阶段 A").await;
+    let stage_b = create_stage(&app, &token, &pid, &rid, "阶段 B").await;
+
+    let goal_a = create_goal(
+        &app,
+        &token,
+        &pid,
+        json!({ "title": "阶段 A 目标", "stage_id": stage_a }),
+    )
+    .await;
+    let goal_b = create_goal(
+        &app,
+        &token,
+        &pid,
+        json!({ "title": "阶段 B 目标", "stage_id": stage_b }),
+    )
+    .await;
+
+    let (status, envelope) = send_json::<Value>(
+        &app,
+        Method::GET,
+        &format!("/api/v1/projects/{pid}/goals?page=1&page_size=50"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let items = envelope.data.unwrap()["items"].as_array().cloned().unwrap();
+    let stage_of = |id: &str| {
+        items.iter().find(|item| item["id"] == id).unwrap()["stage_id"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    assert_eq!(stage_of(&goal_a), stage_a);
+    assert_eq!(stage_of(&goal_b), stage_b);
+
+    // 跨项目的阶段不能作为归属阶段
+    let other_pid = create_project(&app, &token, "另一个项目").await;
+    let (other_rid, _) = create_roadmap(&app, &token, &other_pid).await;
+    let foreign_stage = create_stage(&app, &token, &other_pid, &other_rid, "外部阶段").await;
+    let (status, _) = send_json::<Value>(
+        &app,
+        Method::POST,
+        &format!("/api/v1/projects/{pid}/goals"),
+        Some(&token),
+        Some(json!({ "title": "跨项目阶段", "stage_id": foreign_stage })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 /// 两层上限的第二道防线：自身已有子目标时不允许再降为子目标。

@@ -22,6 +22,7 @@ pub struct GoalRow {
     pub id: Uuid,
     pub project_id: Uuid,
     pub parent_goal_id: Option<Uuid>,
+    pub stage_id: Option<Uuid>,
     pub title: String,
     pub description: Option<String>,
     pub goal_type: String,
@@ -37,6 +38,7 @@ pub struct GoalItem {
     pub id: Uuid,
     pub project_id: Uuid,
     pub parent_goal_id: Option<Uuid>,
+    pub stage_id: Option<Uuid>,
     pub title: String,
     pub description: Option<String>,
     pub goal_type: GoalType,
@@ -54,6 +56,7 @@ impl TryFrom<GoalRow> for GoalItem {
             id: row.id,
             project_id: row.project_id,
             parent_goal_id: row.parent_goal_id,
+            stage_id: row.stage_id,
             title: row.title,
             description: row.description,
             goal_type: GoalType::parse(&row.goal_type)?,
@@ -80,6 +83,7 @@ pub struct CreateGoalRequest {
     pub parent_goal_id: Option<Uuid>,
     pub goal_type: Option<GoalType>,
     pub target_at: Option<DateTime<Utc>>,
+    pub stage_id: Option<Uuid>,
 }
 
 /// 更新目标请求（三态语义）
@@ -94,6 +98,7 @@ pub struct UpdateGoalRequest {
     #[serde(default, deserialize_with = "double_option")]
     pub target_at: Option<Option<DateTime<Utc>>>,
     pub status: Option<GoalStatus>,
+    pub stage_id: Option<Uuid>,
 }
 
 /// 目标-阶段关联行
