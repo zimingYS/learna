@@ -34,18 +34,18 @@ import {lrToasts} from "./lrToast";
 }
 
 .lr-toast--success {
-  border-color: #b9d9c9;
+  border-color: var(--lr-success-soft);
   background: var(--lr-success-soft);
 }
 
 .lr-toast--error {
-  border-color: #e7c7c7;
+  border-color: var(--lr-danger-soft);
   background: var(--lr-danger-soft);
   color: var(--lr-danger);
 }
 
 .lr-toast--info {
-  border-color: #c4d7ea;
+  border-color: var(--lr-info-soft);
   background: var(--lr-info-soft);
 }
 </style>

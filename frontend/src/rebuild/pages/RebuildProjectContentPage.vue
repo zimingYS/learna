@@ -1,0 +1,143 @@
+<script setup lang="ts">
+import {computed, onMounted, ref} from "vue";
+import {useRoute} from "vue-router";
+import {attachContent, detachContent, fetchContents, fetchProjectContents, type ContentItem, type ProjectContentItem} from "../../api/contents";
+import {fetchProject, type ProjectItem} from "../../api/projects";
+import {describeError} from "../../api/http";
+import {formatDateTime} from "../../lib/datetime";
+import LrButton from "../components/LrButton.vue";
+import LrCard from "../components/LrCard.vue";
+import LrDialog from "../components/LrDialog.vue";
+import LrEmptyState from "../components/LrEmptyState.vue";
+import LrErrorState from "../components/LrErrorState.vue";
+import LrSelect from "../components/LrSelect.vue";
+import LrSkeleton from "../components/LrSkeleton.vue";
+import RebuildProjectHeader from "../components/RebuildProjectHeader.vue";
+import {showLrToast} from "../components/lrToast";
+
+const route = useRoute();
+const projectId = computed(() => String(route.params.projectId ?? ""));
+const project = ref<ProjectItem | null>(null);
+const relations = ref<ProjectContentItem[]>([]);
+const library = ref<ContentItem[]>([]);
+const loading = ref(true);
+const error = ref("");
+const attachOpen = ref(false);
+const attaching = ref(false);
+const selectedContentId = ref("");
+
+const contentById = computed(() => new Map(library.value.map((item) => [item.id, item])));
+const attachable = computed(() => {
+  const linked = new Set(relations.value.map((item) => item.content_id));
+  return library.value.filter((item) => !linked.has(item.id));
+});
+const attachOptions = computed(() => attachable.value.map((item) => ({value: item.id, label: item.title})));
+
+async function load(): Promise<void> {
+  loading.value = true;
+  error.value = "";
+  try {
+    const [projectData, relationData, libraryData] = await Promise.all([
+      fetchProject(projectId.value),
+      fetchProjectContents({project_id: projectId.value, page: 1, page_size: 100}),
+      fetchContents({page: 1, page_size: 100}),
+    ]);
+    project.value = projectData;
+    relations.value = relationData.items;
+    library.value = libraryData.items;
+  } catch (cause: unknown) {
+    error.value = describeError(cause);
+  } finally {
+    loading.value = false;
+  }
+}
+
+function openAttach(): void {
+  selectedContentId.value = attachable.value[0]?.id ?? "";
+  attachOpen.value = true;
+}
+
+async function submitAttach(): Promise<void> {
+  if (!selectedContentId.value || attaching.value) return;
+  attaching.value = true;
+  error.value = "";
+  try {
+    await attachContent({project_id: projectId.value, content_id: selectedContentId.value});
+    attachOpen.value = false;
+    await load();
+    showLrToast("已加入项目学习内容");
+  } catch (cause: unknown) {
+    error.value = describeError(cause);
+  } finally {
+    attaching.value = false;
+  }
+}
+
+async function removeRelation(relation: ProjectContentItem): Promise<void> {
+  try {
+    await detachContent(relation.id);
+    await load();
+    showLrToast("已从项目移除");
+  } catch (cause: unknown) {
+    error.value = describeError(cause);
+  }
+}
+
+onMounted(load);
+</script>
+
+<template>
+  <div class="lr-page">
+    <div v-if="loading" class="content-loading"><LrSkeleton :height="28" width="240px"/><LrSkeleton :height="180" width="100%"/></div>
+    <LrErrorState v-else-if="error && !project" :message="error" @retry="load"/>
+    <template v-else-if="project">
+      <RebuildProjectHeader :project="project" section="学习内容" description="项目需要掌握的知识点、技能点和资料。掌握情况在「掌握与复习」中评价。">
+        <template #actions><LrButton variant="primary" @click="openAttach">+ 添加内容</LrButton></template>
+      </RebuildProjectHeader>
+
+      <p v-if="error" class="content-error" role="alert">{{ error }}</p>
+
+      <LrCard padding="lg">
+        <div class="content-head"><h2>项目学习内容</h2><span class="lr-caption">{{ relations.length }} 项</span></div>
+        <LrEmptyState v-if="relations.length === 0" title="还没有项目学习内容" description="从知识库添加内容后，才能进行掌握度评价、练习和复习。">
+          <template #actions><LrButton variant="primary" :disabled="attachable.length === 0" @click="openAttach">从知识库添加</LrButton></template>
+        </LrEmptyState>
+        <ul v-else class="content-list">
+          <li v-for="relation in relations" :key="relation.id">
+            <span class="content-mark" aria-hidden="true"/>
+            <div class="content-copy">
+              <strong>{{ contentById.get(relation.content_id)?.title ?? "未命名内容" }}</strong>
+              <small>{{ contentById.get(relation.content_id)?.content_type ?? "内容" }} · {{ relation.current_status }} · 目标 L{{ relation.target_mastery_level ?? "—" }}</small>
+              <small>加入于 {{ formatDateTime(relation.linked_at).slice(0, 10) }}</small>
+            </div>
+            <button type="button" class="content-remove" @click="removeRelation(relation)">移除</button>
+          </li>
+        </ul>
+      </LrCard>
+
+      <LrDialog :open="attachOpen" title="添加学习内容" description="从知识库选择要加入当前项目的内容。" confirm-label="添加" :prevent-close="attaching" @close="attachOpen = false" @confirm="submitAttach">
+        <div class="attach-form">
+          <LrEmptyState v-if="attachOptions.length === 0" title="知识库没有可添加内容" description="先在「学习资产」中新建学习内容。" compact/>
+          <LrSelect v-else id="attach-content" v-model="selectedContentId" label="学习内容" :options="attachOptions"/>
+        </div>
+      </LrDialog>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.content-loading { display: flex; flex-direction: column; gap: 14px; }
+.content-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--lr-border-soft); }
+.content-head h2 { margin: 0; color: var(--lr-ink); font-family: var(--lr-font-display); font-size: 22px; font-weight: 800; }
+.content-list { display: flex; flex-direction: column; gap: 0; padding: 0; margin: 8px 0 0; list-style: none; }
+.content-list li { display: flex; align-items: flex-start; gap: 10px; padding: 12px 4px; border-bottom: 1px solid var(--lr-border-soft); }
+.content-list li:last-child { border-bottom: 0; }
+.content-mark { width: 10px; height: 10px; flex-shrink: 0; margin-top: 5px; border-radius: 50%; background: var(--lr-brand); }
+.content-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
+.content-copy strong { color: var(--lr-ink); font-size: 13px; font-weight: 700; }
+.content-copy small { color: var(--lr-ink-tertiary); font-size: 11px; }
+.content-remove { border: 0; background: transparent; color: var(--lr-ink-tertiary); font-size: 11px; cursor: pointer; }
+.content-remove:hover { color: var(--lr-danger); }
+.content-error { margin: 0; color: var(--lr-danger); font-size: 12px; }
+.attach-form { display: flex; flex-direction: column; gap: 12px; }
+</style>

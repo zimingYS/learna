@@ -304,6 +304,6 @@ onMounted(load);
 .mastery-rules span { color: var(--lr-ink-tertiary); font-size: 11.5px; }
 .settings-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .settings-test { margin: 12px 0 0; font-size: 12px; }
-.settings-test.is-ok { color: var(--lr-success, #1a7f37); }
+.settings-test.is-ok { color: var(--lr-success); }
 .settings-test.is-fail { color: var(--lr-danger); }
 </style>

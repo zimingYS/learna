@@ -60,7 +60,7 @@ withDefaults(
 }
 
 .lr-diff__column--suggested {
-  border-color: #b8d9c9;
+  border-color: var(--lr-success-soft);
   background: var(--lr-success-soft);
 }
 

@@ -16,11 +16,11 @@ import LrDialog from "../components/LrDialog.vue";
 import LrDrawer from "../components/LrDrawer.vue";
 import LrEmptyState from "../components/LrEmptyState.vue";
 import LrErrorState from "../components/LrErrorState.vue";
-import LrPageHeader from "../components/LrPageHeader.vue";
+import RebuildProjectHeader from "../components/RebuildProjectHeader.vue";
 import LrSkeleton from "../components/LrSkeleton.vue";
 import LrStatCard from "../components/LrStatCard.vue";
 import LrTimeline from "../components/LrTimeline.vue";
-import RebuildProjectTabs from "../components/RebuildProjectTabs.vue";
+import RebuildMasteryReviewNav from "../components/RebuildMasteryReviewNav.vue";
 
 type Row = {
   link: ProjectContentItem;
@@ -239,13 +239,12 @@ onMounted(load);
     </div>
     <LrErrorState v-else-if="error" :message="error" @retry="load"/>
     <template v-else-if="project">
-      <LrPageHeader eyebrow="项目学习反馈" title="掌握度" description="分析项目学习内容的掌握情况与薄弱项，而不是用任务完成率代替掌握度。">
+      <RebuildProjectHeader :project="project" section="掌握与复习" description="掌握度是实际掌握情况的分析记录，不是任务完成率。">
         <template #actions>
           <LrButton variant="secondary" @click="attachOpen = true">+ 添加内容</LrButton>
         </template>
-      </LrPageHeader>
-
-      <RebuildProjectTabs :project-id="project.id"/>
+      </RebuildProjectHeader>
+      <RebuildMasteryReviewNav :project-id="project.id"/>
 
       <div class="mastery-stats">
         <LrStatCard label="学习内容" :value="rows.length" hint="项目关联知识点与技能点"/>
@@ -363,7 +362,7 @@ onMounted(load);
 .distribution-track { overflow: hidden; height: 12px; flex: 1; border-radius: 99px; background: var(--lr-surface-muted); }
 .distribution-fill { display: block; height: 100%; border-radius: inherit; background: var(--lr-ink-tertiary); transition: width 0.3s ease; }
 .distribution-fill--1 { background: var(--lr-warning); }
-.distribution-fill--2 { background: #6b9bd2; }
+.distribution-fill--2 { background: var(--lr-info); }
 .distribution-fill--3 { background: var(--lr-brand); }
 .distribution-fill--4 { background: var(--lr-success); }
 .distribution-row strong { width: 26px; color: var(--lr-ink); font-size: 12px; font-weight: 500; text-align: right; }

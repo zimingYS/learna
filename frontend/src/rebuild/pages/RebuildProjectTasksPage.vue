@@ -15,10 +15,9 @@ import LrDialog from "../components/LrDialog.vue";
 import LrEmptyState from "../components/LrEmptyState.vue";
 import LrErrorState from "../components/LrErrorState.vue";
 import LrInput from "../components/LrInput.vue";
-import LrPageHeader from "../components/LrPageHeader.vue";
+import RebuildProjectHeader from "../components/RebuildProjectHeader.vue";
 import LrSelect from "../components/LrSelect.vue";
 import LrSkeleton from "../components/LrSkeleton.vue";
-import RebuildProjectTabs from "../components/RebuildProjectTabs.vue";
 import RebuildScheduleDialog from "../components/RebuildScheduleDialog.vue";
 import RebuildTaskCard from "../components/RebuildTaskCard.vue";
 import {showLrToast} from "../components/lrToast";
@@ -278,13 +277,16 @@ onMounted(async () => {
     </div>
     <LrErrorState v-else-if="error" :message="error" @retry="load"/>
     <template v-else-if="project">
-      <LrPageHeader eyebrow="项目任务" title="任务" description="管理当前项目的学习任务与执行计划。">
+      <RebuildProjectHeader
+        :project="project"
+        section="规划 · 任务"
+        description="任务属于规划体系；这里管理需要完成什么，具体哪天执行由学习执行与今日计划负责。"
+        :current-stage="stages.find((stage) => stage.status === 'active')?.name"
+      >
         <template #actions>
           <LrButton variant="primary" @click="openCreate">+ 新建任务</LrButton>
         </template>
-      </LrPageHeader>
-
-      <RebuildProjectTabs :project-id="project.id"/>
+      </RebuildProjectHeader>
 
       <div class="task-workspace">
         <LrCard padding="lg" class="task-panel">

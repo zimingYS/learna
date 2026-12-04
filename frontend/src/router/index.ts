@@ -38,6 +38,24 @@ const routes: RouteRecordRaw[] = [
         component: () => import("../rebuild/pages/RebuildProjectDetailPage.vue"),
       },
       {
+        path: "projects/:projectId/content",
+        name: "project-content",
+        meta: {title: "学习内容"},
+        component: () => import("../rebuild/pages/RebuildProjectContentPage.vue"),
+      },
+      {
+        path: "projects/:projectId/practice",
+        name: "project-practice",
+        meta: {title: "练习与成果"},
+        component: () => import("../rebuild/pages/RebuildProjectPracticePage.vue"),
+      },
+      {
+        path: "projects/:projectId/analysis",
+        name: "project-analysis",
+        meta: {title: "项目分析"},
+        component: () => import("../rebuild/pages/RebuildProjectAnalysisPage.vue"),
+      },
+      {
         path: "projects/:projectId/settings",
         name: "project-settings",
         meta: {title: "项目设置"},

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, onMounted, ref, watch} from "vue";
-import {RouterLink, useRoute, useRouter} from "vue-router";
+import {useRoute, useRouter} from "vue-router";
 import {fetchMilestones, fetchGoalStages, fetchGoals, fetchRoadmaps, fetchStages, fetchTasks, createGoal, updateGoal, deleteGoal, replaceGoalStages, createStage, updateStage, deleteStage, applyStageAction, createMilestone, updateMilestone, deleteMilestone, confirmRoadmap, createRoadmap, type GoalItem, type GoalType, type MilestoneItem, type MilestoneStatus, type RoadmapItem, type StageItem, type TaskAction} from "../../api/planning";
 import {fetchProject, type ProjectItem} from "../../api/projects";
 import {describeError} from "../../api/http";
@@ -12,7 +12,7 @@ import LrDialog from "../components/LrDialog.vue";
 import LrEmptyState from "../components/LrEmptyState.vue";
 import LrErrorState from "../components/LrErrorState.vue";
 import LrInput from "../components/LrInput.vue";
-import LrPageHeader from "../components/LrPageHeader.vue";
+import RebuildProjectHeader from "../components/RebuildProjectHeader.vue";
 import LrStatCard from "../components/LrStatCard.vue";
 
 type EditTarget =
@@ -63,6 +63,23 @@ const goalGroups = computed(() => [
 function stagesOfGoal(goalId: string): StageItem[] {
   const ids = new Set(goalStageIds.value[goalId] ?? []);
   return stages.value.filter((stage) => ids.has(stage.id));
+}
+
+function goalsForStage(stageId: string): GoalItem[] {
+  return goals.value.filter(
+    (goal) => goal.status === "active" && (goalStageIds.value[goal.id] ?? []).includes(stageId),
+  );
+}
+
+function openGoalForStage(stage: StageItem): void {
+  editTarget.value = {kind: "goal", item: null};
+  goalForm.value = {
+    title: "",
+    description: "",
+    goal_type: "performance",
+    target_at: "",
+    stage_ids: [stage.id],
+  };
 }
 
 const editTitle = computed(() => {
@@ -314,24 +331,18 @@ onMounted(load);
     </div>
     <LrErrorState v-else-if="error" :message="error" @retry="load"/>
     <template v-else-if="project">
-      <LrPageHeader :eyebrow="`${project.name} · 目标与阶段`" title="目标与阶段" :description="advancedMode ? '完整管理路线版本、阶段与里程碑。' : '先写下目标，再添加阶段；学习任务随时可以补充。'">
+      <RebuildProjectHeader
+        :project="project"
+        section="规划"
+        description="项目最终成果 → 阶段 → 阶段目标 → 里程碑 → 学习任务。"
+        :current-stage="sortedStages.find((stage) => stage.status === 'active')?.name"
+      >
         <template #actions>
           <LrButton size="sm" variant="secondary" @click="goCreateTask">+ 学习任务</LrButton>
           <LrButton size="sm" variant="ghost" @click="toggleAdvancedMode">{{ advancedMode ? "普通模式" : "高级模式" }}</LrButton>
-          <RouterLink class="lr-link" :to="`/projects/${project.id}`">← 返回概览</RouterLink>
         </template>
-      </LrPageHeader>
-      <p v-if="!advancedMode" class="mode-hint">普通模式只展示目标、阶段与任务；路线版本和里程碑可在「高级模式」中管理。</p>
-
-      <nav class="goals-tabs" aria-label="项目分区">
-        <RouterLink :to="`/projects/${project.id}`">概览</RouterLink>
-        <RouterLink :to="`/projects/${project.id}/goals`">目标与阶段</RouterLink>
-        <RouterLink :to="`/projects/${project.id}/tasks`">任务</RouterLink>
-        <RouterLink :to="`/projects/${project.id}/sessions`">学习记录</RouterLink>
-        <RouterLink :to="`/projects/${project.id}/mastery`">掌握度</RouterLink>
-        <RouterLink :to="`/projects/${project.id}/reviews`">复习</RouterLink>
-        <RouterLink :to="`/projects/${project.id}/ai-drafts`">AI 建议</RouterLink>
-      </nav>
+      </RebuildProjectHeader>
+      <p v-if="!advancedMode" class="mode-hint">阶段是目标的归属容器；普通模式隐藏路线版本与里程碑细节，可在「高级模式」中管理。</p>
 
       <div class="goal-stats">
         <LrStatCard label="目标总数" :value="goals.length" hint="当前项目全部目标"/>
@@ -409,7 +420,7 @@ onMounted(load);
 
       <LrCard padding="lg" class="stages-panel">
         <div class="section-head">
-          <div><h2>阶段推进</h2><p>阶段内显示任务和里程碑，完成情况直接反映在进度中。</p></div>
+          <div><h2>阶段规划</h2><p>阶段承载目标、里程碑与任务；按阶段推进整个项目。</p></div>
           <LrButton size="sm" variant="primary" @click="openStageDialogFromNormal">+ 新建阶段</LrButton>
         </div>
 
@@ -436,6 +447,21 @@ onMounted(load);
                 <span class="stage-progress"><span :style="{width: `${stageProgress(stage)}%`}"/></span>
                 <span class="lr-caption">{{ stageProgress(stage) }}%</span>
               </div>
+              <div class="stage-goals">
+                <div class="stage-goals-head">
+                  <span class="lr-caption">阶段目标 {{ goalsForStage(stage.id).length }}</span>
+                  <button v-if="selectedRoadmap?.status !== 'superseded'" class="text-action" type="button" @click="openGoalForStage(stage)">+ 添加目标</button>
+                </div>
+                <ul v-if="goalsForStage(stage.id).length > 0" class="stage-goal-list">
+                  <li v-for="goal in goalsForStage(stage.id)" :key="goal.id">
+                    <span class="stage-goal-dot" aria-hidden="true"/>
+                    <strong>{{ goal.title }}</strong>
+                    <span class="lr-caption">{{ GOAL_TYPE_LABELS[goal.goal_type] }}</span>
+                  </li>
+                </ul>
+                <p v-else class="lr-caption">这个阶段还没有目标，先定义本阶段要取得的能力或结果。</p>
+              </div>
+
               <div class="stage-task-list">
                 <div v-for="task in tasksOf(stage.id).slice(0, 5)" :key="task.id" class="stage-task-row">
                   <span :class="['task-status-dot', `task-status-dot--${task.status}`]" aria-hidden="true"/>
@@ -578,4 +604,13 @@ onMounted(load);
 .dialog-textarea:focus, .dialog-select:focus, .mini-select:focus, .roadmap-select:focus { border-color: var(--lr-brand); outline: none; box-shadow: 0 0 0 3px var(--lr-focus); }
 @media (max-width: 1000px) { .goals-columns { grid-template-columns: 1fr; } }
 @media (max-width: 700px) { .goal-item { flex-direction: column; } .goal-actions { justify-content: flex-start; } .stage-card { gap: 9px; } }
+
+.goals-page > .stages-panel { order: 1; }
+.goals-page > .goals-columns { order: 2; }
+.stage-goals { margin: 12px 0; padding: 10px 12px; border-radius: 14px; background: var(--lr-brand-soft); }
+.stage-goals-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.stage-goal-list { display: flex; flex-direction: column; gap: 5px; padding: 0; margin: 8px 0 0; list-style: none; }
+.stage-goal-list li { display: flex; align-items: center; gap: 8px; }
+.stage-goal-dot { width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; background: var(--lr-brand); }
+.stage-goal-list strong { flex: 1; color: var(--lr-ink); font-size: 12px; font-weight: 700; }
 </style>

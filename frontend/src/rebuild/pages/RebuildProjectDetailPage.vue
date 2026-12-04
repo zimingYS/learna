@@ -1,25 +1,41 @@
 <script setup lang="ts">
 import {computed, onMounted, ref} from "vue";
-import {RouterLink, useRoute} from "vue-router";
-import {fetchReviewLoad} from "../../api/analytics";
+import {useRoute, useRouter} from "vue-router";
+import {fetchProjectAnalysis, fetchReviewLoad, type ProjectAnalysisData} from "../../api/analytics";
 import {fetchProjectContents} from "../../api/contents";
+import {
+  fetchGoalStages,
+  fetchGoals,
+  fetchMilestones,
+  fetchRoadmaps,
+  fetchStages,
+  fetchTaskSummaries,
+  fetchTasks,
+  type GoalItem,
+  type MilestoneItem,
+  type RoadmapItem,
+  type StageItem,
+  type TaskItem,
+  type TaskSummaryItem,
+} from "../../api/planning";
 import {fetchProject, type ProjectItem} from "../../api/projects";
 import {fetchProposals} from "../../api/proposals";
 import {fetchScheduledActivities, type ScheduledActivity} from "../../api/schedule";
 import {fetchSessions, type SessionItem} from "../../api/sessions";
-import {fetchTaskSummaries, type TaskSummaryItem} from "../../api/planning";
 import {describeError} from "../../api/http";
 import {businessToday} from "../../lib/business-date";
 import {formatMinutes} from "../../views/schedule/schedule-rules";
-import {PROJECT_STATUS_LABELS, PROJECT_TYPE_LABELS} from "../../views/projects/project-rules";
+import {STAGE_STATUS_LABELS, TASK_STATUS_LABELS} from "../../views/planning/planning-rules";
+import LrBadge from "../components/LrBadge.vue";
+import LrButton from "../components/LrButton.vue";
 import LrCard from "../components/LrCard.vue";
 import LrEmptyState from "../components/LrEmptyState.vue";
 import LrErrorState from "../components/LrErrorState.vue";
-import LrPageHeader from "../components/LrPageHeader.vue";
 import LrSkeleton from "../components/LrSkeleton.vue";
-import LrStatCard from "../components/LrStatCard.vue";
+import RebuildProjectHeader from "../components/RebuildProjectHeader.vue";
 
 const route = useRoute();
+const router = useRouter();
 const projectId = computed(() => String(route.params.projectId ?? ""));
 const project = ref<ProjectItem | null>(null);
 const summary = ref<TaskSummaryItem | null>(null);
@@ -29,29 +45,89 @@ const overdue = ref(0);
 const drafts = ref(0);
 const todayActivities = ref<ScheduledActivity[]>([]);
 const sessions = ref<SessionItem[]>([]);
+const roadmaps = ref<RoadmapItem[]>([]);
+const stages = ref<StageItem[]>([]);
+const goals = ref<GoalItem[]>([]);
+const goalStageIds = ref<Record<string, string[]>>({});
+const milestones = ref<MilestoneItem[]>([]);
+const tasks = ref<TaskItem[]>([]);
+const analysis = ref<ProjectAnalysisData | null>(null);
 const loading = ref(true);
 const error = ref("");
 
-const tabs = computed(() => [
-  {to: `/projects/${projectId.value}`, label: "概览"},
-  {to: `/projects/${projectId.value}/goals`, label: "目标与阶段"},
-  {to: `/projects/${projectId.value}/tasks`, label: "任务"},
-  {to: `/projects/${projectId.value}/sessions`, label: "学习记录"},
-  {to: `/projects/${projectId.value}/mastery`, label: "掌握度"},
-  {to: `/projects/${projectId.value}/reviews`, label: "复习"},
-  {to: `/projects/${projectId.value}/ai-drafts`, label: "AI 建议"},
-]);
-
-const todayTasks = computed(() =>
-  todayActivities.value.filter((activity) => activity.status !== "cancelled"),
+const currentRoadmap = computed(() => roadmaps.value.find((item) => item.status === "active") ?? roadmaps.value[0] ?? null);
+const sortedStages = computed(() => [...stages.value].sort((left, right) => left.sequence_no - right.sequence_no));
+const currentStage = computed(() =>
+  sortedStages.value.find((stage) => stage.status === "active") ??
+  sortedStages.value.find((stage) => stage.status === "pending") ??
+  sortedStages.value.at(-1) ??
+  null,
 );
+const nextStage = computed(() => {
+  if (!currentStage.value) return null;
+  return sortedStages.value.find((stage) => stage.sequence_no > currentStage.value!.sequence_no && stage.status === "pending") ?? null;
+});
+const projectOutcome = computed(() =>
+  goals.value.find((goal) => goal.goal_type === "outcome" && goal.status === "active") ?? null,
+);
+const stageGoals = computed(() => {
+  if (!currentStage.value) return [];
+  return goals.value.filter(
+    (goal) => goal.status === "active" && (goalStageIds.value[goal.id] ?? []).includes(currentStage.value!.id),
+  );
+});
+const stageTasks = computed(() => {
+  if (!currentStage.value) return [];
+  return tasks.value.filter((task) => task.stage_id === currentStage.value!.id && task.status !== "cancelled");
+});
+const openStageTasks = computed(() => stageTasks.value.filter((task) => task.status !== "completed"));
+const stageMilestones = computed(() => {
+  if (!currentStage.value) return [];
+  return milestones.value.filter((item) => item.stage_id === currentStage.value!.id);
+});
+const stageProgress = computed(() => {
+  if (stageTasks.value.length === 0) return 0;
+  const done = stageTasks.value.filter((task) => task.status === "completed").length;
+  return Math.round((done / stageTasks.value.length) * 100);
+});
+const todayTasks = computed(() => todayActivities.value.filter((activity) => activity.status !== "cancelled"));
+const totalMinutes = computed(() => analysis.value?.summary.total_minutes ?? 0);
+const pendingMilestones = computed(() => stageMilestones.value.filter((item) => item.status !== "completed" && item.status !== "skipped").length);
+
+function taskTone(status: TaskItem["status"]): "neutral" | "info" | "success" | "warning" {
+  if (status === "completed") return "success";
+  if (status === "in_progress") return "info";
+  if (status === "blocked") return "warning";
+  return "neutral";
+}
+
+function openSchedule(): void {
+  void router.push(`/dashboard?schedule=task&project_id=${projectId.value}`);
+}
+
+function openExecution(taskId?: string): void {
+  const query = taskId ? `?task_id=${taskId}` : "";
+  void router.push(`/projects/${projectId.value}/execute${query}`);
+}
 
 async function load(): Promise<void> {
   loading.value = true;
   error.value = "";
   const today = businessToday();
+  const from = new Date(`${today}T00:00:00+08:00`);
+  from.setDate(from.getDate() - 29);
   try {
-    const [projectData, contentData, sessionData, reviewData, proposalData, summaryData, activityData] = await Promise.all([
+    const [
+      projectData,
+      contentData,
+      sessionData,
+      reviewData,
+      proposalData,
+      summaryData,
+      activityData,
+      roadmapData,
+      analysisData,
+    ] = await Promise.all([
       fetchProject(projectId.value),
       fetchProjectContents({project_id: projectId.value, page: 1, page_size: 1}),
       fetchSessions({page: 1, page_size: 5, primary_project_id: projectId.value}),
@@ -59,6 +135,8 @@ async function load(): Promise<void> {
       fetchProposals({project_id: projectId.value, status: "pending", page_size: 1}),
       fetchTaskSummaries([projectId.value]),
       fetchScheduledActivities({from: today, to: today, project_id: projectId.value}),
+      fetchRoadmaps(projectId.value, 1, 20),
+      fetchProjectAnalysis(projectId.value, {from: from.toISOString().slice(0, 10), to: today}),
     ]);
     project.value = projectData;
     contentsCount.value = contentData.total;
@@ -68,6 +146,38 @@ async function load(): Promise<void> {
     drafts.value = proposalData.total;
     summary.value = summaryData.items[0] ?? null;
     todayActivities.value = activityData.items;
+    roadmaps.value = roadmapData.items;
+    analysis.value = analysisData;
+
+    const roadmap = currentRoadmap.value;
+    if (!roadmap) {
+      stages.value = [];
+      return;
+    }
+    const [stageData, goalData, milestoneData, taskData] = await Promise.all([
+      fetchStages(projectId.value, roadmap.id),
+      fetchGoals(projectId.value, 1, 100),
+      fetchMilestones(projectId.value, {page: 1, page_size: 200}),
+      fetchTasks(projectId.value, {page: 1, page_size: 200}),
+    ]);
+    stages.value = stageData.items;
+    goals.value = goalData.items;
+    milestones.value = milestoneData.items;
+    tasks.value = taskData.items;
+
+    const linkGroups = await Promise.all(
+      goalData.items.map((goal) =>
+        fetchGoalStages(projectId.value, goal.id)
+          .then((data) => data.items)
+          .catch(() => []),
+      ),
+    );
+    goalStageIds.value = Object.fromEntries(
+      linkGroups.map((links, index) => [
+        goalData.items[index]?.id ?? "",
+        links.map((link) => link.stage_id),
+      ]),
+    );
   } catch (cause: unknown) {
     error.value = describeError(cause);
   } finally {
@@ -81,310 +191,192 @@ onMounted(load);
 <template>
   <div class="lr-page">
     <div v-if="loading" class="project-loading">
-      <LrSkeleton :height="22" width="220px"/>
-      <LrSkeleton :height="13" width="420px"/>
-      <LrSkeleton :height="38" width="100%"/>
-      <div class="lr-grid-3">
-        <LrSkeleton v-for="index in 4" :key="index" :height="102" width="100%"/>
-      </div>
+      <LrSkeleton :height="28" width="240px"/>
+      <LrSkeleton :height="120" width="100%"/>
+      <LrSkeleton :height="260" width="100%"/>
     </div>
-
-    <LrErrorState v-else-if="error" :message="error" @retry="load"/>
-
+    <LrErrorState v-else-if="error && !project" :message="error" @retry="load"/>
     <template v-else-if="project">
-      <LrPageHeader
-        :eyebrow="`${PROJECT_TYPE_LABELS[project.project_type]} · ${PROJECT_STATUS_LABELS[project.status]}`"
-        :title="project.name"
-        :description="project.description || '暂无项目目标描述。'"
+      <RebuildProjectHeader
+        :project="project"
+        section="概览"
+        description="从项目最终成果出发，推进当前阶段、阶段目标与下一步任务。"
+        :current-stage="currentStage?.name"
       >
         <template #actions>
-          <RouterLink class="project-action" :to="`/projects/${project.id}/settings`">项目设置</RouterLink>
-          <RouterLink class="project-action project-action--primary" :to="`/projects/${project.id}/execute`">开始学习</RouterLink>
+          <LrButton variant="secondary" @click="openSchedule">安排今日</LrButton>
+          <LrButton variant="primary" @click="openExecution()">开始学习</LrButton>
         </template>
-      </LrPageHeader>
+      </RebuildProjectHeader>
 
-      <nav class="project-tabs" aria-label="项目分区">
-        <RouterLink v-for="tab in tabs" :key="tab.to" :to="tab.to" exact-active-class="project-tab--active">
-          {{ tab.label }}
-        </RouterLink>
-      </nav>
+      <p v-if="error" class="overview-warning" role="alert">部分项目数据暂时不可用，已展示其余内容。</p>
 
-      <div class="project-stats">
-        <LrStatCard label="任务完成" :value="summary ? `${summary.done}/${summary.total}` : '0/0'" hint="本项目任务" />
-        <LrStatCard label="学习内容" :value="contentsCount" hint="项目关联内容" tone="info" />
-        <LrStatCard label="复习风险" :value="overdue" hint="逾期，不自动改期" :tone="overdue > 0 ? 'warning' : 'neutral'" />
-        <LrStatCard label="AI 待确认" :value="drafts" hint="草案需人工确认" :tone="drafts > 0 ? 'danger' : 'neutral'" />
-      </div>
-
-      <div class="project-detail-columns">
-        <LrCard padding="lg">
-          <div class="section-head">
-            <h2>今日任务</h2>
-            <RouterLink class="lr-link" :to="`/projects/${project.id}/tasks`">全部任务 →</RouterLink>
-          </div>
-          <p v-if="todayTasks.length === 0" class="lr-caption">今天还没有安排任务。 <RouterLink class="lr-link" to="/dashboard?schedule=task">去安排 →</RouterLink></p>
-          <ul v-else class="project-task-list">
-            <li v-for="activity in todayTasks" :key="activity.id">
-              <span class="task-dot" aria-hidden="true"/>
-              <div>
-                <strong>{{ activity.title || "学习任务" }}</strong>
-                <small>计划 {{ formatMinutes(activity.planned_minutes) }}</small>
-              </div>
-              <RouterLink class="lr-link" :to="`/projects/${project.id}/execute`">去学习</RouterLink>
-            </li>
-          </ul>
-        </LrCard>
-
-        <LrCard padding="lg">
-          <div class="section-head">
-            <h2>风险与复习</h2>
-            <RouterLink class="lr-link" :to="`/projects/${project.id}/reviews`">复习队列 →</RouterLink>
-          </div>
-          <div class="risk-row">
-            <div><strong>{{ overdue }}</strong><span>逾期复习</span></div>
-            <div><strong>{{ due }}</strong><span>今日到期</span></div>
-          </div>
-          <p class="lr-caption">逾期只生成重排建议，确认后才调整时间。</p>
-        </LrCard>
-      </div>
-
-      <LrCard padding="lg">
-        <div class="section-head">
-          <h2>最近学习活动</h2>
-          <span class="lr-caption">仅显示本项目主要学习记录</span>
-        </div>
-        <ul v-if="sessions.length > 0" class="activity-list">
-          <li v-for="session in sessions" :key="session.id">
-            <span class="activity-dot" aria-hidden="true"/>
-            <div>
-              <strong>{{ session.title || "学习活动" }}</strong>
-              <p>{{ session.started_at.slice(0, 10) }} · {{ formatMinutes(session.duration_minutes) }}</p>
-            </div>
-          </li>
-        </ul>
-        <LrEmptyState v-else title="本项目还没有学习记录" description="从学习执行页开始一次学习，完成后会在这里出现。" compact/>
+      <LrCard padding="lg" class="outcome-card">
+        <p class="outcome-kicker">项目最终成果</p>
+        <h2>{{ projectOutcome?.title ?? project.description ?? "还没有定义项目最终成果" }}</h2>
+        <p v-if="projectOutcome?.description" class="outcome-note">{{ projectOutcome.description }}</p>
+        <p class="outcome-meta">所有阶段目标都应服务于这个长期成果；阶段目标在「规划」中维护。</p>
       </LrCard>
+
+      <div class="overview-stats">
+        <LrCard padding="lg"><span>当前阶段</span><strong>{{ currentStage?.name ?? "未规划" }}</strong><small>{{ currentStage ? STAGE_STATUS_LABELS[currentStage.status] : "先创建阶段" }}</small></LrCard>
+        <LrCard padding="lg"><span>未完成任务</span><strong>{{ openStageTasks.length }}</strong><small>当前阶段</small></LrCard>
+        <LrCard padding="lg"><span>累计学习</span><strong>{{ formatMinutes(totalMinutes) }}</strong><small>近 30 天</small></LrCard>
+        <LrCard padding="lg"><span>复习风险</span><strong class="is-danger">{{ overdue }}</strong><small>{{ due }} 项今日到期</small></LrCard>
+      </div>
+
+      <div class="overview-columns">
+        <section class="overview-main">
+          <LrCard padding="lg" class="stage-card">
+            <div class="stage-head">
+              <div>
+                <p class="section-kicker">当前阶段</p>
+                <h2>{{ currentStage?.name ?? "还没有阶段" }}</h2>
+              </div>
+              <LrBadge :tone="currentStage?.status === 'active' ? 'success' : 'neutral'">
+                {{ currentStage ? STAGE_STATUS_LABELS[currentStage.status] : "未规划" }}
+              </LrBadge>
+            </div>
+
+            <div v-if="currentStage" class="stage-progress">
+              <div class="stage-progress__bar"><span :style="{width: `${stageProgress}%`}"/></div>
+              <span>{{ stageProgress }}% · {{ stageTasks.filter((task) => task.status === 'completed').length }}/{{ stageTasks.length }} 任务</span>
+            </div>
+
+            <LrEmptyState v-if="!currentStage" title="还没有阶段规划" description="在「规划」中创建第一个阶段，并把可执行目标放进阶段。">
+              <template #actions><LrButton variant="primary" @click="router.push(`/projects/${project.id}/goals`)">去规划</LrButton></template>
+            </LrEmptyState>
+
+            <template v-else>
+              <div class="subsection">
+                <div class="subsection-head"><h3>阶段目标</h3><RouterLink class="lr-link" :to="`/projects/${project.id}/goals`">管理目标 →</RouterLink></div>
+                <LrEmptyState v-if="stageGoals.length === 0" title="这个阶段还没有目标" description="阶段目标是这一阶段要取得的能力或结果。" compact/>
+                <ul v-else class="goal-list">
+                  <li v-for="goal in stageGoals" :key="goal.id">
+                    <span class="goal-dot" aria-hidden="true"/>
+                    <div><strong>{{ goal.title }}</strong><small v-if="goal.description">{{ goal.description }}</small></div>
+                    <LrBadge tone="neutral">{{ goal.status === "active" ? "进行中" : goal.status === "achieved" ? "已完成" : "已取消" }}</LrBadge>
+                  </li>
+                </ul>
+              </div>
+
+              <div class="subsection">
+                <div class="subsection-head"><h3>阶段里程碑</h3><span class="lr-caption">{{ pendingMilestones }} 项待完成</span></div>
+                <LrEmptyState v-if="stageMilestones.length === 0" title="暂无里程碑" description="里程碑用于标记阶段中的关键检查点。" compact/>
+                <ul v-else class="milestone-list">
+                  <li v-for="milestone in stageMilestones" :key="milestone.id">
+                    <span :class="['milestone-mark', {'is-done': milestone.status === 'completed'}]" aria-hidden="true"/>
+                    <strong>{{ milestone.title }}</strong>
+                    <span>{{ milestone.status }}</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div class="subsection">
+                <div class="subsection-head"><h3>阶段任务</h3><RouterLink class="lr-link" :to="`/projects/${project.id}/tasks`">查看全部任务 →</RouterLink></div>
+                <LrEmptyState v-if="openStageTasks.length === 0" title="当前阶段没有待完成任务" description="创建任务并安排到今日计划后开始学习。" compact/>
+                <ul v-else class="task-list">
+                  <li v-for="task in openStageTasks.slice(0, 5)" :key="task.id">
+                    <span class="task-priority">P{{ task.priority }}</span>
+                    <div><strong>{{ task.title }}</strong><small>{{ task.due_at ? `截止 ${task.due_at.slice(0, 10)}` : "未设截止时间" }} · {{ task.estimated_minutes ? formatMinutes(task.estimated_minutes) : "未估时" }}</small></div>
+                    <LrBadge :tone="taskTone(task.status)">{{ TASK_STATUS_LABELS[task.status] }}</LrBadge>
+                    <LrButton size="sm" variant="ghost" @click="openExecution(task.id)">去学习</LrButton>
+                  </li>
+                </ul>
+              </div>
+            </template>
+          </LrCard>
+
+          <LrCard v-if="nextStage" padding="lg" class="next-stage-card">
+            <p class="section-kicker">下一阶段</p>
+            <h2>{{ nextStage.name }}</h2>
+            <p class="lr-muted">当前阶段完成后进入。阶段目标与里程碑可在规划中提前准备。</p>
+            <RouterLink class="lr-link" :to="`/projects/${project.id}/goals`">查看规划 →</RouterLink>
+          </LrCard>
+        </section>
+
+        <aside class="overview-side">
+          <LrCard padding="lg">
+            <div class="subsection-head"><h2>今日安排</h2><LrButton size="sm" variant="secondary" @click="openSchedule">+ 安排</LrButton></div>
+            <ul v-if="todayTasks.length > 0" class="today-list">
+              <li v-for="activity in todayTasks" :key="activity.id">
+                <span class="today-dot" aria-hidden="true"/>
+                <div><strong>{{ activity.title || "计划任务" }}</strong><small>{{ activity.planned_minutes }} 分钟 · {{ activity.status }}</small></div>
+                <RouterLink class="lr-link" :to="`/projects/${project.id}/execute${activity.task_id ? `?task_id=${activity.task_id}` : ''}`">开始</RouterLink>
+              </li>
+            </ul>
+            <p v-else class="side-empty">今天还没有安排任务。安排一项任务后，学习执行会进入今日计划。</p>
+          </LrCard>
+
+          <LrCard padding="lg">
+            <h2>需要关注</h2>
+            <ul class="attention-list">
+              <li><strong>{{ overdue }}</strong><span>逾期复习</span><RouterLink class="lr-link" :to="`/projects/${project.id}/mastery`">处理 →</RouterLink></li>
+              <li><strong>{{ drafts }}</strong><span>AI 待确认提案</span><RouterLink class="lr-link" :to="`/projects/${project.id}/ai-drafts`">查看 →</RouterLink></li>
+              <li><strong>{{ pendingMilestones }}</strong><span>近期里程碑</span><RouterLink class="lr-link" :to="`/projects/${project.id}/goals`">查看 →</RouterLink></li>
+            </ul>
+          </LrCard>
+
+          <LrCard padding="lg">
+            <div class="subsection-head"><h2>最近学习</h2><RouterLink class="lr-link" :to="`/projects/${project.id}/execute`">去学习 →</RouterLink></div>
+            <ul v-if="sessions.length > 0" class="session-list">
+              <li v-for="session in sessions.slice(0, 3)" :key="session.id">
+                <strong>{{ session.title || "学习活动" }}</strong>
+                <small>{{ session.started_at.slice(0, 10) }} · {{ formatMinutes(session.duration_minutes) }}</small>
+              </li>
+            </ul>
+            <p v-else class="side-empty">完成一次学习后，这里会出现最近记录。</p>
+          </LrCard>
+        </aside>
+      </div>
     </template>
   </div>
 </template>
 
 <style scoped>
-.project-loading {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.project-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  padding: 4px;
-  border: 1px solid var(--lr-border-soft);
-  border-radius: var(--lr-radius-sm);
-  background: var(--lr-surface);
-}
-
-.project-tabs a {
-  padding: 7px 11px;
-  border-radius: 6px;
-  color: var(--lr-ink-secondary);
-  font-size: 12.5px;
-  text-decoration: none;
-}
-
-.project-tabs a:hover {
-  background: var(--lr-surface-muted);
-}
-
-.project-tabs a.project-tab--active {
-  background: var(--lr-brand-soft);
-  color: var(--lr-brand-strong);
-  font-weight: 500;
-}
-
-.project-stats {
-  display: grid;
-  gap: 16px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.project-action {
-  display: inline-flex;
-  min-height: 36px;
-  align-items: center;
-  padding: 0 12px;
-  border: 1px solid var(--lr-border);
-  border-radius: var(--lr-radius-sm);
-  background: var(--lr-surface);
-  color: var(--lr-ink-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.project-action:hover {
-  border-color: var(--lr-brand);
-  color: var(--lr-brand-strong);
-}
-
-.project-action--primary {
-  border-color: var(--lr-brand);
-  background: var(--lr-brand);
-  color: #fff;
-}
-
-.project-action--primary:hover {
-  background: var(--lr-brand-strong);
-  color: #fff;
-}
-
-.project-detail-columns {
-  display: grid;
-  align-items: start;
-  gap: 16px;
-  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.8fr);
-}
-
-.section-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.section-head h2 {
-  margin: 0;
-  color: var(--lr-ink);
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.project-task-list,
-.activity-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  padding: 0;
-  margin: 12px 0 0;
-  list-style: none;
-}
-
-.project-task-list li,
-.activity-list li {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  padding: 9px 0;
-  border-bottom: 1px solid var(--lr-border-soft);
-}
-
-.project-task-list li:last-child,
-.activity-list li:last-child {
-  border-bottom: 0;
-}
-
-.task-dot,
-.activity-dot {
-  width: 7px;
-  height: 7px;
-  flex-shrink: 0;
-  margin-top: 7px;
-  border-radius: 50%;
-  background: var(--lr-brand);
-}
-
-.project-task-list li > div,
-.activity-list li > div {
-  min-width: 0;
-  flex: 1;
-}
-
-.project-task-list strong,
-.activity-list strong {
-  display: block;
-  overflow: hidden;
-  color: var(--lr-ink);
-  font-size: 12.5px;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.project-task-list small,
-.activity-list p {
-  margin: 2px 0 0;
-  color: var(--lr-ink-tertiary);
-  font-size: 11px;
-}
-
-.project-task-list .lr-link {
-  flex-shrink: 0;
-}
-
-.risk-row {
-  display: flex;
-  gap: 24px;
-  margin-top: 14px;
-}
-
-.risk-row div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.risk-row strong {
-  color: var(--lr-ink);
-  font-size: 27px;
-  font-weight: 500;
-  line-height: 1;
-}
-
-.risk-row span {
-  color: var(--lr-ink-secondary);
-  font-size: 11px;
-}
-
-@media (max-width: 1000px) {
-  .project-stats {
-  display: grid;
-  gap: 16px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.project-action {
-  display: inline-flex;
-  min-height: 36px;
-  align-items: center;
-  padding: 0 12px;
-  border: 1px solid var(--lr-border);
-  border-radius: var(--lr-radius-sm);
-  background: var(--lr-surface);
-  color: var(--lr-ink-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.project-action:hover {
-  border-color: var(--lr-brand);
-  color: var(--lr-brand-strong);
-}
-
-.project-action--primary {
-  border-color: var(--lr-brand);
-  background: var(--lr-brand);
-  color: #fff;
-}
-
-.project-action--primary:hover {
-  background: var(--lr-brand-strong);
-  color: #fff;
-}
-
-.project-detail-columns {
-    grid-template-columns: 1fr;
-  }
-}
+.project-loading { display: flex; flex-direction: column; gap: 14px; }
+.overview-warning { margin: 0; color: var(--lr-warning); font-size: 12px; }
+.outcome-card { border-color: transparent; background: var(--lr-brand-soft); }
+.outcome-kicker { margin: 0 0 4px; color: var(--lr-brand-strong); font-size: 10px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
+.outcome-card h2 { margin: 0; color: var(--lr-ink); font-family: var(--lr-font-display); font-size: 26px; font-weight: 800; line-height: 1.2; }
+.outcome-note { margin: 6px 0 0; color: var(--lr-ink-secondary); font-size: 12.5px; }
+.outcome-meta { margin: 10px 0 0; color: var(--lr-ink-tertiary); font-size: 11px; }
+.overview-stats { display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.overview-stats .lr-card { display: flex; flex-direction: column; gap: 3px; }
+.overview-stats span { color: var(--lr-ink-tertiary); font-size: 10.5px; }
+.overview-stats strong { overflow: hidden; color: var(--lr-ink); font-family: var(--lr-font-display); font-size: 24px; font-weight: 800; line-height: 1.15; text-overflow: ellipsis; white-space: nowrap; }
+.overview-stats small { color: var(--lr-ink-tertiary); font-size: 10px; }
+.is-danger { color: var(--lr-danger) !important; }
+.overview-columns { display: grid; align-items: start; gap: 16px; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.8fr); }
+.overview-main, .overview-side { display: flex; flex-direction: column; gap: 16px; }
+.stage-head, .subsection-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.section-kicker { margin: 0 0 3px; color: var(--lr-accent); font-size: 10px; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; }
+.stage-card h2, .next-stage-card h2, .overview-side h2 { margin: 0; color: var(--lr-ink); font-family: var(--lr-font-display); font-size: 22px; font-weight: 800; }
+.stage-progress { display: flex; align-items: center; gap: 10px; margin: 14px 0; }
+.stage-progress__bar { height: 9px; flex: 1; overflow: hidden; border-radius: 999px; background: var(--lr-surface-muted); }
+.stage-progress__bar span { display: block; height: 100%; border-radius: 999px; background: var(--lr-brand); }
+.stage-progress > span { color: var(--lr-ink-tertiary); font-size: 10.5px; white-space: nowrap; }
+.subsection { margin-top: 20px; }
+.subsection-head h3 { margin: 0; color: var(--lr-ink); font-size: 13px; font-weight: 800; }
+.goal-list, .milestone-list, .task-list, .today-list, .attention-list, .session-list { display: flex; flex-direction: column; gap: 0; padding: 0; margin: 10px 0 0; list-style: none; }
+.goal-list li, .milestone-list li, .task-list li, .today-list li, .attention-list li, .session-list li { display: flex; align-items: flex-start; gap: 9px; padding: 9px 2px; border-bottom: 1px solid var(--lr-border-soft); }
+.goal-list li:last-child, .milestone-list li:last-child, .task-list li:last-child, .today-list li:last-child, .attention-list li:last-child, .session-list li:last-child { border-bottom: 0; }
+.goal-dot, .today-dot { width: 8px; height: 8px; flex-shrink: 0; margin-top: 5px; border-radius: 50%; background: var(--lr-brand); }
+.goal-list li > div, .today-list li > div { min-width: 0; flex: 1; }
+.goal-list strong, .task-list strong, .today-list strong, .session-list strong { display: block; color: var(--lr-ink); font-size: 12.5px; font-weight: 700; }
+.goal-list small, .task-list small, .today-list small, .session-list small { color: var(--lr-ink-tertiary); font-size: 10.5px; }
+.milestone-mark { width: 9px; height: 9px; flex-shrink: 0; margin-top: 4px; border: 2px solid var(--lr-brand); border-radius: 50%; }
+.milestone-mark.is-done { background: var(--lr-brand); }
+.milestone-list strong { flex: 1; color: var(--lr-ink); font-size: 12px; font-weight: 600; }
+.milestone-list span:last-child { color: var(--lr-ink-tertiary); font-size: 10.5px; }
+.task-priority { padding: 2px 7px; border-radius: 999px; background: var(--lr-accent-soft); color: var(--lr-accent-strong); font-size: 10px; font-weight: 800; }
+.task-list li > div { min-width: 0; flex: 1; }
+.next-stage-card { background: var(--lr-surface-muted); }
+.next-stage-card p { margin: 4px 0 8px; }
+.attention-list li { align-items: center; }
+.attention-list strong { width: 28px; color: var(--lr-ink); font-family: var(--lr-font-display); font-size: 22px; font-weight: 800; }
+.attention-list span { flex: 1; color: var(--lr-ink-secondary); font-size: 11.5px; }
+.side-empty { margin: 10px 0 0; color: var(--lr-ink-tertiary); font-size: 11.5px; line-height: 1.65; }
+@media (max-width: 1040px) { .overview-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .overview-columns { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .overview-stats { grid-template-columns: 1fr; } }
 </style>

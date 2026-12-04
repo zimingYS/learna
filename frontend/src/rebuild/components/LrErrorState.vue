@@ -33,7 +33,7 @@ const emit = defineEmits<{retry: []}>();
   justify-content: space-between;
   gap: 14px;
   padding: 12px 14px;
-  border: 1px solid #e7c7c7;
+  border: 1px solid var(--lr-danger-soft);
   border-radius: var(--lr-radius-sm);
   background: var(--lr-danger-soft);
 }

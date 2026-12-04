@@ -12,10 +12,9 @@ import LrCard from "../components/LrCard.vue";
 import LrEmptyState from "../components/LrEmptyState.vue";
 import LrErrorState from "../components/LrErrorState.vue";
 import LrInput from "../components/LrInput.vue";
-import LrPageHeader from "../components/LrPageHeader.vue";
+import RebuildProjectHeader from "../components/RebuildProjectHeader.vue";
 import LrSkeleton from "../components/LrSkeleton.vue";
 import LrStatCard from "../components/LrStatCard.vue";
-import RebuildProjectTabs from "../components/RebuildProjectTabs.vue";
 
 const route = useRoute();
 const projectId = computed(() => String(route.params.projectId ?? ""));
@@ -68,13 +67,11 @@ onMounted(load);
     <div v-if="loading" class="records-loading"><LrSkeleton :height="22" width="220px"/><LrSkeleton :height="120" width="100%"/><LrSkeleton :height="260" width="100%"/></div>
     <LrErrorState v-else-if="error" :message="error" @retry="load"/>
     <template v-else-if="project">
-      <LrPageHeader eyebrow="项目学习记录" title="学习记录" description="查看当前项目实际发生的学习行为、投入时间与学习成果。">
+      <RebuildProjectHeader :project="project" section="学习执行 · 学习记录" description="查看当前项目实际发生的学习行为、投入时间与学习成果。">
         <template #actions>
           <RouterLink class="lr-btn lr-btn--primary" :to="`/projects/${project.id}/execute`">记录一次学习</RouterLink>
         </template>
-      </LrPageHeader>
-
-      <RebuildProjectTabs :project-id="project.id"/>
+      </RebuildProjectHeader>
 
       <div class="record-stats">
         <LrStatCard label="学习记录" :value="sessions.length" hint="所选日期范围内的活动数"/>

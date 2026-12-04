@@ -21,7 +21,7 @@ withDefaults(
 <style scoped>
 .lr-skeleton {
   display: block;
-  background: linear-gradient(90deg, #eeece5 25%, #f7f5ef 37%, #eeece5 63%);
+  background: linear-gradient(90deg, var(--lr-surface-muted) 25%, #e6f6ee 37%, var(--lr-surface-muted) 63%);
   background-size: 400% 100%;
   animation: lr-skeleton-shimmer 1.4s ease infinite;
 }

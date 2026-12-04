@@ -4,7 +4,7 @@
 **Status:** Revised by `PRODUCT_BASELINE_V2.md` §5–§6 (2026-12-04)
 **Related:** `PRODUCT_INFORMATION_ARCHITECTURE_V2.md`, `PRODUCT_BASELINE_V2.md`
 
-> **2026-12-04 修订：** 普通模式不强制路线版本；阶段/里程碑/依赖为高级能力。8 个区域中“学习内容、练习与成果、项目分析”当前尚未落地，见基线 §5/§8。
+> **2026-12-04 修订：** 普通模式不强制路线版本；阶段/里程碑/依赖为高级能力。8 个区域已全部落地；阶段目标通过 `goal_stages` 组织在阶段内，数据库强制单阶段归属仍待 P1 改造。
 
 ---
 

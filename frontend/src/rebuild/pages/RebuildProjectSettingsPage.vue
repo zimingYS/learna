@@ -19,9 +19,8 @@ import LrButton from "../components/LrButton.vue";
 import LrCard from "../components/LrCard.vue";
 import LrErrorState from "../components/LrErrorState.vue";
 import LrInput from "../components/LrInput.vue";
-import LrPageHeader from "../components/LrPageHeader.vue";
+import RebuildProjectHeader from "../components/RebuildProjectHeader.vue";
 import LrSelect from "../components/LrSelect.vue";
-import RebuildProjectTabs from "../components/RebuildProjectTabs.vue";
 import {showLrToast} from "../components/lrToast";
 
 const route = useRoute();
@@ -211,13 +210,11 @@ onMounted(load);
     <LrErrorState v-if="error && !project" :message="error" @retry="load"/>
     <p v-if="loading" class="lr-caption">正在读取项目设置…</p>
     <template v-else-if="project">
-      <LrPageHeader eyebrow="项目设置" :title="project.name" description="管理项目基本信息、状态与复习策略。">
+      <RebuildProjectHeader :project="project" section="项目设置" description="管理项目资料、优先级、复习策略与生命周期；与全局账号设置严格分开。" hide-settings-link>
         <template #actions>
           <RouterLink class="lr-link" :to="`/projects/${project.id}`">返回项目 →</RouterLink>
         </template>
-      </LrPageHeader>
-
-      <RebuildProjectTabs :project-id="project.id"/>
+      </RebuildProjectHeader>
 
       <p v-if="error" class="settings-error" role="alert">{{ error }}</p>
 

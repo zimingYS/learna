@@ -117,7 +117,7 @@ function handleClick(event: MouseEvent): void {
 }
 
 .lr-btn--danger:hover:not(:disabled) {
-  background: #8e2626;
+  background: #991b1b;
 }
 
 .lr-btn:disabled {

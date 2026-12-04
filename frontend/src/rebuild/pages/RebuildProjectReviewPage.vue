@@ -16,10 +16,10 @@ import LrDrawer from "../components/LrDrawer.vue";
 import LrEmptyState from "../components/LrEmptyState.vue";
 import LrErrorState from "../components/LrErrorState.vue";
 import LrInput from "../components/LrInput.vue";
-import LrPageHeader from "../components/LrPageHeader.vue";
+import RebuildProjectHeader from "../components/RebuildProjectHeader.vue";
 import LrSkeleton from "../components/LrSkeleton.vue";
 import LrStatCard from "../components/LrStatCard.vue";
-import RebuildProjectTabs from "../components/RebuildProjectTabs.vue";
+import RebuildMasteryReviewNav from "../components/RebuildMasteryReviewNav.vue";
 
 type QueueTab = "pending" | "upcoming" | "records";
 type RecordRow = {record: ReviewRecord; item: ReviewItem};
@@ -191,15 +191,14 @@ onMounted(load);
     <div v-if="loading" class="review-loading"><LrSkeleton :height="22" width="200px"/><LrSkeleton :height="100" width="100%"/><LrSkeleton :height="280" width="100%"/></div>
     <LrErrorState v-else-if="error" :message="error" @retry="load"/>
     <template v-else-if="project">
-      <LrPageHeader eyebrow="项目学习反馈" title="复习" description="管理当前项目的复习计划与学习巩固。">
+      <RebuildProjectHeader :project="project" section="掌握与复习 · 复习" description="管理当前项目的复习队列与学习巩固。">
         <template #actions>
           <RouterLink class="review-header-link" to="/reviews">全局复习中心</RouterLink>
           <RouterLink class="review-header-link" :to="`/projects/${projectId}/settings#review`">复习设置</RouterLink>
           <LrButton variant="secondary" @click="tab = 'records'">复习记录</LrButton>
         </template>
-      </LrPageHeader>
-
-      <RebuildProjectTabs :project-id="project.id"/>
+      </RebuildProjectHeader>
+      <RebuildMasteryReviewNav :project-id="project.id"/>
 
       <div class="review-stats">
         <LrStatCard label="今日待复习" :value="todayItems.length" hint="计划日期为今天"/>
