@@ -90,14 +90,14 @@ onBeforeUnmount(() => window.removeEventListener("keydown", handleKeydown));
 .lr-drawer__head h2 {
   margin: 0;
   color: var(--lr-ink);
-  font-size: 19px;
-  font-weight: 500;
+  font-size: var(--lr-text-lg);
+  font-weight: 700;
 }
 
 .lr-drawer__head p {
   margin: 5px 0 0;
   color: var(--lr-ink-secondary);
-  font-size: 12px;
+  font-size: var(--lr-text-sm);
 }
 
 .lr-drawer__close {
@@ -107,7 +107,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", handleKeydown));
   border-radius: 6px;
   background: transparent;
   color: var(--lr-ink-secondary);
-  font-size: 20px;
+  font-size: var(--lr-text-lg);
   cursor: pointer;
 }
 

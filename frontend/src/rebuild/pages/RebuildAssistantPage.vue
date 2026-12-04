@@ -253,8 +253,8 @@ onMounted(loadConversations);
 .section-title-row h2 {
   margin: 0;
   color: var(--lr-ink);
-  font-size: 14px;
-  font-weight: 500;
+  font-size: var(--lr-text-base);
+  font-weight: 700;
 }
 
 .conv-list {
@@ -297,14 +297,14 @@ onMounted(loadConversations);
 .conv-title {
   overflow: hidden;
   color: var(--lr-ink);
-  font-size: 12.5px;
+  font-size: var(--lr-text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .conv-meta {
   color: var(--lr-ink-tertiary);
-  font-size: 10.5px;
+  font-size: var(--lr-text-xs);
 }
 
 .conv-delete {
@@ -315,7 +315,7 @@ onMounted(loadConversations);
   border-radius: 5px;
   background: transparent;
   color: var(--lr-ink-tertiary);
-  font-size: 14px;
+  font-size: var(--lr-text-base);
   line-height: 1;
   cursor: pointer;
 }
@@ -345,7 +345,7 @@ onMounted(loadConversations);
   max-width: 78%;
   padding: 10px 12px;
   border-radius: 12px;
-  font-size: 12.5px;
+  font-size: var(--lr-text-sm);
   line-height: 1.65;
   white-space: pre-wrap;
   word-break: break-word;
@@ -354,7 +354,7 @@ onMounted(loadConversations);
 .bubble--user {
   align-self: flex-end;
   background: var(--lr-brand);
-  color: #fff;
+  color: var(--lr-on-accent);
 }
 
 .bubble--assistant {
@@ -370,7 +370,7 @@ onMounted(loadConversations);
 .chat-error {
   margin: 0 0 8px;
   color: var(--lr-danger);
-  font-size: 11px;
+  font-size: var(--lr-text-xs);
 }
 
 .composer {
@@ -391,7 +391,7 @@ onMounted(loadConversations);
   background: var(--lr-surface);
   color: var(--lr-ink);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--lr-text-base);
   resize: vertical;
 }
 

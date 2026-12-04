@@ -97,11 +97,11 @@ onMounted(load);
 <style scoped>
 .practice-loading { display: flex; flex-direction: column; gap: 14px; }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--lr-border-soft); }
-.section-head h2 { margin: 0; color: var(--lr-ink); font-family: var(--lr-font-display); font-size: 22px; font-weight: 800; }
+.section-head h2 { margin: 0; color: var(--lr-ink); font-family: var(--lr-font-display); font-size: var(--lr-text-xl); font-weight: 800; }
 .practice-list { display: flex; flex-direction: column; gap: 0; padding: 0; margin: 8px 0 0; list-style: none; }
 .practice-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; padding: 11px 4px; border-bottom: 1px solid var(--lr-border-soft); }
 .practice-list li:last-child { border-bottom: 0; }
-.practice-badge { padding: 2px 8px; border-radius: 999px; background: var(--lr-brand-soft); color: var(--lr-brand-strong); font-size: 10px; font-weight: 700; }
-.practice-list strong { flex: 1; color: var(--lr-ink); font-size: 12.5px; font-weight: 700; }
-.practice-list small { width: 100%; color: var(--lr-ink-tertiary); font-size: 10.5px; }
+.practice-badge { padding: 2px 8px; border-radius: 999px; background: var(--lr-brand-soft); color: var(--lr-brand-strong); font-size: var(--lr-text-xs); font-weight: 700; }
+.practice-list strong { flex: 1; color: var(--lr-ink); font-size: var(--lr-text-sm); font-weight: 700; }
+.practice-list small { width: 100%; color: var(--lr-ink-tertiary); font-size: var(--lr-text-xs); }
 </style>

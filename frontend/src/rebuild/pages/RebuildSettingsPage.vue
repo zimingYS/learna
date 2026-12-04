@@ -294,16 +294,16 @@ onMounted(load);
 </template>
 
 <style scoped>
-.lr-card h2 { margin: 0 0 10px; color: var(--lr-ink); font-size: 15px; font-weight: 500; }
+.lr-card h2 { margin: 0 0 10px; color: var(--lr-ink); font-size: var(--lr-text-md); font-weight: 700; }
 .settings-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .settings-head h2 { margin: 0 0 10px; }
 .settings-form { display: grid; gap: 12px; margin-top: 16px; }
 .mastery-rules { display: flex; flex-direction: column; gap: 6px; padding: 0; margin: 10px 0 0; list-style: none; }
 .mastery-rules li { display: flex; align-items: baseline; gap: 10px; }
-.mastery-rules strong { width: 92px; flex-shrink: 0; color: var(--lr-ink); font-size: 12px; font-weight: 500; }
-.mastery-rules span { color: var(--lr-ink-tertiary); font-size: 11.5px; }
+.mastery-rules strong { width: 92px; flex-shrink: 0; color: var(--lr-ink); font-size: var(--lr-text-sm); font-weight: 500; }
+.mastery-rules span { color: var(--lr-ink-tertiary); font-size: var(--lr-text-xs); }
 .settings-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.settings-test { margin: 12px 0 0; font-size: 12px; }
+.settings-test { margin: 12px 0 0; font-size: var(--lr-text-sm); }
 .settings-test.is-ok { color: var(--lr-success); }
 .settings-test.is-fail { color: var(--lr-danger); }
 </style>

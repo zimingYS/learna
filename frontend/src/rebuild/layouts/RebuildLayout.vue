@@ -261,7 +261,7 @@ function handleEscape(event: KeyboardEvent): void {
   padding: 20px 14px;
 
   border-right: 1px solid var(--lr-border-soft);
-  background: #f3fbf7;
+  background: var(--lr-surface-muted);
   transition: width 0.18s ease;
 }
 
@@ -344,7 +344,7 @@ function handleEscape(event: KeyboardEvent): void {
   justify-content: center;
   border-radius: 10px;
   background: var(--lr-brand);
-  color: #fff;
+  color: var(--lr-on-accent);
 }
 
 .lr-brand__mark::after {
@@ -365,7 +365,7 @@ function handleEscape(event: KeyboardEvent): void {
 }
 
 .lr-brand__name {
-  font-size: 18px;
+  font-size: var(--lr-text-lg);
   font-weight: 500;
 }
 
@@ -386,7 +386,7 @@ function handleEscape(event: KeyboardEvent): void {
   border-radius: var(--lr-radius-sm);
 
   color: var(--lr-ink-secondary);
-  font-size: 13px;
+  font-size: var(--lr-text-base);
   text-decoration: none;
   transition: background-color 0.16s ease, color 0.16s ease;
 }
@@ -404,7 +404,7 @@ function handleEscape(event: KeyboardEvent): void {
 .lr-nav-section {
   margin: 12px 10px 4px;
   color: var(--lr-ink-tertiary);
-  font-size: 10px;
+  font-size: var(--lr-text-xs);
   letter-spacing: 0.04em;
 }
 
@@ -414,7 +414,7 @@ function handleEscape(event: KeyboardEvent): void {
 
 .lr-sidebar__nav a:hover {
   border-radius: 999px;
-  background: #e9f7f0;
+  background: var(--lr-brand-soft);
   color: var(--lr-ink);
 }
 
@@ -434,7 +434,7 @@ function handleEscape(event: KeyboardEvent): void {
 .lr-sidebar__hint {
   margin: auto 8px 0;
   color: var(--lr-ink-tertiary);
-  font-size: 10.5px;
+  font-size: var(--lr-text-xs);
 }
 
 .lr-main {
@@ -482,7 +482,7 @@ function handleEscape(event: KeyboardEvent): void {
   border-radius: var(--lr-radius-pill);
 
   color: var(--lr-ink-secondary);
-  font-size: 10.5px;
+  font-size: var(--lr-text-xs);
   white-space: nowrap;
 }
 
@@ -561,15 +561,15 @@ function handleEscape(event: KeyboardEvent): void {
   justify-content: center;
   border-radius: 50%;
   background: var(--lr-brand);
-  color: #fff;
-  font-size: 11px;
+  color: var(--lr-on-accent);
+  font-size: var(--lr-text-xs);
   font-weight: 500;
 }
 
 .lr-user__name {
   max-width: 110px;
   overflow: hidden;
-  font-size: 11.5px;
+  font-size: var(--lr-text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -602,7 +602,7 @@ function handleEscape(event: KeyboardEvent): void {
   background: transparent;
   color: var(--lr-ink-secondary);
 
-  font-size: 12px;
+  font-size: var(--lr-text-sm);
   text-align: left;
   text-decoration: none;
   cursor: pointer;
@@ -683,7 +683,7 @@ function handleEscape(event: KeyboardEvent): void {
     gap: 2px;
 
     color: var(--lr-ink-tertiary);
-    font-size: 10px;
+    font-size: var(--lr-text-xs);
     text-decoration: none;
   }
 

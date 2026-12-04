@@ -157,13 +157,13 @@ watch(
 .group-head h2 {
   margin: 0;
   color: var(--lr-ink);
-  font-size: 14px;
-  font-weight: 500;
+  font-size: var(--lr-text-base);
+  font-weight: 700;
 }
 
 .group-head span {
   color: var(--lr-ink-tertiary);
-  font-size: 11px;
+  font-size: var(--lr-text-xs);
 }
 
 .result-list {
@@ -196,7 +196,7 @@ watch(
   border-radius: 4px;
   background: var(--lr-brand-soft);
   color: var(--lr-brand-strong);
-  font-size: 10px;
+  font-size: var(--lr-text-xs);
 }
 
 .result-copy {
@@ -210,7 +210,7 @@ watch(
 .result-copy strong {
   overflow: hidden;
   color: var(--lr-ink);
-  font-size: 12.5px;
+  font-size: var(--lr-text-sm);
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -218,7 +218,7 @@ watch(
 
 .result-copy small {
   color: var(--lr-ink-tertiary);
-  font-size: 11px;
+  font-size: var(--lr-text-xs);
 }
 
 .result-project {

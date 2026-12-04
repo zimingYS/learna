@@ -178,7 +178,7 @@ onMounted(load);
 .todo-error {
   margin: 0;
   color: var(--lr-danger);
-  font-size: 11px;
+  font-size: var(--lr-text-xs);
 }
 
 .todo-loading {
@@ -227,8 +227,8 @@ onMounted(load);
   width: 8px;
   height: 4px;
   margin: 3px auto 0;
-  border-bottom: 1.5px solid #fff;
-  border-left: 1.5px solid #fff;
+  border-bottom: 1.5px solid var(--lr-on-accent);
+  border-left: 1.5px solid var(--lr-on-accent);
   content: "";
   transform: rotate(-45deg);
 }
@@ -243,7 +243,7 @@ onMounted(load);
 
 .todo-title {
   color: var(--lr-ink);
-  font-size: 12.5px;
+  font-size: var(--lr-text-sm);
   font-weight: 500;
   word-break: break-word;
 }
@@ -255,13 +255,13 @@ onMounted(load);
 
 .todo-note {
   color: var(--lr-ink-secondary);
-  font-size: 11px;
+  font-size: var(--lr-text-xs);
   word-break: break-word;
 }
 
 .todo-meta {
   color: var(--lr-ink-tertiary);
-  font-size: 10.5px;
+  font-size: var(--lr-text-xs);
 }
 
 .todo-remove {
@@ -270,7 +270,7 @@ onMounted(load);
   border: 0;
   background: transparent;
   color: var(--lr-ink-tertiary);
-  font-size: 11px;
+  font-size: var(--lr-text-xs);
   cursor: pointer;
 }
 

@@ -38,7 +38,7 @@ withDefaults(
 .lr-timeline__empty {
   margin: 0;
   color: var(--lr-ink-tertiary);
-  font-size: 12px;
+  font-size: var(--lr-text-sm);
 }
 
 .lr-timeline ol {
@@ -105,19 +105,19 @@ withDefaults(
 
 .lr-timeline__head strong {
   color: var(--lr-ink);
-  font-size: 12.5px;
+  font-size: var(--lr-text-sm);
   font-weight: 500;
 }
 
 .lr-timeline__head time {
   color: var(--lr-ink-tertiary);
-  font-size: 11px;
+  font-size: var(--lr-text-xs);
 }
 
 .lr-timeline__body p {
   margin: 3px 0 0;
   color: var(--lr-ink-secondary);
-  font-size: 12px;
+  font-size: var(--lr-text-sm);
   line-height: 1.55;
 }
 </style>

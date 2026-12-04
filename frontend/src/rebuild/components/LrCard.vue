@@ -22,24 +22,20 @@ withDefaults(
   box-shadow: var(--lr-shadow-sm);
 }
 
-.lr-card--lg {
-  padding: 24px;
-}
-
 .lr-card--none {
   padding: 0;
 }
 
 .lr-card--sm {
-  padding: 12px 14px;
+  padding: 12px 16px;
 }
 
 .lr-card--md {
-  padding: 16px 18px;
+  padding: 16px 20px;
 }
 
 .lr-card--lg {
-  padding: 22px 24px;
+  padding: 24px;
 }
 
 .lr-card--muted {

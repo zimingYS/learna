@@ -38,7 +38,7 @@ withDefaults(
 .lr-diff__target {
   margin: 0;
   color: var(--lr-ink-tertiary);
-  font-size: 11.5px;
+  font-size: var(--lr-text-xs);
 }
 
 .lr-diff__columns {
@@ -66,13 +66,13 @@ withDefaults(
 
 .lr-diff__label {
   color: var(--lr-ink-tertiary);
-  font-size: 10.5px;
+  font-size: var(--lr-text-xs);
 }
 
 .lr-diff__column strong {
   overflow-wrap: anywhere;
   color: var(--lr-ink);
-  font-size: 13px;
+  font-size: var(--lr-text-base);
   font-weight: 500;
 }
 
@@ -83,7 +83,7 @@ withDefaults(
 .lr-diff__reason {
   margin: 0;
   color: var(--lr-ink-secondary);
-  font-size: 12px;
+  font-size: var(--lr-text-sm);
   line-height: 1.55;
 }
 </style>

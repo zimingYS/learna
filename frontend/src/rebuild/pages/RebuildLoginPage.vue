@@ -100,7 +100,7 @@ onMounted(() => {
   gap: 8px;
   margin-bottom: 28px;
   color: var(--lr-ink);
-  font-size: 18px;
+  font-size: var(--lr-text-lg);
   font-weight: 500;
 }
 
@@ -112,7 +112,7 @@ onMounted(() => {
   justify-content: center;
   border-radius: 9px;
   background: var(--lr-brand);
-  color: #fff;
+  color: var(--lr-on-accent);
 }
 
 .login-mark svg {
@@ -123,14 +123,14 @@ onMounted(() => {
 .login-card h1 {
   margin: 0;
   color: var(--lr-ink);
-  font-size: 24px;
+  font-size: var(--lr-text-xl);
   font-weight: 500;
 }
 
 .login-copy {
   margin: 8px 0 24px;
   color: var(--lr-ink-secondary);
-  font-size: 13px;
+  font-size: var(--lr-text-base);
   line-height: 1.65;
 }
 
@@ -143,7 +143,7 @@ onMounted(() => {
 .login-error {
   margin: 0;
   color: var(--lr-danger);
-  font-size: 12px;
+  font-size: var(--lr-text-sm);
 }
 
 .login-toggle {
@@ -152,7 +152,7 @@ onMounted(() => {
   border: 0;
   background: transparent;
   color: var(--lr-brand-strong);
-  font-size: 12.5px;
+  font-size: var(--lr-text-sm);
   cursor: pointer;
 }
 </style>

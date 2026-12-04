@@ -170,8 +170,8 @@ const timeline = [
 .lr-card h2 {
   margin: 0 0 10px;
   color: var(--lr-ink);
-  font-size: 14px;
-  font-weight: 500;
+  font-size: var(--lr-text-base);
+  font-weight: 700;
 }
 
 .preview-head h2 {

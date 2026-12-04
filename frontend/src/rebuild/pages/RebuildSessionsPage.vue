@@ -134,16 +134,16 @@ onMounted(() => {
 .filters > :first-child { min-width: 180px; }
 .sessions-loading { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
 .group-head { display: flex; align-items: baseline; justify-content: space-between; padding-bottom: 6px; border-bottom: 1px solid var(--lr-border-soft); }
-.group-head h2 { margin: 0; color: var(--lr-ink); font-size: 14px; font-weight: 500; }
-.group-head span { color: var(--lr-ink-tertiary); font-size: 11px; }
+.group-head h2 { margin: 0; color: var(--lr-ink); font-size: var(--lr-text-base); font-weight: 700; }
+.group-head span { color: var(--lr-ink-tertiary); font-size: var(--lr-text-xs); }
 .session-list { padding: 0; margin: 8px 0 0; list-style: none; }
 .session-item { display: flex; width: 100%; align-items: baseline; gap: 12px; padding: 10px 6px; border: 0; border-bottom: 1px solid var(--lr-border-soft); background: transparent; text-align: left; cursor: pointer; }
 .session-item:hover { background: var(--lr-surface-muted); }
-.session-date { flex-shrink: 0; width: 84px; color: var(--lr-ink-tertiary); font-size: 11px; }
+.session-date { flex-shrink: 0; width: 84px; color: var(--lr-ink-tertiary); font-size: var(--lr-text-xs); }
 .session-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
-.session-copy strong { overflow: hidden; color: var(--lr-ink); font-size: 12.5px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.session-copy small { color: var(--lr-ink-tertiary); font-size: 10.5px; }
-.session-duration { flex-shrink: 0; color: var(--lr-ink-secondary); font-size: 11.5px; }
-.detail-body h3 { margin: 10px 0 4px; color: var(--lr-ink); font-size: 12.5px; font-weight: 500; }
-.detail-body p { margin: 0; color: var(--lr-ink-secondary); font-size: 12px; line-height: 1.65; }
+.session-copy strong { overflow: hidden; color: var(--lr-ink); font-size: var(--lr-text-sm); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.session-copy small { color: var(--lr-ink-tertiary); font-size: var(--lr-text-xs); }
+.session-duration { flex-shrink: 0; color: var(--lr-ink-secondary); font-size: var(--lr-text-xs); }
+.detail-body h3 { margin: 10px 0 4px; color: var(--lr-ink); font-size: var(--lr-text-sm); font-weight: 700; }
+.detail-body p { margin: 0; color: var(--lr-ink-secondary); font-size: var(--lr-text-sm); line-height: 1.65; }
 </style>

@@ -54,7 +54,7 @@ function onInput(event: Event): void {
 
 .lr-field__label {
   color: var(--lr-ink-secondary);
-  font-size: 11.5px;
+  font-size: var(--lr-text-xs);
 }
 
 .lr-field__label em {
@@ -73,7 +73,7 @@ function onInput(event: Event): void {
   background: var(--lr-surface);
   color: var(--lr-ink);
 
-  font-size: 13px;
+  font-size: var(--lr-text-base);
 }
 
 .lr-field__input::placeholder {
@@ -97,11 +97,11 @@ function onInput(event: Event): void {
 
 .lr-field__hint {
   color: var(--lr-ink-tertiary);
-  font-size: 10.5px;
+  font-size: var(--lr-text-xs);
 }
 
 .lr-field__error {
   color: var(--lr-danger);
-  font-size: 10.5px;
+  font-size: var(--lr-text-xs);
 }
 </style>

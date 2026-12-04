@@ -40,12 +40,12 @@ withDefaults(
 
 .lr-stat-card__label {
   color: var(--lr-ink-secondary);
-  font-size: 12px;
+  font-size: var(--lr-text-sm);
 }
 
 .lr-stat-card__value {
   color: var(--lr-ink);
-  font-size: 28px;
+  font-size: var(--lr-text-2xl);
   font-weight: 500;
   line-height: 1.1;
 }
@@ -68,6 +68,6 @@ withDefaults(
 
 .lr-stat-card__hint {
   color: var(--lr-ink-tertiary);
-  font-size: 11px;
+  font-size: var(--lr-text-xs);
 }
 </style>

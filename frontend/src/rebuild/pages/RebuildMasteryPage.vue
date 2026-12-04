@@ -85,7 +85,7 @@ onMounted(load);
 .mastery-list { padding: 0; margin: 0; list-style: none; }
 .mastery-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; padding: 10px 4px; border-bottom: 1px solid var(--lr-border-soft); }
 .mastery-list li:last-child { border-bottom: 0; }
-.mastery-title { min-width: 180px; flex: 1; color: var(--lr-ink); font-size: 12.5px; font-weight: 500; }
-.mastery-meta { color: var(--lr-ink-tertiary); font-size: 10.5px; }
-.mastery-list p { width: 100%; margin: 2px 0 0; color: var(--lr-ink-secondary); font-size: 11px; }
+.mastery-title { min-width: 180px; flex: 1; color: var(--lr-ink); font-size: var(--lr-text-sm); font-weight: 500; }
+.mastery-meta { color: var(--lr-ink-tertiary); font-size: var(--lr-text-xs); }
+.mastery-list p { width: 100%; margin: 2px 0 0; color: var(--lr-ink-secondary); font-size: var(--lr-text-xs); }
 </style>

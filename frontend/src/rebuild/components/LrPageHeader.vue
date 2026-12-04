@@ -37,7 +37,7 @@ defineProps<{
   gap: 7px;
   margin-bottom: 6px;
   color: var(--lr-accent);
-  font-size: 10.5px;
+  font-size: var(--lr-text-xs);
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -55,7 +55,7 @@ defineProps<{
   margin: 0;
   color: var(--lr-ink);
   font-family: var(--lr-font-display);
-  font-size: 32px;
+  font-size: var(--lr-text-3xl);
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.1;
@@ -65,7 +65,7 @@ defineProps<{
   max-width: 72ch;
   margin: 8px 0 0;
   color: var(--lr-ink-secondary);
-  font-size: 13.5px;
+  font-size: var(--lr-text-base);
   line-height: 1.7;
 }
 

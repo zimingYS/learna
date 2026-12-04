@@ -121,7 +121,7 @@ const tone = computed(() => {
   border: 1.5px solid var(--lr-border);
   border-radius: 50%;
   background: var(--lr-surface);
-  color: #fff;
+  color: var(--lr-on-accent);
   cursor: pointer;
 }
 
@@ -155,7 +155,7 @@ const tone = computed(() => {
 .task-title-link {
   overflow: hidden;
   color: var(--lr-ink);
-  font-size: 13px;
+  font-size: var(--lr-text-base);
   font-weight: 500;
   text-decoration: none;
   text-overflow: ellipsis;
@@ -172,7 +172,7 @@ const tone = computed(() => {
   gap: 5px;
   margin: 4px 0 0;
   color: var(--lr-ink-tertiary);
-  font-size: 10.5px;
+  font-size: var(--lr-text-xs);
 }
 
 .task-overdue {
@@ -206,7 +206,7 @@ const tone = computed(() => {
   border: 1px solid var(--lr-border-soft);
   border-radius: 5px;
   color: var(--lr-ink-secondary);
-  font-size: 14px;
+  font-size: var(--lr-text-base);
   line-height: 1;
   list-style: none;
   cursor: pointer;
@@ -243,7 +243,7 @@ const tone = computed(() => {
   border-radius: 5px;
   background: transparent;
   color: var(--lr-ink-secondary);
-  font-size: 11.5px;
+  font-size: var(--lr-text-xs);
   text-align: left;
   cursor: pointer;
 }

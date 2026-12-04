@@ -117,7 +117,7 @@ const note = computed(() => {
 .proposal-diff table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--lr-text-sm);
 }
 
 .proposal-diff th,
@@ -130,7 +130,7 @@ const note = computed(() => {
 
 .proposal-diff th {
   color: var(--lr-ink-tertiary);
-  font-size: 10.5px;
+  font-size: var(--lr-text-xs);
   font-weight: 500;
 }
 

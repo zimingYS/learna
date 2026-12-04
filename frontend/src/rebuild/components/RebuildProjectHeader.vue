@@ -44,7 +44,7 @@ defineProps<{
 <style scoped>
 .project-header { display: flex; flex-direction: column; gap: 14px; }
 .project-meta { display: flex; flex-wrap: wrap; gap: 8px; }
-.project-meta span { padding: 4px 10px; border-radius: 999px; background: var(--lr-surface-muted); color: var(--lr-ink-secondary); font-size: 10.5px; }
-.project-header-action { display: inline-flex; min-height: 34px; align-items: center; padding: 0 12px; border: 1px solid var(--lr-border); border-radius: 999px; background: var(--lr-surface); color: var(--lr-ink); font-size: 12px; text-decoration: none; }
+.project-meta span { padding: 4px 10px; border-radius: 999px; background: var(--lr-surface-muted); color: var(--lr-ink-secondary); font-size: var(--lr-text-xs); }
+.project-header-action { display: inline-flex; min-height: 34px; align-items: center; padding: 0 12px; border: 1px solid var(--lr-border); border-radius: 999px; background: var(--lr-surface); color: var(--lr-ink); font-size: var(--lr-text-sm); text-decoration: none; }
 .project-header-action:hover { border-color: var(--lr-brand); background: var(--lr-brand-soft); color: var(--lr-brand-strong); }
 </style>

@@ -59,7 +59,7 @@ function select(value: string): void {
   border-radius: 6px;
   background: transparent;
   color: var(--lr-ink-secondary);
-  font-size: 12.5px;
+  font-size: var(--lr-text-sm);
   font-weight: 400;
   cursor: pointer;
 }

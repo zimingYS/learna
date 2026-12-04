@@ -65,15 +65,15 @@ withDefaults(
 .lr-empty h2 {
   margin: 0;
   color: var(--lr-ink);
-  font-size: 15px;
-  font-weight: 500;
+  font-size: var(--lr-text-md);
+  font-weight: 700;
 }
 
 .lr-empty p {
   max-width: 44ch;
   margin: 0;
   color: var(--lr-ink-secondary);
-  font-size: 12.5px;
+  font-size: var(--lr-text-sm);
   line-height: 1.65;
 }
 

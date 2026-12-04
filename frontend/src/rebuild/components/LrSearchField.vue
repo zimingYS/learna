@@ -79,7 +79,7 @@ function submit(event: Event): void {
   outline: 0;
   background: transparent;
   color: var(--lr-ink);
-  font-size: 12.5px;
+  font-size: var(--lr-text-sm);
 }
 
 .lr-search input::placeholder {
@@ -93,6 +93,6 @@ function submit(event: Event): void {
   border-radius: 4px;
   color: var(--lr-ink-tertiary);
   font-family: inherit;
-  font-size: 10px;
+  font-size: var(--lr-text-xs);
 }
 </style>

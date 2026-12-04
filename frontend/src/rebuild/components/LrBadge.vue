@@ -24,7 +24,7 @@ withDefaults(
   padding: 2px 8px;
   border-radius: var(--lr-radius-pill);
 
-  font-size: 11px;
+  font-size: var(--lr-text-xs);
   font-weight: 500;
   line-height: 1.6;
 }

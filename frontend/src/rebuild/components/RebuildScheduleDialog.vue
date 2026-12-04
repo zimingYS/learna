@@ -248,9 +248,9 @@ watch(
 .candidate.is-selected { border-color: var(--lr-accent); background: var(--lr-accent-soft); }
 .candidate input { margin-top: 3px; accent-color: var(--lr-accent); }
 .candidate__copy { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
-.candidate__copy strong { overflow: hidden; color: var(--lr-ink); font-size: 12.5px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.candidate__copy small { color: var(--lr-ink-tertiary); font-size: 11px; }
+.candidate__copy strong { overflow: hidden; color: var(--lr-ink); font-size: var(--lr-text-sm); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.candidate__copy small { color: var(--lr-ink-tertiary); font-size: var(--lr-text-xs); }
 .schedule-fields { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.schedule-error { margin: 0; color: var(--lr-danger); font-size: 12px; }
+.schedule-error { margin: 0; color: var(--lr-danger); font-size: var(--lr-text-sm); }
 @media (max-width: 640px) { .schedule-fields { grid-template-columns: 1fr; } }
 </style>

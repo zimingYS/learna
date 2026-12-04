@@ -30,7 +30,7 @@ import {lrToasts} from "./lrToast";
   background: var(--lr-surface);
   box-shadow: var(--lr-shadow-md);
   color: var(--lr-ink);
-  font-size: 12.5px;
+  font-size: var(--lr-text-sm);
 }
 
 .lr-toast--success {

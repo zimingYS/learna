@@ -283,7 +283,7 @@ onBeforeUnmount(pauseTimer);
 
 .focus-exit {
   color: var(--lr-ink-secondary);
-  font-size: 12px;
+  font-size: var(--lr-text-sm);
   text-decoration: none;
 }
 
@@ -298,7 +298,7 @@ onBeforeUnmount(pauseTimer);
 .focus-header__title strong {
   overflow: hidden;
   color: var(--lr-ink);
-  font-size: 14px;
+  font-size: var(--lr-text-base);
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -306,7 +306,7 @@ onBeforeUnmount(pauseTimer);
 
 .focus-timer {
   color: var(--lr-ink-tertiary);
-  font-size: 20px;
+  font-size: var(--lr-text-lg);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
@@ -344,7 +344,7 @@ onBeforeUnmount(pauseTimer);
   background: var(--lr-surface);
   color: var(--lr-ink);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--lr-text-base);
   line-height: 1.7;
   resize: vertical;
 }
@@ -365,7 +365,7 @@ onBeforeUnmount(pauseTimer);
   display: block;
   margin: 10px 0 14px;
   color: var(--lr-ink);
-  font-size: 32px;
+  font-size: var(--lr-text-3xl);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
@@ -383,7 +383,7 @@ onBeforeUnmount(pauseTimer);
   padding-left: 16px;
   margin: 8px 0 0;
   color: var(--lr-ink-secondary);
-  font-size: 11.5px;
+  font-size: var(--lr-text-xs);
   line-height: 1.6;
 }
 

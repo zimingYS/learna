@@ -51,14 +51,14 @@ withDefaults(
 .lr-panel__head h2 {
   margin: 0;
   color: var(--lr-ink);
-  font-size: 14px;
-  font-weight: 500;
+  font-size: var(--lr-text-base);
+  font-weight: 700;
 }
 
 .lr-panel__head p {
   margin: 4px 0 0;
   color: var(--lr-ink-tertiary);
-  font-size: 11.5px;
+  font-size: var(--lr-text-xs);
 }
 
 .lr-panel__actions {

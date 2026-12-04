@@ -216,17 +216,17 @@ onMounted(load);
 
 <style scoped>
 .create-content-form { display: flex; flex-direction: column; gap: 12px; }
-.content-textarea { width: 100%; padding: 9px 10px; border: 1px solid var(--lr-border); border-radius: var(--lr-radius-sm); background: var(--lr-surface); color: var(--lr-ink); font: inherit; font-size: 13px; resize: vertical; }
-.create-error { margin: 0; color: var(--lr-danger); font-size: 12px; }
+.content-textarea { width: 100%; padding: 9px 10px; border: 1px solid var(--lr-border); border-radius: var(--lr-radius-sm); background: var(--lr-surface); color: var(--lr-ink); font: inherit; font-size: var(--lr-text-base); resize: vertical; }
+.create-error { margin: 0; color: var(--lr-danger); font-size: var(--lr-text-sm); }
 .assets-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .assets-loading { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
 .group-head { display: flex; align-items: baseline; justify-content: space-between; padding-bottom: 6px; border-bottom: 1px solid var(--lr-border-soft); }
-.group-head h2 { margin: 0; color: var(--lr-ink); font-size: 14px; font-weight: 500; }
-.group-head span { color: var(--lr-ink-tertiary); font-size: 11px; }
+.group-head h2 { margin: 0; color: var(--lr-ink); font-size: var(--lr-text-base); font-weight: 700; }
+.group-head span { color: var(--lr-ink-tertiary); font-size: var(--lr-text-xs); }
 .asset-list { display: flex; flex-direction: column; gap: 2px; padding: 0; margin: 8px 0 0; list-style: none; }
 .asset-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; padding: 10px 6px; border-bottom: 1px solid var(--lr-border-soft); }
 .asset-list li:last-child { border-bottom: 0; }
-.asset-list strong { color: var(--lr-ink); font-size: 12.5px; font-weight: 500; }
-.asset-list p { width: 100%; margin: 2px 0 0; color: var(--lr-ink-tertiary); font-size: 11px; }
-.asset-badge { padding: 2px 6px; border-radius: 4px; background: var(--lr-surface-muted); color: var(--lr-ink-secondary); font-size: 10px; }
+.asset-list strong { color: var(--lr-ink); font-size: var(--lr-text-sm); font-weight: 500; }
+.asset-list p { width: 100%; margin: 2px 0 0; color: var(--lr-ink-tertiary); font-size: var(--lr-text-xs); }
+.asset-badge { padding: 2px 6px; border-radius: 4px; background: var(--lr-surface-muted); color: var(--lr-ink-secondary); font-size: var(--lr-text-xs); }
 </style>

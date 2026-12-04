@@ -40,13 +40,13 @@ const emit = defineEmits<{retry: []}>();
 
 .lr-error__copy strong {
   color: var(--lr-danger);
-  font-size: 13px;
+  font-size: var(--lr-text-base);
   font-weight: 500;
 }
 
 .lr-error__copy p {
   margin: 2px 0 0;
   color: var(--lr-ink-secondary);
-  font-size: 12px;
+  font-size: var(--lr-text-sm);
 }
 </style>

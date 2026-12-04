@@ -153,14 +153,14 @@ onBeforeUnmount(() => window.removeEventListener("keydown", handleKeydown));
 .lr-dialog__head h2 {
   margin: 0;
   color: var(--lr-ink);
-  font-size: 17px;
-  font-weight: 500;
+  font-size: var(--lr-text-lg);
+  font-weight: 700;
 }
 
 .lr-dialog__head p {
   margin: 4px 0 0;
   color: var(--lr-ink-secondary);
-  font-size: 12.5px;
+  font-size: var(--lr-text-sm);
   line-height: 1.6;
 }
 
@@ -171,7 +171,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", handleKeydown));
   border-radius: 6px;
   background: transparent;
   color: var(--lr-ink-secondary);
-  font-size: 20px;
+  font-size: var(--lr-text-lg);
   cursor: pointer;
 }
 

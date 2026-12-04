@@ -314,7 +314,7 @@ onMounted(async () => {
 .today-hero__date {
   margin: 0 0 4px;
   color: var(--lr-accent);
-  font-size: 10.5px;
+  font-size: var(--lr-text-xs);
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -324,15 +324,15 @@ onMounted(async () => {
   margin: 0 0 6px;
   color: var(--lr-ink);
   font-family: var(--lr-font-display);
-  font-size: 28px;
-  font-weight: 500;
+  font-size: var(--lr-text-2xl);
+  font-weight: 700;
   line-height: 1.15;
 }
 
 .today-hero__sub {
   margin: 0;
   color: var(--lr-ink-secondary);
-  font-size: 12.5px;
+  font-size: var(--lr-text-sm);
 }
 
 .today-hero__actions {
@@ -357,7 +357,7 @@ onMounted(async () => {
 .today-hero__meter strong {
   color: var(--lr-brand-strong);
   font-family: var(--lr-font-display);
-  font-size: 36px;
+  font-size: var(--lr-text-display);
   font-weight: 500;
   line-height: 1;
 }
@@ -365,7 +365,7 @@ onMounted(async () => {
 .today-hero__meter span {
   margin-top: 4px;
   color: var(--lr-ink-tertiary);
-  font-size: 10.5px;
+  font-size: var(--lr-text-xs);
 }
 
 .plan-head-actions {
@@ -401,8 +401,8 @@ onMounted(async () => {
 .section-title-row h2 {
   margin: 0;
   color: var(--lr-ink);
-  font-size: 14px;
-  font-weight: 500;
+  font-size: var(--lr-text-base);
+  font-weight: 700;
 }
 
 .section-title-row--tabs {
@@ -453,7 +453,7 @@ onMounted(async () => {
 .today-list strong,
 .activity-list strong {
   color: var(--lr-ink);
-  font-size: 12.5px;
+  font-size: var(--lr-text-sm);
   font-weight: 500;
 }
 
@@ -461,7 +461,7 @@ onMounted(async () => {
 .activity-list p {
   margin: 2px 0 0;
   color: var(--lr-ink-tertiary);
-  font-size: 11px;
+  font-size: var(--lr-text-xs);
 }
 
 .today-list .lr-link {
@@ -483,14 +483,14 @@ onMounted(async () => {
 
 .review-numbers strong {
   color: var(--lr-ink);
-  font-size: 26px;
+  font-size: var(--lr-text-2xl);
   font-weight: 500;
   line-height: 1;
 }
 
 .review-numbers span {
   color: var(--lr-ink-secondary);
-  font-size: 11px;
+  font-size: var(--lr-text-xs);
 }
 
 .project-mini-list li a {
@@ -508,14 +508,14 @@ onMounted(async () => {
 
 .project-mini-list span {
   overflow: hidden;
-  font-size: 12.5px;
+  font-size: var(--lr-text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .project-mini-list small {
   color: var(--lr-ink-tertiary);
-  font-size: 10.5px;
+  font-size: var(--lr-text-xs);
 }
 
 .continue-skeleton {

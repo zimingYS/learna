@@ -426,8 +426,8 @@ onMounted(load);
 .lr-card h2 {
   margin: 0 0 4px;
   color: var(--lr-ink);
-  font-size: 15px;
-  font-weight: 500;
+  font-size: var(--lr-text-md);
+  font-weight: 700;
 }
 
 .settings-grid {
@@ -451,7 +451,7 @@ onMounted(load);
   background: var(--lr-surface);
   color: var(--lr-ink);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--lr-text-base);
   resize: vertical;
 }
 
@@ -481,13 +481,13 @@ onMounted(load);
   align-items: center;
   gap: 8px;
   color: var(--lr-ink);
-  font-size: 13px;
+  font-size: var(--lr-text-base);
 }
 
 .settings-error {
   margin: 0 0 12px;
   color: var(--lr-danger);
-  font-size: 12px;
+  font-size: var(--lr-text-sm);
 }
 
 @media (max-width: 720px) {

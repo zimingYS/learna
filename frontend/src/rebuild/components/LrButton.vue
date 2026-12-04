@@ -51,14 +51,14 @@ function handleClick(event: MouseEvent): void {
   gap: 7px;
 
   border: 1px solid transparent;
-  border-radius: 12px;
+  border-radius: var(--lr-radius-sm);
 
-  font-size: 13px;
+  font-size: var(--lr-text-base);
   font-weight: 500;
   line-height: 1;
 
   cursor: pointer;
-  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  transition: background-color var(--lr-transition), border-color var(--lr-transition), color var(--lr-transition), box-shadow var(--lr-transition);
 }
 
 .lr-btn--md {
@@ -69,7 +69,7 @@ function handleClick(event: MouseEvent): void {
 .lr-btn--sm {
   min-height: 32px;
   padding: 0 11px;
-  font-size: 12px;
+  font-size: var(--lr-text-sm);
 }
 
 .lr-btn--block {
@@ -79,7 +79,7 @@ function handleClick(event: MouseEvent): void {
 .lr-btn--primary {
   border-color: var(--lr-accent);
   background: var(--lr-accent);
-  color: #fff;
+  color: var(--lr-on-accent);
 }
 
 .lr-btn--primary:hover:not(:disabled) {
@@ -113,11 +113,11 @@ function handleClick(event: MouseEvent): void {
 .lr-btn--danger {
   border-color: var(--lr-danger);
   background: var(--lr-danger);
-  color: #fff;
+  color: var(--lr-on-accent);
 }
 
 .lr-btn--danger:hover:not(:disabled) {
-  background: #991b1b;
+  background: var(--lr-danger-strong);
 }
 
 .lr-btn:disabled {

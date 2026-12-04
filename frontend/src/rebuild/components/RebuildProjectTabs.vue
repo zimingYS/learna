@@ -49,9 +49,9 @@ const tabs = [
   padding: 8px 12px;
   border-radius: 999px;
   color: var(--lr-ink-secondary);
-  font-size: 12.5px;
+  font-size: var(--lr-text-sm);
   text-decoration: none;
-  transition: background-color 0.16s ease, color 0.16s ease;
+  transition: background-color var(--lr-transition), color var(--lr-transition);
 }
 .project-tabs a:hover { background: var(--lr-surface-muted); color: var(--lr-ink); }
 .project-tabs a.is-active { background: var(--lr-brand-soft); color: var(--lr-brand-strong); font-weight: 700; }

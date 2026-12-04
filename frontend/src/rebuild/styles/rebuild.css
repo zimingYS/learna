@@ -35,6 +35,31 @@
   --lr-font-display: "Nunito", "PingFang SC", "Microsoft YaHei", sans-serif;
   --lr-font-body: "DM Sans", "PingFang SC", "Microsoft YaHei", -apple-system, sans-serif;
 
+  /* 统一类型阶梯：10 / 12 / 13 / 14 / 16 / 18 / 24 / 28 / 32 / 36 */
+  --lr-text-2xs: 10px;
+  --lr-text-xs: 12px;
+  --lr-text-sm: 13px;
+  --lr-text-base: 14px;
+  --lr-text-md: 16px;
+  --lr-text-lg: 18px;
+  --lr-text-xl: 24px;
+  --lr-text-2xl: 28px;
+  --lr-text-3xl: 32px;
+  --lr-text-display: 36px;
+
+  /* 统一间距阶梯：4 / 8 / 12 / 16 / 20 / 24 / 32 */
+  --lr-space-1: 4px;
+  --lr-space-2: 8px;
+  --lr-space-3: 12px;
+  --lr-space-4: 16px;
+  --lr-space-5: 20px;
+  --lr-space-6: 24px;
+  --lr-space-7: 32px;
+
+  --lr-on-accent: #ffffff;
+  --lr-danger-strong: #991b1b;
+  --lr-transition: 180ms ease;
+
   min-height: 100vh;
   color: var(--lr-ink);
   background: var(--lr-canvas);
@@ -59,6 +84,13 @@
 .lr-root h4,
 .lr-root p {
   margin-top: 0;
+}
+
+/* 卡片与页面内区块标题统一使用展示字体，避免各页混用正文字体 */
+.lr-root .lr-card h2,
+.lr-root .lr-card h3 {
+  font-family: var(--lr-font-display);
+  letter-spacing: -0.01em;
 }
 
 .lr-root button,
@@ -106,12 +138,12 @@
 
 .lr-caption {
   color: var(--lr-ink-tertiary);
-  font-size: 11.5px;
+  font-size: var(--lr-text-xs);
 }
 
 .lr-link {
   color: var(--lr-brand-strong);
-  font-size: 12px;
+  font-size: var(--lr-text-sm);
   font-weight: 500;
   text-decoration: none;
 }
