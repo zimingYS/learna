@@ -9,6 +9,7 @@ import {
   type AiConfig,
   type AiConfigTestResult,
 } from "../../api/aiConfig";
+import {useRoute} from "vue-router";
 import {fetchProfile, exportAccount, type UserProfile} from "../../api/user";
 import {describeError} from "../../api/http";
 import LrBadge from "../components/LrBadge.vue";
@@ -20,6 +21,14 @@ import LrPageHeader from "../components/LrPageHeader.vue";
 import LrSelect from "../components/LrSelect.vue";
 import {showLrToast} from "../components/lrToast";
 
+const route = useRoute();
+const section = computed(() => (route.name === "settings" ? "all" : String(route.name ?? "").replace(/^settings-/, "")));
+const pageTitle = computed(
+  () =>
+    ({all: "设置", mastery: "掌握度规则", ai: "AI 服务", data: "数据与审计"} as Record<string, string>)[
+      section.value
+    ] ?? "设置",
+);
 const profile = ref<UserProfile | null>(null);
 const aiStatus = ref<AiStatus | null>(null);
 const aiConfig = ref<AiConfig | null>(null);
@@ -196,16 +205,28 @@ onMounted(load);
 
 <template>
   <div class="lr-page">
-    <LrPageHeader eyebrow="设置" title="设置" description="账号、AI 服务与数据管理。"/>
+    <LrPageHeader eyebrow="设置" :title="pageTitle" description="账号、AI 服务与数据管理。"/>
     <LrErrorState v-if="error && !profile" :message="error" @retry="load"/>
     <LrCard v-if="loading" padding="lg"><p class="lr-caption">正在读取设置…</p></LrCard>
     <template v-else>
-      <LrCard padding="lg">
+      <LrCard v-if="section === 'all' || section === 'mastery'" padding="lg">
+        <h2>掌握度规则</h2>
+        <p class="lr-muted">掌握度是实际掌握情况的分析记录，不是完成率。未评价 ≠ L0；只有确认后的评价才计入 L0–L4，AI 草案不计入。</p>
+        <ul class="mastery-rules">
+          <li><strong>L0 未入门</strong><span>尚未形成可复用的理解</span></li>
+          <li><strong>L1 了解</strong><span>能复述核心概念，仍需提示</span></li>
+          <li><strong>L2 会用</strong><span>能在常见场景中独立应用</span></li>
+          <li><strong>L3 熟练</strong><span>能稳定完成并处理变式</span></li>
+          <li><strong>L4 精通</strong><span>能迁移、解释并指导他人</span></li>
+        </ul>
+      </LrCard>
+
+      <LrCard v-if="section === 'all'" padding="lg">
         <h2>账号</h2>
         <p class="lr-muted">{{ profile?.display_name || "Learner" }} · {{ profile?.email || "" }}</p>
       </LrCard>
 
-      <LrCard padding="lg">
+      <LrCard v-if="section === 'all' || section === 'ai'" padding="lg">
         <div class="settings-head">
           <h2>AI 服务</h2>
           <LrBadge :tone="aiBadge.tone">{{ aiBadge.text }}</LrBadge>
@@ -260,7 +281,7 @@ onMounted(load);
         </p>
       </LrCard>
 
-      <LrCard padding="lg">
+      <LrCard v-if="section === 'all' || section === 'data'" padding="lg">
         <h2>数据与审计</h2>
         <p class="lr-muted">导出当前账号的数据快照；备份恢复、审计日志与掌握度规则配置需要后端能力支持。</p>
         <div class="settings-actions">
@@ -277,6 +298,10 @@ onMounted(load);
 .settings-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .settings-head h2 { margin: 0 0 10px; }
 .settings-form { display: grid; gap: 12px; margin-top: 16px; }
+.mastery-rules { display: flex; flex-direction: column; gap: 6px; padding: 0; margin: 10px 0 0; list-style: none; }
+.mastery-rules li { display: flex; align-items: baseline; gap: 10px; }
+.mastery-rules strong { width: 92px; flex-shrink: 0; color: var(--lr-ink); font-size: 12px; font-weight: 500; }
+.mastery-rules span { color: var(--lr-ink-tertiary); font-size: 11.5px; }
 .settings-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .settings-test { margin: 12px 0 0; font-size: 12px; }
 .settings-test.is-ok { color: var(--lr-success, #1a7f37); }

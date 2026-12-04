@@ -466,6 +466,13 @@ export function fetchTasks(projectId: string, query: TaskListQuery): Promise<Tas
   });
 }
 
+export function fetchTask(projectId: string, taskId: string): Promise<TaskItem> {
+  return request<TaskItem>({
+    url: `${base(projectId)}/tasks/${taskId}`,
+    method: "GET",
+  });
+}
+
 export function createTask(projectId: string, input: CreateTaskInput): Promise<TaskItem> {
   return request<TaskItem>({
     url: `${base(projectId)}/tasks`,
