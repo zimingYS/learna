@@ -13,10 +13,11 @@ defineProps<{
   ariaLabel?: string;
 }>();
 
-const emit = defineEmits<{update: [value: string]}>();
+const emit = defineEmits<{update: [value: string]; "update:modelValue": [value: string]}>();
 
 function select(value: string): void {
   emit("update", value);
+  emit("update:modelValue", value);
 }
 </script>
 

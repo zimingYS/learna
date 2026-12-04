@@ -56,6 +56,10 @@ const taskOptions = computed(() =>
 const selectedContent = computed(
   () => contents.value.find((item) => item.id === selectedContentId.value) ?? null,
 );
+
+const selectedProjectContentId = computed(
+  () => projectContents.value.find((item) => item.content_id === selectedContentId.value)?.id ?? "",
+);
 const selectedTask = computed(() => tasks.value.find((item) => item.id === selectedTaskId.value) ?? null);
 const formattedElapsed = computed(() => {
   const hours = Math.floor(elapsedSeconds.value / 3600);
@@ -109,7 +113,9 @@ async function finish(): Promise<void> {
   saving.value = true;
   error.value = "";
   const endedAt = new Date();
-  const start = startedAt.value === "" ? new Date(endedAt.getTime() - elapsedSeconds.value * 1000) : new Date(startedAt.value);
+  // 最少按 1 分钟上报；起止时间同步按上报分钟数回推，避免“上报 1 分钟但区间 0 分钟”被后端拒绝
+  const durationMinutes = Math.max(1, Math.round(elapsedSeconds.value / 60));
+  const start = new Date(endedAt.getTime() - durationMinutes * 60 * 1000);
 
   try {
     const session = await createSession({
@@ -117,7 +123,7 @@ async function finish(): Promise<void> {
       activity_type: "mixed",
       started_at: start.toISOString(),
       ended_at: endedAt.toISOString(),
-      duration_minutes: Math.max(1, Math.round(elapsedSeconds.value / 60)),
+      duration_minutes: durationMinutes,
       primary_project_id: project.value.id,
       contents: selectedContentId.value
         ? [{content_id: selectedContentId.value, contribution_type: "primary", note: null}]
@@ -138,9 +144,9 @@ async function finish(): Promise<void> {
 }
 
 async function addToReview(): Promise<void> {
-  if (selectedContentId.value === "" || reviewAdded.value) return;
+  if (selectedProjectContentId.value === "" || reviewAdded.value) return;
   try {
-    await createReviewItem({project_content_id: selectedContentId.value, review_type: "spaced_repetition"});
+    await createReviewItem({project_content_id: selectedProjectContentId.value, review_type: "spaced_repetition"});
     reviewAdded.value = true;
     showLrToast("已加入复习队列");
   } catch (cause: unknown) {
@@ -210,7 +216,7 @@ onBeforeUnmount(pauseTimer);
       :description="savedDescription"
     >
       <template #actions>
-        <LrButton v-if="selectedContentId && !reviewAdded" variant="primary" @click="addToReview">加入复习队列</LrButton>
+        <LrButton v-if="selectedProjectContentId && !reviewAdded" variant="primary" @click="addToReview">加入复习队列</LrButton>
         <LrButton variant="secondary" @click="router.push(`/projects/${projectId}`)">返回项目</LrButton>
       </template>
     </LrEmptyState>

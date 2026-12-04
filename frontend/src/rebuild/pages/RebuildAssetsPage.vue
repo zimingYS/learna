@@ -1,16 +1,21 @@
 <script setup lang="ts">
 import {computed, onMounted, ref} from "vue";
 import {fetchArtifacts, type ArtifactSummary} from "../../api/artifact";
-import {fetchContents, type ContentItem} from "../../api/contents";
+import {createContent, fetchContents, type ContentItem, type ContentType} from "../../api/contents";
 import {fetchQuestions, type QuestionSummary} from "../../api/question";
 import {describeError} from "../../api/http";
+import LrButton from "../components/LrButton.vue";
 import LrCard from "../components/LrCard.vue";
+import LrDialog from "../components/LrDialog.vue";
 import LrEmptyState from "../components/LrEmptyState.vue";
 import LrErrorState from "../components/LrErrorState.vue";
+import LrInput from "../components/LrInput.vue";
 import LrPageHeader from "../components/LrPageHeader.vue";
+import LrSelect from "../components/LrSelect.vue";
 import LrSearchField from "../components/LrSearchField.vue";
 import LrSkeleton from "../components/LrSkeleton.vue";
 import LrTabs from "../components/LrTabs.vue";
+import {showLrToast} from "../components/lrToast";
 
 const tab = ref("contents");
 const keyword = ref("");
@@ -19,6 +24,26 @@ const questions = ref<QuestionSummary[]>([]);
 const artifacts = ref<ArtifactSummary[]>([]);
 const loading = ref(true);
 const error = ref("");
+const createOpen = ref(false);
+const creating = ref(false);
+const createError = ref("");
+const newContent = ref<{
+  title: string;
+  content_type: ContentType;
+  description: string;
+  body: string;
+}>({
+  title: "",
+  content_type: "knowledge_point",
+  description: "",
+  body: "",
+});
+
+const contentTypeOptions = [
+  {value: "knowledge_point", label: "知识点"},
+  {value: "skill_point", label: "技能点"},
+  {value: "language_item", label: "语言项"},
+];
 
 const tabs = [
   {value: "contents", label: "知识库"},
@@ -47,12 +72,9 @@ const filteredArtifacts = computed(() => {
 });
 
 const contentTypes: Record<string, string> = {
-  concept: "概念",
-  skill: "技能",
-  fact: "事实",
-  procedure: "流程",
-  principle: "原理",
-  other: "其他",
+  knowledge_point: "知识点",
+  skill_point: "技能点",
+  language_item: "语言项",
 };
 const artifactTypes: Record<string, string> = {
   project: "项目成果",
@@ -80,12 +102,48 @@ async function load(): Promise<void> {
   }
 }
 
+function openCreate(): void {
+  createError.value = "";
+  newContent.value = {title: "", content_type: "knowledge_point", description: "", body: ""};
+  createOpen.value = true;
+}
+
+async function submitCreate(): Promise<void> {
+  if (creating.value) return;
+  if (!newContent.value.title.trim()) {
+    createError.value = "请输入内容标题";
+    return;
+  }
+  creating.value = true;
+  createError.value = "";
+  try {
+    await createContent({
+      title: newContent.value.title.trim(),
+      content_type: newContent.value.content_type,
+      description: newContent.value.description.trim() || null,
+      body: newContent.value.body.trim() || null,
+    });
+    createOpen.value = false;
+    tab.value = "contents";
+    await load();
+    showLrToast("学习内容已创建");
+  } catch (cause: unknown) {
+    createError.value = describeError(cause);
+  } finally {
+    creating.value = false;
+  }
+}
+
 onMounted(load);
 </script>
 
 <template>
   <div class="lr-page">
-    <LrPageHeader eyebrow="学习资产" title="学习资产" description="集中查看知识库、题库与成果档案。"/>
+    <LrPageHeader eyebrow="学习资产" title="学习资产" description="集中查看知识库、题库与成果档案。">
+      <template #actions>
+        <LrButton variant="primary" @click="openCreate">+ 新建内容</LrButton>
+      </template>
+    </LrPageHeader>
     <LrErrorState v-if="error" :message="error" @retry="load"/>
     <template v-else>
       <LrCard padding="lg">
@@ -135,10 +193,31 @@ onMounted(load);
         </ul>
       </LrCard>
     </template>
+
+    <LrDialog
+      :open="createOpen"
+      title="新建学习内容"
+      description="创建后可在项目掌握度中添加到项目，参与学习与复习。"
+      confirm-label="创建内容"
+      :prevent-close="creating"
+      @close="createOpen = false"
+      @confirm="submitCreate"
+    >
+      <div class="create-content-form">
+        <LrInput id="new-content-title" v-model="newContent.title" label="内容标题" required placeholder="例如：Rust 所有权规则"/>
+        <LrSelect id="new-content-type" v-model="newContent.content_type" label="内容类型" :options="contentTypeOptions"/>
+        <label class="lr-field"><span class="lr-field__label">内容说明</span><textarea v-model="newContent.description" class="content-textarea" rows="2" placeholder="可选说明"/></label>
+        <label class="lr-field"><span class="lr-field__label">正文</span><textarea v-model="newContent.body" class="content-textarea" rows="5" placeholder="可选正文，支持 Markdown"/></label>
+        <p v-if="createError" class="create-error" role="alert">{{ createError }}</p>
+      </div>
+    </LrDialog>
   </div>
 </template>
 
 <style scoped>
+.create-content-form { display: flex; flex-direction: column; gap: 12px; }
+.content-textarea { width: 100%; padding: 9px 10px; border: 1px solid var(--lr-border); border-radius: var(--lr-radius-sm); background: var(--lr-surface); color: var(--lr-ink); font: inherit; font-size: 13px; resize: vertical; }
+.create-error { margin: 0; color: var(--lr-danger); font-size: 12px; }
 .assets-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .assets-loading { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
 .group-head { display: flex; align-items: baseline; justify-content: space-between; padding-bottom: 6px; border-bottom: 1px solid var(--lr-border-soft); }

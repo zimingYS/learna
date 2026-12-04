@@ -8,7 +8,17 @@ withDefaults(
   {placeholder: "搜索项目、任务、学习项或复习项", ariaLabel: "全局搜索"},
 );
 
-const emit = defineEmits<{update: [value: string]; submit: [value: string]}>();
+const emit = defineEmits<{
+  update: [value: string];
+  "update:modelValue": [value: string];
+  submit: [value: string];
+}>();
+
+function onInput(event: Event): void {
+  const value = (event.target as HTMLInputElement).value;
+  emit("update", value);
+  emit("update:modelValue", value);
+}
 
 function submit(event: Event): void {
   event.preventDefault();
@@ -28,7 +38,7 @@ function submit(event: Event): void {
       :placeholder="placeholder"
       :value="modelValue"
       type="search"
-      @input="emit('update', ($event.target as HTMLInputElement).value)"
+      @input="onInput"
       @keydown.enter="emit('submit', ($event.target as HTMLInputElement).value)"
     >
     <kbd>Ctrl K</kbd>

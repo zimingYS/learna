@@ -13,7 +13,13 @@ withDefaults(
   {label: "", placeholder: "请选择", hint: "", error: "", disabled: false},
 );
 
-const emit = defineEmits<{update: [value: string]}>();
+const emit = defineEmits<{update: [value: string]; "update:modelValue": [value: string]}>();
+
+function onChange(event: Event): void {
+  const value = (event.target as HTMLSelectElement).value;
+  emit("update", value);
+  emit("update:modelValue", value);
+}
 </script>
 
 <template>
@@ -25,7 +31,7 @@ const emit = defineEmits<{update: [value: string]}>();
       :disabled="disabled"
       :aria-invalid="error ? 'true' : undefined"
       class="lr-field__select"
-      @change="emit('update', ($event.target as HTMLSelectElement).value)"
+      @change="onChange"
     >
       <option value="" disabled>{{ placeholder }}</option>
       <option v-for="option in options" :key="option.value" :value="option.value">

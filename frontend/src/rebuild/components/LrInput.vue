@@ -14,10 +14,12 @@ withDefaults(
   {label: "", type: "text", placeholder: "", hint: "", error: "", disabled: false, required: false},
 );
 
-const emit = defineEmits<{update: [value: string]}>();
+const emit = defineEmits<{update: [value: string]; "update:modelValue": [value: string]}>();
 
 function onInput(event: Event): void {
-  emit("update", (event.target as HTMLInputElement).value);
+  const value = (event.target as HTMLInputElement).value;
+  emit("update", value);
+  emit("update:modelValue", value);
 }
 </script>
 
