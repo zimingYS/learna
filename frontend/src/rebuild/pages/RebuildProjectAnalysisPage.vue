@@ -19,6 +19,7 @@ const analysis = ref<ProjectAnalysisData | null>(null);
 const contentAnalysis = ref<ContentAnalysisData | null>(null);
 const loading = ref(true);
 const error = ref("");
+const rangeDays = ref(30);
 
 const maxMinutes = computed(() =>
   Math.max(1, ...(analysis.value?.daily_series.map((point) => point.minutes) ?? [1])),
@@ -26,8 +27,14 @@ const maxMinutes = computed(() =>
 
 function rangeFrom(): string {
   const date = new Date(`${businessToday()}T00:00:00+08:00`);
-  date.setDate(date.getDate() - 29);
+  date.setDate(date.getDate() - (rangeDays.value - 1));
   return date.toISOString().slice(0, 10);
+}
+
+function setRange(days: number): void {
+  if (rangeDays.value === days) return;
+  rangeDays.value = days;
+  void load();
 }
 
 async function load(): Promise<void> {
@@ -57,7 +64,12 @@ onMounted(load);
     <div v-if="loading" class="analysis-loading"><LrSkeleton :height="28" width="240px"/><LrSkeleton :height="200" width="100%"/></div>
     <LrErrorState v-else-if="error && !project" :message="error" @retry="load"/>
     <template v-else-if="project && analysis">
-      <RebuildProjectHeader :project="project" section="项目分析" description="近 30 天学习投入、阶段进度、任务完成和内容掌握情况。"/>
+      <RebuildProjectHeader :project="project" section="项目分析" description="学习投入、阶段进度、任务完成和内容掌握情况。"/>
+
+      <div class="analysis-range" role="group" aria-label="分析时间范围">
+        <button v-for="option in [{days: 7, label: '近 7 天'}, {days: 30, label: '近 30 天'}, {days: 90, label: '近 90 天'}]" :key="option.days" type="button" :class="{active: rangeDays === option.days}" @click="setRange(option.days)">{{ option.label }}</button>
+        <span class="lr-caption">{{ analysis.range.from }} ~ {{ analysis.range.to }}</span>
+      </div>
 
       <div class="analysis-stats">
         <LrCard padding="lg"><span>学习时长</span><strong>{{ formatMinutes(analysis.summary.total_minutes) }}</strong></LrCard>
@@ -105,6 +117,9 @@ onMounted(load);
 
 <style scoped>
 .analysis-loading { display: flex; flex-direction: column; gap: 14px; }
+.analysis-range { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.analysis-range button { min-height: 34px; padding: 0 12px; border: 1px solid var(--lr-border); border-radius: var(--lr-radius-pill); background: var(--lr-surface); color: var(--lr-ink-secondary); font: inherit; font-size: var(--lr-text-xs); cursor: pointer; }
+.analysis-range button.active { border-color: var(--lr-brand); background: var(--lr-brand-soft); color: var(--lr-brand-strong); font-weight: 700; }
 .analysis-stats { display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .analysis-stats .lr-card { display: flex; flex-direction: column; gap: 4px; }
 .analysis-stats span { color: var(--lr-ink-tertiary); font-size: var(--lr-text-xs); }

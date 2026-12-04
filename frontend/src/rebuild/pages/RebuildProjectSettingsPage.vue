@@ -282,7 +282,17 @@ onMounted(load);
 
       <p v-if="error" class="settings-error" role="alert">{{ error }}</p>
 
-      <LrCard padding="lg">
+      <div class="settings-layout">
+        <nav class="settings-nav" aria-label="项目设置分区">
+          <a href="#basic">基本信息</a>
+          <a href="#outcome">最终成果</a>
+          <a href="#plan">投入与模块</a>
+          <a href="#review">复习设置</a>
+          <a href="#lifecycle">项目状态</a>
+        </nav>
+        <div class="settings-content">
+
+      <LrCard padding="lg" id="basic">
         <div class="settings-head">
           <div>
             <h2>基本信息</h2>
@@ -396,7 +406,7 @@ onMounted(load);
         </div>
       </LrCard>
 
-      <LrCard padding="lg">
+      <LrCard padding="lg" id="lifecycle">
         <h2>项目状态</h2>
         <p class="lr-caption">完成或归档不会删除学习记录；需要时仍可重新开启。</p>
         <div class="settings-actions">
@@ -410,11 +420,19 @@ onMounted(load);
           </LrButton>
         </div>
       </LrCard>
+        </div>
+      </div>
     </template>
   </div>
 </template>
 
 <style scoped>
+.settings-layout { display: grid; align-items: start; gap: 16px; grid-template-columns: 200px minmax(0, 1fr); }
+.settings-nav { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 3px; padding: 8px; border: 1px solid var(--lr-border-soft); border-radius: var(--lr-radius-md); background: var(--lr-surface); }
+.settings-nav a { padding: 8px 10px; border-radius: var(--lr-radius-sm); color: var(--lr-ink-secondary); font-size: var(--lr-text-sm); text-decoration: none; }
+.settings-nav a:hover { background: var(--lr-brand-soft); color: var(--lr-brand-strong); }
+.settings-content { display: flex; min-width: 0; flex-direction: column; gap: 16px; }
+@media (max-width: 900px) { .settings-layout { grid-template-columns: 1fr; } .settings-nav { position: static; flex-direction: row; overflow-x: auto; } }
 .settings-head {
   display: flex;
   align-items: flex-start;
