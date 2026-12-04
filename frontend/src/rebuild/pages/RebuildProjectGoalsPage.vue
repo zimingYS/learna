@@ -95,6 +95,14 @@ function tasksOf(stageId: string): typeof tasks.value {
   return tasks.value.filter((task) => task.stage_id === stageId);
 }
 
+function tasksOfGoal(stageId: string, goalId: string): typeof tasks.value {
+  return tasksOf(stageId).filter((task) => task.goal_id === goalId);
+}
+
+function unlinkedTasksOf(stageId: string): typeof tasks.value {
+  return tasksOf(stageId).filter((task) => !task.goal_id);
+}
+
 function doneTasksOf(stageId: string): number {
   return tasksOf(stageId).filter((task) => task.status === "completed").length;
 }
@@ -451,24 +459,35 @@ onMounted(load);
                   <button v-if="selectedRoadmap?.status !== 'superseded'" class="text-action" type="button" @click="openGoalForStage(stage)">+ 添加目标</button>
                 </div>
                 <ul v-if="goalsForStage(stage.id).length > 0" class="stage-goal-list">
-                  <li v-for="goal in goalsForStage(stage.id)" :key="goal.id">
+                  <li v-for="goal in goalsForStage(stage.id)" :key="goal.id" class="stage-goal-item">
                     <span class="stage-goal-dot" aria-hidden="true"/>
-                    <strong>{{ goal.title }}</strong>
-                    <span class="lr-caption">{{ GOAL_TYPE_LABELS[goal.goal_type] }}</span>
+                    <div class="stage-goal-copy">
+                      <div class="stage-goal-title-row">
+                        <strong>{{ goal.title }}</strong>
+                        <span class="lr-caption">{{ GOAL_TYPE_LABELS[goal.goal_type] }} · {{ tasksOfGoal(stage.id, goal.id).length }} 个任务</span>
+                      </div>
+                      <div v-if="tasksOfGoal(stage.id, goal.id).length > 0" class="goal-task-list">
+                        <span v-for="task in tasksOfGoal(stage.id, goal.id).slice(0, 4)" :key="task.id" :class="['goal-task-chip', `goal-task-chip--${task.status}`]">
+                          {{ task.title }}
+                        </span>
+                        <span v-if="tasksOfGoal(stage.id, goal.id).length > 4" class="lr-caption">还有 {{ tasksOfGoal(stage.id, goal.id).length - 4 }} 个</span>
+                      </div>
+                    </div>
                   </li>
                 </ul>
                 <p v-else class="lr-caption">这个阶段还没有目标，先定义本阶段要取得的能力或结果。</p>
               </div>
 
-              <div class="stage-task-list">
-                <div v-for="task in tasksOf(stage.id).slice(0, 5)" :key="task.id" class="stage-task-row">
+              <div v-if="unlinkedTasksOf(stage.id).length > 0" class="stage-task-list">
+                <p class="stage-task-list__title">未关联目标的任务</p>
+                <div v-for="task in unlinkedTasksOf(stage.id).slice(0, 5)" :key="task.id" class="stage-task-row">
                   <span :class="['task-status-dot', `task-status-dot--${task.status}`]" aria-hidden="true"/>
                   <span class="stage-task-name">{{ task.title }}</span>
                   <span class="lr-caption">{{ TASK_STATUS_LABELS[task.status] }} · P{{ task.priority }}</span>
                 </div>
-                <p v-if="tasksOf(stage.id).length === 0" class="lr-caption">暂无任务，可在「任务」页补充。</p>
-                <p v-if="tasksOf(stage.id).length > 5" class="lr-caption">还有 {{ tasksOf(stage.id).length - 5 }} 个任务</p>
+                <p v-if="unlinkedTasksOf(stage.id).length > 5" class="lr-caption">还有 {{ unlinkedTasksOf(stage.id).length - 5 }} 个任务</p>
               </div>
+              <p v-else-if="tasksOf(stage.id).length === 0" class="lr-caption stage-task-empty">暂无任务，可在「任务」页补充。</p>
               <div v-if="advancedMode" class="milestone-block">
                 <div class="milestone-head"><span class="lr-caption">里程碑 {{ milestonesOf(stage.id).length }}</span><button v-if="selectedRoadmap?.status !== 'superseded'" class="text-action" type="button" @click="openMilestoneDialog(null, stage.id)">+ 添加</button></div>
                 <div v-for="milestone in milestonesOf(stage.id)" :key="milestone.id" class="milestone-row">
@@ -609,6 +628,14 @@ onMounted(load);
 .stage-goals-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .stage-goal-list { display: flex; flex-direction: column; gap: 5px; padding: 0; margin: 8px 0 0; list-style: none; }
 .stage-goal-list li { display: flex; align-items: center; gap: 8px; }
-.stage-goal-dot { width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; background: var(--lr-brand); }
+.stage-goal-item { align-items: flex-start !important; }
+.stage-goal-copy { min-width: 0; flex: 1; }
+.stage-goal-title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.stage-goal-dot { width: 7px; height: 7px; flex-shrink: 0; margin-top: 6px; border-radius: 50%; background: var(--lr-brand); }
 .stage-goal-list strong { flex: 1; color: var(--lr-ink); font-size: var(--lr-text-sm); font-weight: 700; }
+.goal-task-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.goal-task-chip { padding: 2px 7px; border-radius: var(--lr-radius-pill); background: var(--lr-surface-muted); color: var(--lr-ink-secondary); font-size: var(--lr-text-xs); }
+.goal-task-chip--completed { background: var(--lr-brand-soft); color: var(--lr-brand-strong); }
+.stage-task-list__title { margin: 0 0 3px; color: var(--lr-ink-secondary); font-size: var(--lr-text-xs); font-weight: 700; }
+.stage-task-empty { margin-top: 10px; }
 </style>

@@ -2,7 +2,7 @@
 import {computed, onMounted, ref, watch} from "vue";
 import {RouterLink, useRoute, useRouter} from "vue-router";
 import {fetchReviewLoad, type ReviewLoadItem} from "../../api/analytics";
-import {fetchTaskSummaries, fetchTasks, type TaskItem, type TaskSummaryItem} from "../../api/planning";
+import {fetchTaskSummaries, fetchTasks, fetchRoadmaps, fetchStages, type TaskItem, type TaskSummaryItem} from "../../api/planning";
 import {fetchAssessments, type MasteryAssessmentItem} from "../../api/mastery";
 import {fetchSessions, type SessionItem} from "../../api/sessions";
 import {fetchProjects, createProject, type DeadlineType, type ProjectItem, type ProjectStatus, type ProjectType} from "../../api/projects";
@@ -24,6 +24,7 @@ const route = useRoute();
 const router = useRouter();
 const projects = ref<ProjectItem[]>([]);
 const summaries = ref<Record<string, TaskSummaryItem>>({});
+const currentStageNames = ref<Record<string, string>>({});
 const reviewLoad = ref<ReviewLoadItem[]>([]);
 const draftCounts = ref<Record<string, number>>({});
 const loading = ref(true);
@@ -114,6 +115,10 @@ function summaryOf(projectId: string): TaskSummaryItem | undefined {
   return summaries.value[projectId];
 }
 
+function currentStageOf(projectId: string): string {
+  return currentStageNames.value[projectId] ?? "";
+}
+
 function progressOf(projectId: string): number {
   const summary = summaries.value[projectId];
   if (!summary || summary.total === 0) return 0;
@@ -140,6 +145,24 @@ async function load(): Promise<void> {
     summaries.value = Object.fromEntries(summaryResult.items.map((item) => [item.project_id, item]));
     reviewLoad.value = loadResult.items;
     draftCounts.value = Object.fromEntries(ids.map((id, index) => [id, proposalResults[index]?.total ?? 0]));
+
+    const stageEntries = await Promise.all(
+      data.items.map(async (item) => {
+        try {
+          const roadmaps = await fetchRoadmaps(item.id, 1, 20);
+          const active = roadmaps.items.find((roadmap) => roadmap.status === "active");
+          if (!active) return [item.id, ""] as const;
+          const stages = await fetchStages(item.id, active.id);
+          const current =
+            stages.items.find((stage) => stage.status === "active") ??
+            stages.items.slice().sort((left, right) => left.sequence_no - right.sequence_no)[0];
+          return [item.id, current?.name ?? ""] as const;
+        } catch {
+          return [item.id, ""] as const;
+        }
+      }),
+    );
+    currentStageNames.value = Object.fromEntries(stageEntries);
     if (showSidebar.value) await loadActivity(visibleProjects.value[0]?.id ?? "");
   } catch (cause: unknown) {
     error.value = describeError(cause);
@@ -300,12 +323,23 @@ onMounted(load);
 
             <p class="project-description">{{ project.outcome_title || project.description || "暂无项目最终成果。" }}</p>
 
-            <div class="project-progress" :aria-label="`任务完成 ${progressOf(project.id)}%`">
+            <p class="project-stage-line">
+              <span class="lr-caption">当前阶段</span>
+              <strong>{{ currentStageOf(project.id) || "未规划" }}</strong>
+            </p>
+
+            <div
+              v-if="(summaryOf(project.id)?.total ?? 0) > 0"
+              class="project-progress"
+              :aria-label="`任务完成 ${progressOf(project.id)}%`"
+            >
               <span :style="{ width: `${progressOf(project.id)}%` }"/>
             </div>
+            <p v-else class="project-progress-empty">尚未创建任务</p>
 
             <div class="project-metrics">
-              <span><strong>{{ summaryOf(project.id)?.done ?? 0 }}/{{ summaryOf(project.id)?.total ?? 0 }}</strong> 任务完成</span>
+              <span v-if="(summaryOf(project.id)?.total ?? 0) > 0"><strong>{{ summaryOf(project.id)?.done ?? 0 }}/{{ summaryOf(project.id)?.total ?? 0 }}</strong> 任务完成</span>
+              <span v-else>等待创建任务</span>
               <span><strong>{{ reviewCounts(project.id).due }}</strong> 待复习</span>
               <span><strong>{{ reviewCounts(project.id).overdue }}</strong> 逾期</span>
               <span><strong>{{ draftCounts[project.id] ?? 0 }}</strong> AI 待处理</span>
@@ -701,6 +735,9 @@ onMounted(load);
 .project-card[data-status="completed"]::before { background: var(--lr-info); }
 .project-progress { height: 7px; overflow: hidden; margin: 12px 0; border-radius: 999px; background: var(--lr-surface-muted); }
 .project-progress span { display: block; height: 100%; border-radius: 999px; background: var(--lr-brand); transition: width 0.3s ease; }
+.project-stage-line { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
+.project-stage-line strong { color: var(--lr-ink); font-size: var(--lr-text-sm); font-weight: 600; }
+.project-progress-empty { margin: 10px 0; color: var(--lr-ink-tertiary); font-size: var(--lr-text-xs); }
 .project-card__actions { display: flex; align-items: center; gap: 10px; }
 .project-quick-action { padding: 4px 9px; border-radius: 999px; background: var(--lr-brand-soft); color: var(--lr-brand-strong); font-size: var(--lr-text-xs); font-weight: 600; text-decoration: none; }
 .project-quick-action:hover { background: var(--lr-brand-strong); color: var(--lr-on-accent); }
