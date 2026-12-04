@@ -39,6 +39,7 @@ const dialogError = ref("");
 const actionId = ref("");
 const editTarget = ref<EditTarget | null>(null);
 const deleteTarget = ref<{kind: "goal" | "stage" | "milestone"; id: string; name: string} | null>(null);
+const completeTarget = ref<StageItem | null>(null);
 const goalForm = ref({title: "", description: "", goal_type: "performance" as GoalType, target_at: "", stage_id: ""});
 const stageForm = ref({name: "", description: ""});
 const milestoneForm = ref({title: "", description: "", status: "pending" as MilestoneStatus});
@@ -114,6 +115,44 @@ function milestonesOf(stageId: string): MilestoneItem[] {
 function stageProgress(stage: StageItem): number {
   const total = tasksOf(stage.id).length;
   return total === 0 ? 0 : Math.round((doneTasksOf(stage.id) / total) * 100);
+}
+
+function stageAcceptance(stage: StageItem): {
+  goalsDone: number;
+  goalsTotal: number;
+  milestonesDone: number;
+  milestonesTotal: number;
+  tasksDone: number;
+  tasksTotal: number;
+  tasksOpen: number;
+} {
+  const goals = goalsForStage(stage.id);
+  const milestones = milestonesOf(stage.id);
+  const tasks = tasksOf(stage.id);
+  return {
+    goalsDone: goals.filter((goal) => goal.status === "achieved").length,
+    goalsTotal: goals.length,
+    milestonesDone: milestones.filter((item) => item.status === "completed").length,
+    milestonesTotal: milestones.length,
+    tasksDone: tasks.filter((task) => task.status === "completed").length,
+    tasksTotal: tasks.length,
+    tasksOpen: tasks.filter((task) => task.status !== "completed" && task.status !== "cancelled").length,
+  };
+}
+
+function requestStageAction(stage: StageItem, action: TaskAction): void {
+  if (action === "complete") {
+    completeTarget.value = stage;
+    return;
+  }
+  void moveStage(stage, action);
+}
+
+async function confirmCompleteStage(): Promise<void> {
+  const stage = completeTarget.value;
+  if (!stage) return;
+  completeTarget.value = null;
+  await moveStage(stage, "complete");
 }
 
 function openGoalDialog(item: GoalItem | null): void {
@@ -500,7 +539,7 @@ onMounted(load);
                 </div>
               </div>
               <div class="stage-actions">
-                <LrButton v-for="action in stageActions(stage.status)" v-show="advancedMode || action === 'start' || action === 'complete'" :key="action" size="sm" variant="secondary" :disabled="actionId === stage.id" @click="moveStage(stage, action)">{{ action === 'start' ? '开始阶段' : action === 'complete' ? '完成阶段' : action === 'skip' ? '跳过' : '重新激活' }}</LrButton>
+                <LrButton v-for="action in stageActions(stage.status)" v-show="advancedMode || action === 'start' || action === 'complete'" :key="action" size="sm" variant="secondary" :disabled="actionId === stage.id" @click="requestStageAction(stage, action)">{{ action === 'start' ? '开始阶段' : action === 'complete' ? '完成阶段' : action === 'skip' ? '跳过' : '重新激活' }}</LrButton>
                 <button v-if="selectedRoadmap?.status !== 'superseded'" class="text-action" type="button" @click="openStageDialog(stage)">编辑</button>
                 <button v-if="advancedMode && selectedRoadmap?.status !== 'superseded'" class="text-action text-action--danger" type="button" @click="requestDelete('stage', stage.id, stage.name)">删除</button>
               </div>
@@ -538,6 +577,27 @@ onMounted(load);
     </LrDialog>
 
     <LrDialog :open="deleteTarget !== null" title="确认删除" :description="deleteTarget ? `删除「${deleteTarget.name}」后不可恢复。` : ''" confirm-label="删除" danger @close="deleteTarget = null" @confirm="confirmDelete"/>
+
+    <LrDialog
+      :open="completeTarget !== null"
+      title="完成阶段验收"
+      description="完成阶段前请确认阶段的真实完成情况；未完成的任务不会自动消失。"
+      confirm-label="确认完成阶段"
+      @close="completeTarget = null"
+      @confirm="confirmCompleteStage"
+    >
+      <div v-if="completeTarget" class="stage-acceptance">
+        <p class="stage-acceptance__stage">{{ completeTarget.name }}</p>
+        <ul>
+          <li>阶段目标：{{ stageAcceptance(completeTarget).goalsDone }}/{{ stageAcceptance(completeTarget).goalsTotal }} 已达成</li>
+          <li>里程碑：{{ stageAcceptance(completeTarget).milestonesDone }}/{{ stageAcceptance(completeTarget).milestonesTotal }} 已完成</li>
+          <li>学习任务：{{ stageAcceptance(completeTarget).tasksDone }}/{{ stageAcceptance(completeTarget).tasksTotal }} 已完成，{{ stageAcceptance(completeTarget).tasksOpen }} 项未完成</li>
+        </ul>
+        <p v-if="stageAcceptance(completeTarget).tasksOpen > 0 || stageAcceptance(completeTarget).goalsDone < stageAcceptance(completeTarget).goalsTotal" class="stage-acceptance__warning">
+          仍有未达成目标或未完成任务，确认后将完成该阶段并进入后续阶段。
+        </p>
+      </div>
+    </LrDialog>
   </div>
 </template>
 
@@ -638,4 +698,9 @@ onMounted(load);
 .goal-task-chip--completed { background: var(--lr-brand-soft); color: var(--lr-brand-strong); }
 .stage-task-list__title { margin: 0 0 3px; color: var(--lr-ink-secondary); font-size: var(--lr-text-xs); font-weight: 700; }
 .stage-task-empty { margin-top: 10px; }
+.stage-acceptance { display: flex; flex-direction: column; gap: 10px; }
+.stage-acceptance__stage { margin: 0; color: var(--lr-ink); font-family: var(--lr-font-display); font-size: var(--lr-text-lg); font-weight: 700; }
+.stage-acceptance ul { display: flex; flex-direction: column; gap: 6px; padding: 0; margin: 0; list-style: none; }
+.stage-acceptance li { padding: 8px 10px; border-radius: var(--lr-radius-sm); background: var(--lr-surface-muted); color: var(--lr-ink-secondary); font-size: var(--lr-text-sm); }
+.stage-acceptance__warning { margin: 0; padding: 8px 10px; border-radius: var(--lr-radius-sm); background: var(--lr-warning-soft); color: var(--lr-warning); font-size: var(--lr-text-xs); }
 </style>
