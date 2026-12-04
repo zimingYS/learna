@@ -1,6 +1,7 @@
 //! M12-B AI 对话集成测试：会话/消息持久化、自动标题、跨用户隔离、删除级联。
 //!
-//! ai-service 用本地 axum 桩顶替 `/internal/chat`，真实走 reqwest → 信封反序列化。
+//! ai-service 用本地 axum 桩顶替 `/internal/chat` 与 `/internal/chat/tools`，
+//! 真实走 reqwest → 信封反序列化。
 
 mod support;
 
@@ -23,7 +24,9 @@ async fn stub_chat() -> Json<Value> {
 }
 
 async fn spawn_chat_stub() -> String {
-    let app = Router::new().route("/internal/chat", post(stub_chat));
+    let app = Router::new()
+        .route("/internal/chat", post(stub_chat))
+        .route("/internal/chat/tools", post(stub_chat));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("绑定随机端口");
