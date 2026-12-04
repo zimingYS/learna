@@ -4,7 +4,7 @@ import {useRoute, useRouter} from "vue-router";
 import {fetchMilestones, fetchGoals, fetchRoadmaps, fetchStages, fetchTasks, createGoal, updateGoal, deleteGoal, createStage, updateStage, deleteStage, applyStageAction, createMilestone, updateMilestone, deleteMilestone, confirmRoadmap, createRoadmap, type GoalItem, type GoalType, type MilestoneItem, type MilestoneStatus, type RoadmapItem, type StageItem, type TaskAction} from "../../api/planning";
 import {fetchProject, type ProjectItem} from "../../api/projects";
 import {describeError} from "../../api/http";
-import {GOAL_STATUS_LABELS, GOAL_TYPE_LABELS, MILESTONE_STATUS_LABELS, ROADMAP_SOURCE_LABELS, ROADMAP_STATUS_LABELS, STAGE_STATUS_LABELS, TASK_STATUS_LABELS, stageActions} from "../../views/planning/planning-rules";
+import {GOAL_STATUS_LABELS, GOAL_TYPE_LABELS, MILESTONE_STATUS_LABELS, ROADMAP_SOURCE_LABELS, ROADMAP_STATUS_LABELS, STAGE_STATUS_LABELS, TASK_STATUS_LABELS, defaultGoalStageId, stageActions} from "../../views/planning/planning-rules";
 import LrBadge from "../components/LrBadge.vue";
 import LrButton from "../components/LrButton.vue";
 import LrCard from "../components/LrCard.vue";
@@ -35,6 +35,7 @@ const tasks = ref<Awaited<ReturnType<typeof fetchTasks>>["items"]>([]);
 const selectedRoadmapId = ref("");
 const loading = ref(true);
 const error = ref("");
+const dialogError = ref("");
 const actionId = ref("");
 const editTarget = ref<EditTarget | null>(null);
 const deleteTarget = ref<{kind: "goal" | "stage" | "milestone"; id: string; name: string} | null>(null);
@@ -72,6 +73,8 @@ function goalsForStage(stageId: string): GoalItem[] {
 
 function openGoalForStage(stage: StageItem): void {
   editTarget.value = {kind: "goal", item: null};
+  error.value = "";
+  dialogError.value = "";
   goalForm.value = {
     title: "",
     description: "",
@@ -107,12 +110,14 @@ function stageProgress(stage: StageItem): number {
 
 function openGoalDialog(item: GoalItem | null): void {
   editTarget.value = {kind: "goal", item};
+  error.value = "";
+  dialogError.value = "";
   goalForm.value = {
     title: item?.title ?? "",
     description: item?.description ?? "",
     goal_type: item?.goal_type ?? "performance",
     target_at: item?.target_at?.slice(0, 10) ?? "",
-    stage_id: item?.stage_id ?? sortedStages.value.find((stage) => stage.status === "active")?.id ?? "",
+    stage_id: item?.stage_id ?? defaultGoalStageId(sortedStages.value),
   };
 }
 
@@ -200,13 +205,19 @@ watch(selectedRoadmapId, async () => {
   }
 });
 
+function closeEditDialog(): void {
+  editTarget.value = null;
+  dialogError.value = "";
+}
+
 async function saveEdit(): Promise<void> {
   if (!editTarget.value) return;
   const target = editTarget.value;
+  dialogError.value = "";
   try {
     if (target.kind === "goal") {
       if (!goalForm.value.stage_id) {
-        error.value = "请先选择目标归属的阶段；每个阶段目标只能属于一个阶段";
+        dialogError.value = "请选择目标归属的阶段；每个阶段目标只能属于一个阶段";
         return;
       }
       const input = {
@@ -232,7 +243,7 @@ async function saveEdit(): Promise<void> {
     editTarget.value = null;
     await load();
   } catch (cause: unknown) {
-    error.value = describeError(cause);
+    dialogError.value = describeError(cause);
   }
 }
 
@@ -319,7 +330,7 @@ onMounted(load);
       <LrSkeleton :height="100" width="100%"/>
       <LrSkeleton :height="180" width="100%"/>
     </div>
-    <LrErrorState v-else-if="error" :message="error" @retry="load"/>
+    <LrErrorState v-else-if="error && !project" :message="error" @retry="load"/>
     <template v-else-if="project">
       <RebuildProjectHeader
         :project="project"
@@ -332,6 +343,7 @@ onMounted(load);
           <LrButton size="sm" variant="ghost" @click="toggleAdvancedMode">{{ advancedMode ? "普通模式" : "高级模式" }}</LrButton>
         </template>
       </RebuildProjectHeader>
+      <p v-if="error" class="goals-error" role="alert">{{ error }}</p>
       <p v-if="!advancedMode" class="mode-hint">阶段是目标的归属容器；普通模式隐藏路线版本与里程碑细节，可在「高级模式」中管理。</p>
 
       <div class="goal-stats">
@@ -479,7 +491,8 @@ onMounted(load);
       </LrCard>
     </template>
 
-    <LrDialog :open="editTarget !== null" :title="editTitle" :description="editTarget?.kind === 'goal' ? '目标定义要达成的结果；不会自动生成任务。' : editTarget?.kind === 'stage' ? '阶段从属于当前路线版本，按顺序推进。' : '里程碑用于标记阶段内的关键节点。'" confirm-label="保存" @close="editTarget = null" @confirm="saveEdit">
+    <LrDialog :open="editTarget !== null" :title="editTitle" :description="editTarget?.kind === 'goal' ? '目标定义要达成的结果；不会自动生成任务。' : editTarget?.kind === 'stage' ? '阶段从属于当前路线版本，按顺序推进。' : '里程碑用于标记阶段内的关键节点。'" confirm-label="保存" @close="closeEditDialog" @confirm="saveEdit">
+      <p v-if="dialogError" class="dialog-error" role="alert">{{ dialogError }}</p>
       <div v-if="editTarget?.kind === 'goal'" class="dialog-form">
         <LrInput id="goal-title" v-model="goalForm.title" label="目标标题" required placeholder="例如：2027 考研数学达到 120+"/>
         <label class="lr-field"><span class="lr-field__label">目标说明</span><textarea v-model="goalForm.description" class="dialog-textarea" rows="3" placeholder="描述目标的衡量标准"/></label>
@@ -588,6 +601,8 @@ onMounted(load);
 @media (max-width: 1000px) { .goals-columns { grid-template-columns: 1fr; } }
 @media (max-width: 700px) { .goal-item { flex-direction: column; } .goal-actions { justify-content: flex-start; } .stage-card { gap: 9px; } }
 
+.goals-error { margin: 0 0 12px; padding: 8px 10px; border-radius: var(--lr-radius-sm); background: var(--lr-surface-muted); color: var(--lr-danger); font-size: 12px; }
+.dialog-error { margin: 0 0 10px; padding: 8px 10px; border-radius: var(--lr-radius-sm); background: var(--lr-surface-muted); color: var(--lr-danger); font-size: 11.5px; }
 .goals-page > .stages-panel { order: 1; }
 .goals-page > .goals-columns { order: 2; }
 .stage-goals { margin: 12px 0; padding: 10px 12px; border-radius: 14px; background: var(--lr-brand-soft); }

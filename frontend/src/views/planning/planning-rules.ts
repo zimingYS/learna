@@ -183,6 +183,11 @@ export function canEditMilestone(status: RoadmapStatus): boolean {
 // 列表加工
 // ---------------------------------------------------------------------------
 
+/** 新建阶段目标的默认归属：优先进行中的阶段，否则第一个阶段 */
+export function defaultGoalStageId(stages: {id: string; status: StageStatus}[]): string {
+  return stages.find((stage) => stage.status === "active")?.id ?? stages[0]?.id ?? "";
+}
+
 /** 两层上限（D-06）：主目标唯一，其余都是它的子目标 */
 export function groupGoals<T extends { id: string; title: string; parent_goal_id: string | null }>(
   goals: T[],

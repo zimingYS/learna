@@ -5,6 +5,7 @@ import {
   canDeleteStructure,
   canEditMilestone,
   canEditStructure,
+  defaultGoalStageId,
   dueLabel,
   goalStatusTargets,
   groupGoals,
@@ -94,6 +95,31 @@ describe("路线准入", () => {
     expect(canEditMilestone("draft")).toBe(true);
     expect(canEditMilestone("active")).toBe(true);
     expect(canEditMilestone("superseded")).toBe(false);
+  });
+});
+
+describe("新建阶段目标的默认归属", () => {
+  const stages = [
+    {id: "s1", status: "pending" as const},
+    {id: "s2", status: "active" as const},
+    {id: "s3", status: "completed" as const},
+  ];
+
+  it("优先选择进行中的阶段", () => {
+    expect(defaultGoalStageId(stages)).toBe("s2");
+  });
+
+  it("没有进行中阶段时选择第一个阶段", () => {
+    const pendingStages = [
+      {id: "s1", status: "pending" as const},
+      {id: "s2", status: "completed" as const},
+    ];
+
+    expect(defaultGoalStageId(pendingStages)).toBe("s1");
+  });
+
+  it("没有阶段时返回空字符串", () => {
+    expect(defaultGoalStageId([])).toBe("");
   });
 });
 
