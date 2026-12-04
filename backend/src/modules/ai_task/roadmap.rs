@@ -19,7 +19,8 @@ use crate::shared::{AppError, AppResult};
 const ROADMAP_COLUMNS: &str = "id, project_id, version, status, source, change_summary, \
     confirmed_at, created_by, created_at, updated_at";
 const STAGE_COLUMNS: &str = "id, roadmap_id, name, description, sequence_no, status, \
-    completion_method, started_at, completed_at, created_at, updated_at";
+    completion_method, planned_start_at, planned_end_at, planned_duration_minutes, completion_rule, \
+    started_at, completed_at, created_at, updated_at";
 
 pub async fn generate(
     state: &AppState,
