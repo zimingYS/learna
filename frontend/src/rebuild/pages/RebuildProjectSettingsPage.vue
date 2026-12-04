@@ -40,6 +40,7 @@ const theoryEnabled = ref(true);
 const practiceEnabled = ref(true);
 const projectType = ref<ProjectType>("study");
 const importance = ref("3");
+const importanceOverrideUntil = ref("");
 const deadlineType = ref<DeadlineType>("none");
 const deadlineDate = ref("");
 
@@ -123,6 +124,7 @@ function fillForm(item: ProjectItem): void {
   practiceEnabled.value = item.practice_enabled;
   projectType.value = item.project_type;
   importance.value = String(item.importance_level);
+  importanceOverrideUntil.value = item.importance_override_until ? businessDateOf(item.importance_override_until) : "";
   deadlineType.value = item.deadline_type;
   deadlineDate.value = item.deadline_at ? businessDateOf(item.deadline_at) : "";
 }
@@ -167,6 +169,9 @@ async function saveBasic(): Promise<void> {
       description: description.value.trim() || null,
       project_type: projectType.value,
       importance_level: Number(importance.value),
+      importance_override_until: importanceOverrideUntil.value
+        ? `${importanceOverrideUntil.value}T23:59:00+08:00`
+        : null,
       deadline_type: deadlineType.value,
       deadline_at:
         deadlineType.value === "none"
@@ -304,6 +309,13 @@ onMounted(load);
           <LrInput id="project-name" v-model="name" label="项目名称" required placeholder="例如：Rust 异步编程"/>
           <LrSelect id="project-type" v-model="projectType" label="项目类型" :options="projectTypeOptions"/>
           <LrSelect id="project-importance" v-model="importance" label="重要程度" :options="importanceOptions"/>
+          <LrInput
+            id="project-importance-override"
+            v-model="importanceOverrideUntil"
+            label="手动优先级有效期（可选）"
+            type="date"
+            hint="到期后恢复使用常规重要程度"
+          />
           <LrSelect id="project-deadline-type" v-model="deadlineType" label="截止类型" :options="deadlineTypeOptions"/>
           <LrInput
             v-if="deadlineType !== 'none'"

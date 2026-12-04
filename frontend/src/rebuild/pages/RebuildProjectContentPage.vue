@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import {computed, onMounted, ref} from "vue";
 import {useRoute} from "vue-router";
-import {attachContent, detachContent, fetchContents, fetchProjectContents, type ContentItem, type ContentType, type ProjectContentItem} from "../../api/contents";
+import {attachContent, detachContent, fetchContents, fetchProjectContents, updateProjectContent, type ContentItem, type ContentType, type ProjectContentItem} from "../../api/contents";
 import {fetchProject, type ProjectItem} from "../../api/projects";
 import {describeError} from "../../api/http";
 import {formatDateTime} from "../../lib/datetime";
-import {CONTENT_TYPE_LABELS} from "../../views/contents/contents-rules";
+import {CONTENT_TYPE_LABELS, PROJECT_STATUS_LABELS} from "../../views/contents/contents-rules";
 import LrButton from "../components/LrButton.vue";
 import LrCard from "../components/LrCard.vue";
 import LrDialog from "../components/LrDialog.vue";
@@ -104,6 +104,18 @@ async function removeRelation(relation: ProjectContentItem): Promise<void> {
   }
 }
 
+async function updateTarget(relation: ProjectContentItem, value: string): Promise<void> {
+  try {
+    await updateProjectContent(relation.id, {
+      target_mastery_level: value === "" ? null : Number(value),
+    });
+    await load();
+    showLrToast("目标掌握等级已更新");
+  } catch (cause: unknown) {
+    error.value = describeError(cause);
+  }
+}
+
 onMounted(load);
 </script>
 
@@ -139,9 +151,15 @@ onMounted(load);
                 <span class="content-mark" aria-hidden="true"/>
                 <div class="content-copy">
                   <strong>{{ contentById.get(relation.content_id)?.title ?? "未命名内容" }}</strong>
-                  <small>{{ contentById.get(relation.content_id) ? CONTENT_TYPE_LABELS[contentById.get(relation.content_id)!.content_type] : "内容" }} · 当前状态 {{ relation.current_status }} · 目标 L{{ relation.target_mastery_level ?? "—" }}</small>
-                  <small>加入于 {{ formatDateTime(relation.linked_at).slice(0, 10) }}</small>
+                  <small>{{ contentById.get(relation.content_id) ? CONTENT_TYPE_LABELS[contentById.get(relation.content_id)!.content_type] : "内容" }} · 当前状态 {{ PROJECT_STATUS_LABELS[relation.current_status] }} · 加入于 {{ formatDateTime(relation.linked_at).slice(0, 10) }}</small>
                 </div>
+                <label class="content-target">
+                  <span class="lr-caption">目标等级</span>
+                  <select :value="relation.target_mastery_level ?? ''" @change="updateTarget(relation, ($event.target as HTMLSelectElement).value)">
+                    <option value="">未设置</option>
+                    <option v-for="level in [0, 1, 2, 3, 4]" :key="level" :value="String(level)">L{{ level }}</option>
+                  </select>
+                </label>
                 <button type="button" class="content-remove" @click="removeRelation(relation)">取消关联</button>
               </li>
             </ul>
@@ -176,6 +194,8 @@ onMounted(load);
 .content-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
 .content-copy strong { color: var(--lr-ink); font-size: var(--lr-text-base); font-weight: 700; }
 .content-copy small { color: var(--lr-ink-tertiary); font-size: var(--lr-text-xs); }
+.content-target { display: flex; flex-shrink: 0; align-items: center; gap: 5px; }
+.content-target select { min-height: 32px; padding: 0 7px; border: 1px solid var(--lr-border); border-radius: var(--lr-radius-sm); background: var(--lr-surface); color: var(--lr-ink-secondary); font: inherit; font-size: var(--lr-text-xs); }
 .content-remove { border: 0; background: transparent; color: var(--lr-ink-tertiary); font-size: var(--lr-text-xs); cursor: pointer; }
 .content-remove:hover { color: var(--lr-danger); }
 .content-error { margin: 0; color: var(--lr-danger); font-size: var(--lr-text-sm); }
