@@ -2,6 +2,10 @@ import {computed, ref} from "vue";
 import {useRoute, useRouter} from "vue-router";
 
 import {
+  fetchProjectSetupProgress,
+  saveProjectSetupProgress,
+} from "../../api/setupProgress";
+import {
   PROJECT_SETUP_STEPS,
   isProjectSetupStep,
   projectSetupStorageKey,
@@ -49,6 +53,17 @@ export function useProjectSetup(projectId: string) {
   const route = useRoute();
   const router = useRouter();
   const progress = ref<ProjectSetupProgress>(readProgress(projectId));
+  const loaded = ref(false);
+
+  function saveRemote(): void {
+    void saveProjectSetupProgress(projectId, {
+      current_step: progress.value.currentStep,
+      completed_steps: progress.value.completedSteps,
+      skipped_steps: progress.value.skippedSteps,
+    }).catch(() => {
+      // 本地缓存仍保留；下一次步骤变化会重试
+    });
+  }
 
   function persist(): void {
     progress.value.draftUpdatedAt = new Date().toISOString();
@@ -56,6 +71,32 @@ export function useProjectSetup(projectId: string) {
       projectSetupStorageKey(projectId),
       JSON.stringify(progress.value),
     );
+    saveRemote();
+  }
+
+  async function load(): Promise<void> {
+    try {
+      const remote = await fetchProjectSetupProgress(projectId);
+      if (remote.updated_at) {
+        progress.value = {
+          projectId,
+          currentStep: remote.current_step,
+          completedSteps: remote.completed_steps.filter(isProjectSetupStep),
+          skippedSteps: remote.skipped_steps.filter(isProjectSetupStep),
+          draftUpdatedAt: remote.updated_at,
+        };
+        localStorage.setItem(
+          projectSetupStorageKey(projectId),
+          JSON.stringify(progress.value),
+        );
+      } else {
+        saveRemote();
+      }
+    } catch {
+      // 网络失败时保留本地缓存，页面仍可继续
+    } finally {
+      loaded.value = true;
+    }
   }
 
   function firstIncomplete(): ProjectSetupStage {
@@ -121,11 +162,15 @@ export function useProjectSetup(projectId: string) {
   }
 
   function clear(): void {
+    progress.value.currentStep = "completed";
+    persist();
     localStorage.removeItem(projectSetupStorageKey(projectId));
   }
 
   return {
     progress,
+    loaded,
+    load,
     currentStep,
     stepIndex,
     currentMeta,

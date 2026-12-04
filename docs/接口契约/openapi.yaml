@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.22.0"
+  version: "2.23.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -541,6 +541,48 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+
+  /api/v1/projects/{project_id}/setup-progress:
+    x-learna-module: learning-planning
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    get:
+      tags: [projects]
+      summary: 读取项目初始化进度
+      responses:
+        "200":
+          description: 初始化进度；无记录时返回 outcome 空进度且 updated_at 为 null
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectSetupProgressEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [projects]
+      summary: 保存项目初始化进度（按 project_id upsert）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveProjectSetupProgressRequest"
+      responses:
+        "200":
+          description: 保存成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectSetupProgressEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
 
   /api/v1/projects/{project_id}/activate:
     x-learna-module: learning-planning
@@ -6876,6 +6918,57 @@ components:
         updated_at:
           type: string
           format: date-time
+
+    ProjectSetupProgressItem:
+      type: object
+      required: [project_id, current_step, completed_steps, skipped_steps]
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        current_step:
+          type: string
+          enum: [outcome, planning, stage-goals, tasks, first-schedule, completed]
+        completed_steps:
+          type: array
+          items:
+            type: string
+            enum: [outcome, planning, stage-goals, tasks, first-schedule]
+        skipped_steps:
+          type: array
+          items:
+            type: string
+            enum: [outcome, planning, stage-goals, tasks, first-schedule]
+        updated_at:
+          type: ["string", "null"]
+          format: date-time
+
+    ProjectSetupProgressEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/ProjectSetupProgressItem"
+
+    SaveProjectSetupProgressRequest:
+      type: object
+      required: [current_step, completed_steps, skipped_steps]
+      properties:
+        current_step:
+          type: string
+          enum: [outcome, planning, stage-goals, tasks, first-schedule, completed]
+        completed_steps:
+          type: array
+          items:
+            type: string
+            enum: [outcome, planning, stage-goals, tasks, first-schedule]
+        skipped_steps:
+          type: array
+          items:
+            type: string
+            enum: [outcome, planning, stage-goals, tasks, first-schedule]
 
     ProjectOutcomeItem:
       type: object

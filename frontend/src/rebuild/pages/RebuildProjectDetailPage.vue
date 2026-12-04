@@ -21,12 +21,12 @@ import {
 import {fetchProject, type ProjectItem} from "../../api/projects";
 import {fetchProposals} from "../../api/proposals";
 import {fetchScheduledActivities, type ScheduledActivity} from "../../api/schedule";
+import {fetchProjectSetupProgress} from "../../api/setupProgress";
 import {fetchSessions, type SessionItem} from "../../api/sessions";
 import {describeError} from "../../api/http";
 import {businessToday} from "../../lib/business-date";
 import {formatMinutes} from "../../views/schedule/schedule-rules";
 import {STAGE_STATUS_LABELS, TASK_STATUS_LABELS} from "../../views/planning/planning-rules";
-import {projectSetupStorageKey} from "../types/project-setup";
 import LrBadge from "../components/LrBadge.vue";
 import LrButton from "../components/LrButton.vue";
 import LrCard from "../components/LrCard.vue";
@@ -56,16 +56,7 @@ const analysis = ref<ProjectAnalysisData | null>(null);
 const loading = ref(true);
 const error = ref("");
 
-const setupUnfinished = computed(() => {
-  try {
-    const raw = localStorage.getItem(projectSetupStorageKey(projectId.value));
-    if (!raw) return false;
-    const parsed = JSON.parse(raw) as {currentStep?: string};
-    return Boolean(parsed.currentStep && parsed.currentStep !== "completed");
-  } catch {
-    return false;
-  }
-});
+const setupUnfinished = ref(false);
 
 const currentRoadmap = computed(() => roadmaps.value.find((item) => item.status === "active") ?? roadmaps.value[0] ?? null);
 const sortedStages = computed(() => [...stages.value].sort((left, right) => left.sequence_no - right.sequence_no));
@@ -110,6 +101,13 @@ const stageProgress = computed(() => {
 const todayTasks = computed(() => todayActivities.value.filter((activity) => activity.status !== "cancelled"));
 const totalMinutes = computed(() => analysis.value?.summary.total_minutes ?? 0);
 const pendingMilestones = computed(() => stageMilestones.value.filter((item) => item.status !== "completed" && item.status !== "skipped").length);
+const setupChecklist = computed(() => [
+  {label: "项目最终成果", done: Boolean(project.value?.outcome_title)},
+  {label: "阶段规划", done: Boolean(currentRoadmap.value)},
+  {label: "当前阶段目标", done: stageGoals.value.length > 0},
+  {label: "学习任务", done: tasks.value.length > 0},
+  {label: "学习安排", done: todayActivities.value.length > 0},
+]);
 
 function taskTone(status: TaskItem["status"]): "neutral" | "info" | "success" | "warning" {
   if (status === "completed") return "success";
@@ -144,6 +142,7 @@ async function load(): Promise<void> {
       activityData,
       roadmapData,
       analysisData,
+      setupProgress,
     ] = await Promise.all([
       fetchProject(projectId.value),
       fetchProjectContents({project_id: projectId.value, page: 1, page_size: 1}),
@@ -154,8 +153,12 @@ async function load(): Promise<void> {
       fetchScheduledActivities({from: today, to: today, project_id: projectId.value}),
       fetchRoadmaps(projectId.value, 1, 20),
       fetchProjectAnalysis(projectId.value, {from: from.toISOString().slice(0, 10), to: today}),
+      fetchProjectSetupProgress(projectId.value).catch(() => null),
     ]);
     project.value = projectData;
+    setupUnfinished.value = Boolean(
+      setupProgress?.updated_at && setupProgress.current_step !== "completed",
+    );
     contentsCount.value = contentData.total;
     sessions.value = sessionData.items;
     due.value = reviewData.items.filter((item) => item.project_id === projectId.value && !item.overdue && item.days_until === 0).length;
@@ -235,8 +238,22 @@ onMounted(load);
         <LrCard padding="lg"><span>当前阶段</span><strong>{{ currentStage?.name ?? "未规划" }}</strong><small>{{ currentStage ? STAGE_STATUS_LABELS[currentStage.status] : "先创建阶段" }}</small></LrCard>
         <LrCard padding="lg"><span>未完成任务</span><strong>{{ openStageTasks.length }}</strong><small>当前阶段</small></LrCard>
         <LrCard padding="lg"><span>累计学习</span><strong>{{ formatMinutes(totalMinutes) }}</strong><small>近 30 天</small></LrCard>
-        <LrCard padding="lg"><span>复习风险</span><strong class="is-danger">{{ overdue }}</strong><small>{{ due }} 项今日到期</small></LrCard>
+        <LrCard padding="lg"><span>待复习</span><strong>{{ due + overdue }}</strong><small>{{ overdue }} 项逾期</small></LrCard>
       </div>
+
+      <LrCard padding="lg" class="setup-completeness">
+        <div class="subsection-head">
+          <h2>项目规划完善情况</h2>
+          <RouterLink class="lr-link" :to="`/projects/${project.id}/initialize`">继续完善项目 →</RouterLink>
+        </div>
+        <ul class="completeness-list">
+          <li v-for="item in setupChecklist" :key="item.label" :class="{done: item.done}">
+            <span class="completeness-mark" aria-hidden="true">{{ item.done ? "✓" : "·" }}</span>
+            <span>{{ item.label }}</span>
+            <em>{{ item.done ? "已设置" : "待完善" }}</em>
+          </li>
+        </ul>
+      </LrCard>
 
       <div class="overview-columns">
         <section class="overview-main">
@@ -350,6 +367,11 @@ onMounted(load);
 .project-loading { display: flex; flex-direction: column; gap: 14px; }
 .overview-warning { margin: 0; color: var(--lr-warning); font-size: var(--lr-text-sm); }
 .setup-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--lr-ink-secondary); font-size: var(--lr-text-sm); }
+.completeness-list { display: grid; gap: 6px 18px; padding: 0; margin: 10px 0 0; list-style: none; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.completeness-list li { display: flex; align-items: center; gap: 7px; color: var(--lr-ink-secondary); font-size: var(--lr-text-sm); }
+.completeness-list li em { margin-left: auto; color: var(--lr-ink-tertiary); font-size: var(--lr-text-xs); font-style: normal; }
+.completeness-list li.done .completeness-mark { background: var(--lr-brand); color: var(--lr-on-accent); border-color: var(--lr-brand); }
+.completeness-mark { display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center; border: 1px solid var(--lr-border); border-radius: 50%; font-size: var(--lr-text-xs); }
 .outcome-card { border-color: transparent; background: var(--lr-brand-soft); }
 .outcome-kicker { margin: 0 0 4px; color: var(--lr-brand-strong); font-size: var(--lr-text-xs); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
 .outcome-card h2 { margin: 0; color: var(--lr-ink); font-family: var(--lr-font-display); font-size: var(--lr-text-2xl); font-weight: 800; line-height: 1.2; }

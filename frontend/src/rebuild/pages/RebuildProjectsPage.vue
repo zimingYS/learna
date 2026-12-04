@@ -5,7 +5,7 @@ import {fetchReviewLoad, type ReviewLoadItem} from "../../api/analytics";
 import {fetchTaskSummaries, fetchTasks, type TaskItem, type TaskSummaryItem} from "../../api/planning";
 import {fetchAssessments, type MasteryAssessmentItem} from "../../api/mastery";
 import {fetchSessions, type SessionItem} from "../../api/sessions";
-import {fetchProjects, createProject, type ProjectItem, type ProjectStatus} from "../../api/projects";
+import {fetchProjects, createProject, type DeadlineType, type ProjectItem, type ProjectStatus, type ProjectType} from "../../api/projects";
 import {fetchProposals, type ProposalItem} from "../../api/proposals";
 import {describeError} from "../../api/http";
 import {formatDateTime} from "../../lib/datetime";
@@ -39,7 +39,15 @@ const activityProposals = ref<ProposalItem[]>([]);
 const createOpen = ref(false);
 const createError = ref("");
 const creating = ref(false);
-const form = ref({name: "", description: ""});
+const form = ref({
+  name: "",
+  description: "",
+  project_type: "study" as ProjectType,
+  importance_level: "3",
+  deadline_type: "none" as DeadlineType,
+  deadline_date: "",
+});
+const advancedOpen = ref(false);
 
 const statusOptions: {value: "all" | ProjectStatus; label: string}[] = [
   {value: "all", label: "全部"},
@@ -54,6 +62,8 @@ const sortOptions = [
   {value: "importance", label: "重要程度"},
   {value: "name", label: "项目名称"},
 ];
+
+const typeOptions = Object.entries(PROJECT_TYPE_LABELS).map(([value, label]) => ({value, label}));
 
 
 watch(
@@ -167,7 +177,15 @@ watch(
 
 function openCreate(): void {
   createError.value = "";
-  form.value = {name: "", description: ""};
+  form.value = {
+    name: "",
+    description: "",
+    project_type: "study",
+    importance_level: "3",
+    deadline_type: "none",
+    deadline_date: "",
+  };
+  advancedOpen.value = false;
   createOpen.value = true;
 }
 
@@ -182,6 +200,13 @@ async function submitCreate(): Promise<void> {
     const created = await createProject({
       name: form.value.name.trim(),
       description: form.value.description.trim() || undefined,
+      project_type: form.value.project_type,
+      importance_level: Number(form.value.importance_level),
+      deadline_type: form.value.deadline_type,
+      deadline_at:
+        form.value.deadline_type !== "none" && form.value.deadline_date
+          ? `${form.value.deadline_date}T23:59:00+08:00`
+          : undefined,
     });
     createOpen.value = false;
     await router.push(`/projects/${created.id}/initialize?step=outcome`);
@@ -342,6 +367,39 @@ onMounted(load);
           <span class="lr-field__label">项目描述（可选）</span>
           <textarea v-model="form.description" class="lr-textarea" rows="3" placeholder="简单描述这个项目想做什么"/>
         </label>
+        <details class="advanced-settings" :open="advancedOpen" @toggle="advancedOpen = ($event.target as HTMLDetailsElement).open">
+          <summary>高级设置（可选）</summary>
+          <div class="advanced-grid">
+            <label class="lr-field">
+              <span class="lr-field__label">项目类型</span>
+              <select v-model="form.project_type" class="lr-select">
+                <option v-for="option in typeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+              </select>
+            </label>
+            <label class="lr-field">
+              <span class="lr-field__label">项目优先级</span>
+              <select v-model="form.importance_level" class="lr-select">
+                <option v-for="level in 5" :key="level" :value="String(level)">I{{ level }}</option>
+              </select>
+            </label>
+            <label class="lr-field">
+              <span class="lr-field__label">截止类型</span>
+              <select v-model="form.deadline_type" class="lr-select">
+                <option value="none">不设置</option>
+                <option value="soft">软截止</option>
+                <option value="fixed">固定截止</option>
+              </select>
+            </label>
+            <LrInput
+              v-if="form.deadline_type !== 'none'"
+              id="create-project-deadline"
+              v-model="form.deadline_date"
+              label="截止日期"
+              type="date"
+            />
+          </div>
+          <p class="advanced-note">开始日期与每周最低投入可在项目设置中继续配置。</p>
+        </details>
         <p class="create-hint">创建后进入初始化向导：最终成果、阶段规划、阶段目标和第一次学习可以逐步完成，随时可以退出。</p>
         <p v-if="createError" class="create-error" role="alert">{{ createError }}</p>
       </div>
@@ -507,6 +565,33 @@ onMounted(load);
   color: var(--lr-ink-tertiary);
   font-size: var(--lr-text-xs);
   line-height: 1.6;
+}
+
+.advanced-settings {
+  padding: 10px 12px;
+  border: 1px solid var(--lr-border-soft);
+  border-radius: var(--lr-radius-sm);
+  background: var(--lr-surface-muted);
+}
+
+.advanced-settings summary {
+  color: var(--lr-ink-secondary);
+  font-size: var(--lr-text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.advanced-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 10px;
+}
+
+.advanced-note {
+  margin: 8px 0 0;
+  color: var(--lr-ink-tertiary);
+  font-size: var(--lr-text-xs);
 }
 
 .lr-field {

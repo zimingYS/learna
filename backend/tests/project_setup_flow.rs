@@ -482,3 +482,50 @@ async fn goal_contents_link_and_unlink_global_content(pool: PgPool) {
     .await;
     assert_eq!(list.data.unwrap()["items"].as_array().unwrap().len(), 0);
 }
+
+#[sqlx::test]
+async fn setup_progress_persists_per_project(pool: PgPool) {
+    let app = support::build_app(pool);
+    let token = register_user(&app, "setup-progress@example.com").await;
+    let pid = create_project(&app, &token, "初始化进度").await;
+
+    let (status, initial) = send_json::<Value>(
+        &app,
+        Method::GET,
+        &format!("/api/v1/projects/{pid}/setup-progress"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let initial = initial.data.unwrap();
+    assert_eq!(initial["current_step"], "outcome");
+    assert!(initial["updated_at"].is_null());
+
+    let (status, saved) = send_json::<Value>(
+        &app,
+        Method::PUT,
+        &format!("/api/v1/projects/{pid}/setup-progress"),
+        Some(&token),
+        Some(json!({
+            "current_step": "stage-goals",
+            "completed_steps": ["outcome", "planning"],
+            "skipped_steps": []
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "保存初始化进度应成功: {saved:?}");
+    assert_eq!(saved.data.unwrap()["current_step"], "stage-goals");
+
+    let (_, reread) = send_json::<Value>(
+        &app,
+        Method::GET,
+        &format!("/api/v1/projects/{pid}/setup-progress"),
+        Some(&token),
+        None,
+    )
+    .await;
+    let reread = reread.data.unwrap();
+    assert_eq!(reread["current_step"], "stage-goals");
+    assert_eq!(reread["completed_steps"].as_array().unwrap().len(), 2);
+}

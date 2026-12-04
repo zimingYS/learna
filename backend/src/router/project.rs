@@ -21,6 +21,10 @@ pub fn router() -> Router<AppState> {
             "/{project_id}/outcomes/{outcome_id}",
             patch(pj::update_outcome).delete(pj::delete_outcome),
         )
+        .route(
+            "/{project_id}/setup-progress",
+            get(pj::get_setup_progress).put(pj::upsert_setup_progress),
+        )
         .route("/{project_id}/activate", post(pj::activate))
         .route("/{project_id}/pause", post(pj::pause))
         .route("/{project_id}/resume", post(pj::resume))

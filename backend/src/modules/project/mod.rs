@@ -13,6 +13,7 @@ pub mod rules;
 pub mod scheduling_dto;
 pub mod scheduling_rules;
 pub mod service;
+pub mod setup_progress;
 
 pub use dto::{ProjectItem, ProjectListData};
 pub use handler::{
@@ -27,3 +28,4 @@ pub use outcome_handler::{
     update as update_outcome,
 };
 pub use rules::ProjectAction;
+pub use setup_progress::{get as get_setup_progress, upsert as upsert_setup_progress};

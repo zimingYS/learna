@@ -56,7 +56,8 @@ async function loadProject(): Promise<void> {
   loading.value = true;
   error.value = "";
   try {
-    project.value = await fetchProject(projectId);
+    const [projectData] = await Promise.all([fetchProject(projectId), setup.load()]);
+    project.value = projectData;
   } catch (cause: unknown) {
     error.value = cause instanceof Error ? cause.message : "读取项目失败";
   } finally {

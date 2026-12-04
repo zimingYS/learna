@@ -919,7 +919,7 @@ frontend/src/rebuild/
 1. **多最终成果是否作为 v1.0 强制项**：本文档按“支持多个”冻结；若不改后端，只能实现单成果，需明确降级范围。
 2. **目标「预期成果/完成条件」是否强制**：本文档建议至少 1 条完成条件才能保存并继续；若产品希望完全可选，可放宽为提示。
 3. **目标与学习内容关联是否首版必须**：已落地 `goal_contents`（迁移 0031），S3 目标卡支持关联/解除全局学习内容。
-4. **初始化进度是否跨设备恢复**：本文档默认 localStorage（仅本机）；跨设备需 B-07。
+4. **初始化进度是否跨设备恢复**：已落地 `project_setup_progress`（迁移 0032），后端为正式进度来源，localStorage 仅作离线缓存。
 5. **阶段计划日期字段**：已落地 `planned_start_at/planned_end_at/planned_duration_minutes/completion_rule`（迁移 0031）。
 6. **项目开始日期**：当前 `learning_projects` 无 start_at；创建弹窗更多设置首版不显示该字段。
 
@@ -942,6 +942,7 @@ frontend/src/rebuild/
 - 后端 B-04：`stages` 计划开始/结束、预计时长、`completion_rule` 草案已进 API（迁移 0031）；S2 阶段卡可编辑时间与完成条件草案。
 - 后端 B-05：`goal_contents` 关联表与目标内容 API（迁移 0031）；目标卡支持关联/解除全局学习内容。
 - 后端 B-06：`milestones.goal_id`（迁移 0031）+ 创建/更新校验目标阶段一致；S4 里程碑自动关联当前阶段目标。
+- 后端 B-07：`project_setup_progress`（迁移 0032）+ GET/PUT API；初始化步骤与完成/跳过状态以服务端为正式来源，localStorage 仅作缓存。
 - 前端：创建弹窗简化为名称 + 描述，创建后进入 `/projects/:projectId/initialize?step=outcome`。
 - 前端：初始化壳、5 步 stepper、固定底部操作条、localStorage 步骤恢复。
 - 前端 S1：多最终成果编辑（含考研年份/院校/专业/报考类型/考试科目的未确定语义）。
@@ -957,6 +958,6 @@ frontend/src/rebuild/
 
 | 项 | 说明 |
 |---|---|
-| B-07 跨设备进度 | 初始化步骤位置仍存 localStorage |
+
 | S2 重新生成差异 | 尚未实现「新草案 vs 当前草案」差异视图 |
 | 退出草稿 | 已保存数据不丢失；尚未点「保存并继续」的表单内容仅存页面内存 |

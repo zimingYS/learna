@@ -26,6 +26,7 @@ interface OutcomeForm {
   description: string;
   target_at: string;
   outcome_type: ProjectOutcomeType;
+  status: string;
   year: string;
   school: string;
   major: string;
@@ -54,12 +55,20 @@ const admissionOptions = [
   {value: "undecided", label: "未确定"},
 ];
 
+const statusOptions = [
+  {value: "confirmed", label: "已确定"},
+  {value: "partial", label: "部分确定"},
+  {value: "draft", label: "待补充"},
+  {value: "unknown", label: "暂未确定"},
+];
+
 function emptyForm(): OutcomeForm {
   return {
     title: "",
     description: "",
     target_at: "",
     outcome_type: "custom",
+    status: "draft",
     year: "",
     school: "",
     major: "",
@@ -76,6 +85,7 @@ function toForm(item: ProjectOutcomeItem): OutcomeForm {
     description: item.description ?? "",
     target_at: item.target_at?.slice(0, 10) ?? "",
     outcome_type: item.outcome_type,
+    status: typeof metadata.status === "string" ? metadata.status : "draft",
     year: metadata.year == null ? "" : String(metadata.year),
     school: typeof metadata.school === "string" ? metadata.school : "",
     major: typeof metadata.major === "string" ? metadata.major : "",
@@ -85,9 +95,9 @@ function toForm(item: ProjectOutcomeItem): OutcomeForm {
   };
 }
 
-function buildMetadata(form: OutcomeForm): Record<string, unknown> | undefined {
-  if (form.outcome_type !== "admission") return undefined;
-  const metadata: Record<string, unknown> = {};
+function buildMetadata(form: OutcomeForm): Record<string, unknown> {
+  const metadata: Record<string, unknown> = {status: form.status};
+  if (form.outcome_type !== "admission") return metadata;
   if (form.year.trim()) metadata.year = Number(form.year);
   if (form.school.trim()) metadata.school = form.school.trim();
   if (form.major.trim()) metadata.major = form.major.trim();
@@ -97,7 +107,7 @@ function buildMetadata(form: OutcomeForm): Record<string, unknown> | undefined {
     .map((item) => item.trim())
     .filter(Boolean);
   if (subjects.length > 0) metadata.subjects = subjects;
-  return Object.keys(metadata).length > 0 ? metadata : undefined;
+  return metadata;
 }
 
 async function load(): Promise<void> {
@@ -231,6 +241,12 @@ onMounted(load);
               v-model="form.outcome_type"
               label="成果类型"
               :options="typeOptions"
+            />
+            <LrSelect
+              :id="`outcome-status-${index}`"
+              v-model="form.status"
+              label="成果状态"
+              :options="statusOptions"
             />
             <LrInput
               :id="`outcome-target-${index}`"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onMounted, ref} from "vue";
+import {computed, onMounted, ref} from "vue";
 
 import {fetchTasks, type TaskItem} from "../../../api/planning";
 import {createScheduledActivity} from "../../../api/schedule";
@@ -16,7 +16,9 @@ const emit = defineEmits<{back: []; skip: []; next: []}>();
 const tasks = ref<TaskItem[]>([]);
 const selectedTaskId = ref("");
 const scheduledDate = ref(businessToday());
-const plannedMinutes = ref("60");
+const selectedPreset = ref("60");
+const customMinutes = ref("60");
+const plannedMinutes = computed(() => selectedPreset.value === "custom" ? customMinutes.value : selectedPreset.value);
 const startTime = ref("");
 const flexible = ref(false);
 const loading = ref(true);
@@ -102,7 +104,14 @@ onMounted(load);
 
         <div class="schedule-fields">
           <LrInput id="schedule-date" v-model="scheduledDate" label="学习日期" type="date"/>
-          <LrInput id="schedule-minutes" v-model="plannedMinutes" label="预计学习时长（分钟）" type="number"/>
+          <div class="duration-field">
+            <span class="lr-field__label">预计学习时长</span>
+            <div class="duration-presets">
+              <button v-for="value in ['30', '60', '90']" :key="value" type="button" :class="{active: selectedPreset === value}" @click="selectedPreset = value">{{ value }} 分钟</button>
+              <button type="button" :class="{active: selectedPreset === 'custom'}" @click="selectedPreset = 'custom'">自定义</button>
+            </div>
+            <LrInput v-if="selectedPreset === 'custom'" id="schedule-minutes" v-model="customMinutes" label="自定义分钟数" type="number"/>
+          </div>
           <LrInput id="schedule-start" v-model="startTime" label="具体开始时间（可选）" type="time" :disabled="flexible"/>
           <label class="flexible-check">
             <input v-model="flexible" type="checkbox">
@@ -185,6 +194,37 @@ onMounted(load);
   gap: 12px;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-top: 16px;
+}
+
+.duration-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.duration-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.duration-presets button {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--lr-border);
+  border-radius: var(--lr-radius-sm);
+  background: var(--lr-surface);
+  color: var(--lr-ink-secondary);
+  font: inherit;
+  font-size: var(--lr-text-xs);
+  cursor: pointer;
+}
+
+.duration-presets button.active {
+  border-color: var(--lr-brand);
+  background: var(--lr-brand-soft);
+  color: var(--lr-brand-strong);
+  font-weight: 600;
 }
 
 .flexible-check {

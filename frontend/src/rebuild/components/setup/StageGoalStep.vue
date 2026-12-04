@@ -3,11 +3,14 @@ import {computed, onMounted, ref} from "vue";
 
 import {
   createGoal,
+  createMilestone,
   fetchGoals,
+  fetchMilestones,
   fetchRoadmaps,
   fetchStages,
   updateGoal,
   type GoalItem,
+  type MilestoneItem,
   type StageItem,
 } from "../../../api/planning";
 import LrButton from "../../components/LrButton.vue";
@@ -23,7 +26,10 @@ const emit = defineEmits<{back: []; skip: []; next: []}>();
 
 const stages = ref<StageItem[]>([]);
 const goals = ref<GoalItem[]>([]);
+const milestones = ref<MilestoneItem[]>([]);
 const selectedStageId = ref("");
+const newMilestoneTitle = ref("");
+const milestoneSaving = ref(false);
 const loading = ref(true);
 const saving = ref(false);
 const error = ref("");
@@ -46,6 +52,9 @@ const currentStage = computed(
 const stageGoals = computed(() =>
   goals.value.filter((goal) => goal.stage_id === selectedStageId.value && goal.status === "active"),
 );
+const stageMilestones = computed(() =>
+  milestones.value.filter((item) => item.stage_id === selectedStageId.value),
+);
 const readOnly = computed(() => currentStage.value?.status === "completed");
 
 async function load(): Promise<void> {
@@ -64,6 +73,8 @@ async function load(): Promise<void> {
     selectedStageId.value = activeStage?.id ?? stages.value[0]?.id ?? "";
     const goalData = await fetchGoals(props.projectId, 1, 100);
     goals.value = goalData.items;
+    const milestoneData = await fetchMilestones(props.projectId, {page: 1, page_size: 100});
+    milestones.value = milestoneData.items;
   } catch (cause: unknown) {
     error.value = cause instanceof Error ? cause.message : "读取阶段目标失败";
   } finally {
@@ -101,6 +112,26 @@ function addCriterion(): void {
 function openContent(goal: GoalItem): void {
   contentGoalId.value = goal.id;
   contentOpen.value = true;
+}
+
+async function addMilestone(): Promise<void> {
+  if (!selectedStageId.value || !newMilestoneTitle.value.trim()) return;
+  milestoneSaving.value = true;
+  error.value = "";
+  try {
+    await createMilestone(props.projectId, {
+      stage_id: selectedStageId.value,
+      goal_id: stageGoals.value.length === 1 ? stageGoals.value[0]?.id : null,
+      title: newMilestoneTitle.value.trim(),
+    });
+    newMilestoneTitle.value = "";
+    const data = await fetchMilestones(props.projectId, {page: 1, page_size: 100});
+    milestones.value = data.items;
+  } catch (cause: unknown) {
+    error.value = cause instanceof Error ? cause.message : "创建里程碑失败";
+  } finally {
+    milestoneSaving.value = false;
+  }
 }
 
 function removeCriterion(index: number): void {
@@ -241,6 +272,17 @@ onMounted(load);
               <p v-if="goal.target_at" class="goal-date">目标日期：{{ goal.target_at.slice(0, 10) }}</p>
             </article>
           </div>
+
+          <details class="milestone-fold">
+            <summary>里程碑（可选）</summary>
+            <ul v-if="stageMilestones.length > 0" class="milestone-list">
+              <li v-for="milestone in stageMilestones" :key="milestone.id">{{ milestone.title }}</li>
+            </ul>
+            <div class="milestone-add">
+              <input v-model="newMilestoneTitle" type="text" placeholder="添加里程碑名称" aria-label="里程碑名称" @keydown.enter="addMilestone">
+              <LrButton size="sm" variant="secondary" :loading="milestoneSaving" @click="addMilestone">添加</LrButton>
+            </div>
+          </details>
 
           <p class="later-note">稍后完善其他阶段目标：可在「规划」页随时补充。</p>
         </section>
@@ -448,6 +490,53 @@ onMounted(load);
   margin: 12px 0 0;
   color: var(--lr-ink-tertiary);
   font-size: var(--lr-text-xs);
+}
+
+.milestone-fold {
+  padding: 10px 12px;
+  margin-top: 14px;
+  border: 1px solid var(--lr-border-soft);
+  border-radius: var(--lr-radius-sm);
+  background: var(--lr-surface-muted);
+}
+
+.milestone-fold summary {
+  color: var(--lr-ink-secondary);
+  font-size: var(--lr-text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.milestone-list {
+  padding: 0;
+  margin: 8px 0;
+  list-style: none;
+}
+
+.milestone-list li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--lr-border-soft);
+  color: var(--lr-ink-secondary);
+  font-size: var(--lr-text-sm);
+}
+
+.milestone-add {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.milestone-add input {
+  min-width: 0;
+  flex: 1;
+  min-height: 34px;
+  padding: 0 9px;
+  border: 1px solid var(--lr-border);
+  border-radius: var(--lr-radius-sm);
+  background: var(--lr-surface);
+  color: var(--lr-ink);
+  font: inherit;
+  font-size: var(--lr-text-sm);
 }
 
 .drawer-form {
