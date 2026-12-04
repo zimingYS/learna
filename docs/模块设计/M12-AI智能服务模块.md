@@ -534,3 +534,12 @@ Rust 侧（对外信封）：
 | 成果档案 | `list_artifacts` | — |
 
 **验收规则**：所有工具定义含 JSON Schema 且 `type=function`；只读工具仅 SELECT 并强制 `owner_id`；写操作只生成 `change_proposals(pending)`；工具执行失败以错误结果回传模型。覆盖清单由 `tools.rs` 单测 `definitions_cover_core_modules` 守护。
+
+
+## 11. V2 基线修订（2026-12-04）
+
+- 用户级 AI 配置是 v1.0 核心能力：见 ADR-036；管理员全局 `LLM_*` 仅作未配置用户回退。
+- AI Conversation 与 AI Task 分离；会话/消息持久化、SSE、工具注册、提案边界见 ADR-037。
+- 写操作当前仅 `propose_create_task`；内容创建、掌握度修改、路线结构变更、批量接受需 ADR-039，不得直接实现。
+- Todo 是 M13 独立模块，不得并入本模块领域模型。
+- 与 `PRODUCT_BASELINE_V2.md` 冲突的旧描述以基线 V2 为准。

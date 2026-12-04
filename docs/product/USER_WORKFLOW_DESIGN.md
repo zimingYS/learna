@@ -4,6 +4,13 @@
 **Status:** Design baseline for review
 **Implementation:** none in this task
 
+## 0. V2 修订（2026-12-04）
+
+- 基础学习流程不再强制路线版本：项目 → 目标（可选）→ 任务 → 学习；路线/阶段/里程碑/依赖为高级能力。
+- Todo 独立于 LearningTask；Todo 可显式转为正式任务（v1.0 基线要求，当前实现待补）。
+- AI 对话与提案分离；AI 只读工具 + 写操作 proposal → 用户确认。
+- 本文 §1–§20 与 `PRODUCT_BASELINE_V2.md` 冲突的旧流程，以基线 V2 为准。
+
 Legend:
 
 - **User** — explicit user action

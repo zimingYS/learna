@@ -1,10 +1,12 @@
 # Product Information Architecture V2
 
 **Task:** P0-02
-**Status:** Design baseline for review
+**Status:** Superseded by `PRODUCT_BASELINE_V2.md` (2026-12-04); retained as historical reference
 **Date:** 2026-12-02
 **Direction:** Project-Centered Learning Workspace
-**Implementation:** none in this task
+**Implementation:** Rebuild frontend partial; see `PRODUCT_BASELINE_V2.md` §4/§8
+
+> **2026-12-04 修订：** 全局信息架构、AI 与 Todo 均以 `PRODUCT_BASELINE_V2.md` 为准；本文 §3 的入口划分仅作历史参考。
 
 ---
 

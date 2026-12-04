@@ -1,8 +1,8 @@
 # Learna UX-00 只读体验审计（IA V2）
 
-> **历史文档说明（2026-12-03）**：本文记录的是旧页面体系（11 项全局导航、`/today`、`/knowledge`、`/sessions`、`/reports`、`/life` 等路由）。
-> 当前前端已切换为 `Rebuild*` 架构：全局导航为 工作台 / 项目 / 复习中心 / AI 助手 / AI 建议收件箱 / 设置，路由以 `frontend/src/router/index.ts` 为准。
-> 本文不得作为当前新版的完整验收依据。
+> **历史文档说明（2026-12-04 更新）**：本文记录旧页面体系，仅作历史参考。
+> 当前 v1.0 验收基线为 `docs/product/PRODUCT_BASELINE_V2.md`；Rebuild 导航与路由以 `frontend/src/router/index.ts`、`RebuildLayout.vue` 为准。
+> 当前 UX 使用逻辑评估见 `docs/product/SYSTEM_USAGE_LOGIC_REVIEW_2026-12-04.md`。
 
 
 > 审计日期：2026-12-02  
