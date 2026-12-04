@@ -56,5 +56,6 @@ backups/
 /.workbuddy/
 /.oil-diff/
 .codeartsdoer
+.arts/
 .ruff_cache
 .security/
