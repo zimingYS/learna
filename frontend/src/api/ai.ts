@@ -211,3 +211,33 @@ export function generateGoalSuggestions(input: GoalSuggestionInput): Promise<Goa
     timeout: ANALYSIS_TIMEOUT_MS,
   });
 }
+
+export interface MilestoneSuggestionInput {
+  project_id: string;
+  stage_id: string;
+  goal_id?: string | null;
+}
+
+export interface AiMilestoneDraftItem {
+  title: string;
+  description: string | null;
+  rationale: string | null;
+}
+
+export interface MilestoneSuggestionData {
+  milestones: AiMilestoneDraftItem[];
+  model: string;
+  generated_at: string;
+}
+
+/** AI 只返回里程碑草案，用户确认后再创建正式里程碑。 */
+export function generateMilestoneSuggestions(
+  input: MilestoneSuggestionInput,
+): Promise<MilestoneSuggestionData> {
+  return request<MilestoneSuggestionData>({
+    method: "POST",
+    url: `/ai/projects/${input.project_id}/stages/${input.stage_id}/milestones/suggest`,
+    data: input,
+    timeout: ANALYSIS_TIMEOUT_MS,
+  });
+}

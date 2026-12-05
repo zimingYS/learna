@@ -19,6 +19,7 @@ ROADMAP_TEMPLATE = "roadmap_generate.md"
 TASK_BREAKDOWN_TEMPLATE = "tasks_breakdown.md"
 PRIORITY_TEMPLATE = "priority_suggest.md"
 GOALS_TEMPLATE = "goals_suggest.md"
+MILESTONES_TEMPLATE = "milestones_suggest.md"
 QUESTION_TEMPLATE = "questions_generate.md"
 CONTEXT_PLACEHOLDER = "{{context}}"
 PERIOD_PLACEHOLDER = "{{period_days}}"
@@ -113,6 +114,16 @@ def render_goals_prompt(*, context_json: str) -> str:
 
 
 @lru_cache(maxsize=1)
+def milestones_template() -> str:
+    """阶段里程碑建议模板。"""
+    return _read(MILESTONES_TEMPLATE)
+
+
+def render_milestones_prompt(*, context_json: str) -> str:
+    return milestones_template().replace(CONTEXT_PLACEHOLDER, context_json)
+
+
+@lru_cache(maxsize=1)
 def question_template() -> str:
     """生成练习题模板: 一个 context 占位符 (M08 Phase 3)。"""
     return _read(QUESTION_TEMPLATE)
@@ -132,6 +143,7 @@ def assert_templates_present() -> None:
         TASK_BREAKDOWN_TEMPLATE,
         PRIORITY_TEMPLATE,
         GOALS_TEMPLATE,
+        MILESTONES_TEMPLATE,
         QUESTION_TEMPLATE,
         *(f"{item.value}.md" for item in AnalysisType),
     ]

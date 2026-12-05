@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.28.0"
+  version: "2.29.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -3921,6 +3921,45 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AiGoalSuggestionEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+
+  /api/v1/ai/projects/{project_id}/stages/{stage_id}/milestones/suggest:
+    x-learna-module: ai
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - name: stage_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [ai]
+      summary: 阶段里程碑 AI 草案
+      description: |
+        根据项目最终成果、阶段与阶段目标生成里程碑草案；
+        只返回草案，用户确认后才创建正式里程碑。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiMilestoneSuggestionRequest"
+      responses:
+        "200":
+          description: 里程碑草案
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiMilestoneSuggestionEnvelope"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -10627,6 +10666,58 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/AiGoalSuggestionData"
+
+    AiMilestoneSuggestionRequest:
+      type: object
+      required: [project_id, stage_id]
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        stage_id:
+          type: string
+          format: uuid
+        goal_id:
+          type: ["string", "null"]
+          format: uuid
+
+    AiMilestoneDraft:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: ["string", "null"]
+          maxLength: 1000
+        rationale:
+          type: ["string", "null"]
+          maxLength: 500
+
+    AiMilestoneSuggestionData:
+      type: object
+      required: [milestones, model, generated_at]
+      properties:
+        milestones:
+          type: array
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/AiMilestoneDraft"
+        model:
+          type: string
+        generated_at:
+          type: string
+          format: date-time
+
+    AiMilestoneSuggestionEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AiMilestoneSuggestionData"
 
     AiPrioritySuggestionRequest:
       type: object

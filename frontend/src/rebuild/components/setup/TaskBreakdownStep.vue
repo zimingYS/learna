@@ -16,7 +16,7 @@ import {
   type StageItem,
   type TaskItem,
 } from "../../../api/planning";
-import {generateTaskBreakdown, type AiTaskDraftItem} from "../../../api/ai";
+import {generateTaskBreakdown, type AiTaskDraftItem, generateMilestoneSuggestions, type AiMilestoneDraftItem} from "../../../api/ai";
 import LrButton from "../../components/LrButton.vue";
 import LrCard from "../../components/LrCard.vue";
 import LrDrawer from "../../components/LrDrawer.vue";
@@ -32,6 +32,11 @@ const stages = ref<StageItem[]>([]);
 const goals = ref<GoalItem[]>([]);
 const milestones = ref<MilestoneItem[]>([]);
 const tasks = ref<TaskItem[]>([]);
+type MilestoneAiRow = AiMilestoneDraftItem & {selected: boolean};
+const milestoneAiOpen = ref(false);
+const milestoneAiLoading = ref(false);
+const milestoneAiError = ref("");
+const milestoneAiDrafts = ref<MilestoneAiRow[]>([]);
 const selectedGoalId = ref("");
 const newTaskTitle = ref("");
 const newMilestoneTitle = ref("");
@@ -163,6 +168,57 @@ async function addMilestone(): Promise<void> {
     milestones.value = data.items;
   } catch (cause: unknown) {
     error.value = describeError(cause);
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function openAiMilestones(): Promise<void> {
+  if (!currentStage.value) {
+    error.value = "请先选择阶段";
+    return;
+  }
+  milestoneAiOpen.value = true;
+  milestoneAiLoading.value = true;
+  milestoneAiError.value = "";
+  milestoneAiDrafts.value = [];
+  try {
+    const data = await generateMilestoneSuggestions({
+      project_id: props.projectId,
+      stage_id: currentStage.value.id,
+      goal_id: selectedGoal.value?.id ?? null,
+    });
+    milestoneAiDrafts.value = data.milestones.map((item) => ({...item, selected: true}));
+  } catch (cause: unknown) {
+    milestoneAiError.value = describeError(cause);
+  } finally {
+    milestoneAiLoading.value = false;
+  }
+}
+
+async function createAiMilestones(): Promise<void> {
+  if (!currentStage.value) return;
+  const selected = milestoneAiDrafts.value.filter((draft) => draft.selected && draft.title.trim());
+  if (selected.length === 0) {
+    milestoneAiError.value = "请至少选择一个里程碑";
+    return;
+  }
+  saving.value = true;
+  milestoneAiError.value = "";
+  try {
+    for (const draft of selected) {
+      await createMilestone(props.projectId, {
+        stage_id: currentStage.value.id,
+        goal_id: selectedGoal.value?.id ?? null,
+        title: draft.title.trim(),
+        description: draft.description?.trim() || undefined,
+      });
+    }
+    milestoneAiOpen.value = false;
+    const data = await fetchMilestones(props.projectId, {page: 1, page_size: 100});
+    milestones.value = data.items;
+  } catch (cause: unknown) {
+    milestoneAiError.value = describeError(cause);
   } finally {
     saving.value = false;
   }
@@ -313,6 +369,7 @@ onMounted(load);
         <section class="milestone-column">
           <div class="column-head">
             <p class="column-title">里程碑（可选）</p>
+            <LrButton size="sm" variant="secondary" :loading="milestoneAiLoading" @click="openAiMilestones">AI 建议里程碑</LrButton>
           </div>
           <ul v-if="stageMilestones.length > 0" class="milestone-list">
             <li v-for="milestone in stageMilestones" :key="milestone.id">{{ milestone.title }}</li>
@@ -440,6 +497,39 @@ onMounted(load);
       <div class="drawer-actions">
         <LrButton variant="ghost" @click="aiOpen = false">取消</LrButton>
         <LrButton variant="primary" :loading="saving" :disabled="aiDrafts.length === 0" @click="createAiTasks">创建选中任务</LrButton>
+      </div>
+    </template>
+  </LrDrawer>
+
+  <LrDrawer
+    :open="milestoneAiOpen"
+    title="AI 里程碑草案"
+    description="AI 只生成草案；勾选并确认后才会创建正式里程碑。"
+    @close="milestoneAiOpen = false"
+  >
+    <div class="ai-task-drafts">
+      <p v-if="milestoneAiLoading" class="lr-caption">正在根据阶段与目标生成里程碑草案…</p>
+      <p v-if="milestoneAiError" class="ai-error" role="alert">{{ milestoneAiError }}</p>
+      <LrEmptyState v-if="!milestoneAiLoading && milestoneAiDrafts.length === 0" title="没有生成里程碑草案" description="可以重试，或关闭后手动添加。">
+        <template #actions>
+          <LrButton size="sm" variant="secondary" @click="openAiMilestones">重新生成</LrButton>
+        </template>
+      </LrEmptyState>
+      <div v-else class="ai-draft-list">
+        <label v-for="(draft, index) in milestoneAiDrafts" :key="index" :class="['ai-draft-row', {selected: draft.selected}]">
+          <input v-model="draft.selected" type="checkbox">
+          <div class="ai-draft-copy">
+            <input v-model="draft.title" type="text" aria-label="AI 里程碑名称">
+            <textarea v-model="draft.description" rows="2" aria-label="AI 里程碑说明"/>
+            <small v-if="draft.rationale">{{ draft.rationale }}</small>
+          </div>
+        </label>
+      </div>
+    </div>
+    <template #footer>
+      <div class="drawer-actions">
+        <LrButton variant="ghost" @click="milestoneAiOpen = false">取消</LrButton>
+        <LrButton variant="primary" :loading="saving" :disabled="milestoneAiDrafts.length === 0" @click="createAiMilestones">创建选中里程碑</LrButton>
       </div>
     </template>
   </LrDrawer>

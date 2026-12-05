@@ -24,6 +24,10 @@ pub fn router() -> Router<AppState> {
             "/projects/{project_id}/stages/{stage_id}/goals/suggest",
             post(handler::suggest_goals),
         )
+        .route(
+            "/projects/{project_id}/stages/{stage_id}/milestones/suggest",
+            post(handler::suggest_milestones),
+        )
         .route("/plans/propose", post(proposal_handler::propose))
         .route(
             "/conversations",
