@@ -165,6 +165,7 @@ const routes: RouteRecordRaw[] = [
       },
       {
         path: "sessions",
+        alias: "/records",
         name: "sessions",
         meta: {title: "学习记录"},
         component: () => import("../rebuild/pages/RebuildSessionsPage.vue"),

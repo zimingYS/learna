@@ -4,6 +4,7 @@ import {RouterLink, RouterView, useRoute, useRouter} from "vue-router";
 import {useAuthStore} from "../../stores/auth";
 import {useAiStore} from "../../stores/ai";
 import LrSearchField from "../components/LrSearchField.vue";
+import SessionTimerBar from "../components/SessionTimerBar.vue";
 import LrToastHost from "../components/LrToastHost.vue";
 
 const authStore = useAuthStore();
@@ -189,6 +190,7 @@ function handleEscape(event: KeyboardEvent): void {
         </div>
 
         <div class="lr-topbar__actions">
+          <SessionTimerBar/>
           <span :class="['lr-ai-status', `lr-ai-status--${aiStatusTone}`]">
             <span class="lr-ai-status__dot" aria-hidden="true"/>
             {{ aiStatusLabel }}

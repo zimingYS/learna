@@ -7,8 +7,9 @@ use uuid::Uuid;
 use crate::app_state::AppState;
 use crate::modules::learning_session::dto::{
     CreateSessionRequest, SessionContentListData, SessionDetailItem, SessionListData,
-    SessionProjectsData, SessionQuery, SessionTaskListData, SetSessionContentsRequest,
-    SetSessionProjectsRequest, SetSessionTasksRequest, UpdateSessionRequest,
+    SessionProjectsData, SessionQuery, SessionStatsData, SessionStatsQuery, SessionTaskListData,
+    SetSessionContentsRequest, SetSessionProjectsRequest, SetSessionTasksRequest,
+    UpdateSessionRequest,
 };
 use crate::modules::learning_session::{associations, service};
 use crate::shared::types::UserId;
@@ -21,6 +22,15 @@ pub async fn list_sessions(
     Query(query): Query<SessionQuery>,
 ) -> ApiReply<SessionListData> {
     ApiReply(service::list(&state.db, user_id.0, query).await, req_id)
+}
+
+pub async fn stats_sessions(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Query(query): Query<SessionStatsQuery>,
+) -> ApiReply<SessionStatsData> {
+    ApiReply(service::stats(&state.db, user_id.0, query).await, req_id)
 }
 
 pub async fn create_session(

@@ -19,6 +19,7 @@ pub fn build_router(state: AppState) -> Router {
         .nest("/knowledge-nodes", knowledge::nodes_router())
         .nest("/knowledge-resources", knowledge::resources_router())
         .nest("/learning-sessions", session::sessions_router())
+        .nest("/learning-session-timer", session::timer_router())
         .nest("/evidence", session::evidence_router())
         .nest("/life-records", life_log::records_router())
         .nest("/life-consents", life_log::consents_router())

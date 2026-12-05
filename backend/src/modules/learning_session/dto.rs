@@ -26,6 +26,7 @@ pub struct SessionRow {
     pub ended_at: DateTime<Utc>,
     pub duration_minutes: i32,
     pub primary_project_id: Option<Uuid>,
+    pub stage_id: Option<Uuid>,
     pub created_source: String,
     pub created_at: DateTime<Utc>,
 }
@@ -40,6 +41,7 @@ pub struct SessionDetailRow {
     pub ended_at: DateTime<Utc>,
     pub duration_minutes: i32,
     pub primary_project_id: Option<Uuid>,
+    pub stage_id: Option<Uuid>,
     pub created_source: String,
     pub created_at: DateTime<Utc>,
     pub summary: Option<String>,
@@ -58,6 +60,7 @@ pub struct SessionItem {
     pub ended_at: DateTime<Utc>,
     pub duration_minutes: i32,
     pub primary_project_id: Option<Uuid>,
+    pub stage_id: Option<Uuid>,
     pub created_source: SessionSource,
     pub created_at: DateTime<Utc>,
 }
@@ -74,6 +77,7 @@ impl TryFrom<SessionRow> for SessionItem {
             ended_at: row.ended_at,
             duration_minutes: row.duration_minutes,
             primary_project_id: row.primary_project_id,
+            stage_id: row.stage_id,
             created_source: SessionSource::parse(&row.created_source)?,
             created_at: row.created_at,
         })
@@ -111,6 +115,7 @@ impl SessionDetailItem {
                 ended_at: row.ended_at,
                 duration_minutes: row.duration_minutes,
                 primary_project_id: row.primary_project_id,
+                stage_id: row.stage_id,
                 created_source: SessionSource::parse(&row.created_source)?,
                 created_at: row.created_at,
             },
@@ -216,6 +221,7 @@ pub struct CreateSessionRequest {
     /// 可选；缺省取区间分钟数，给出时不得超过区间（ADR-010 §1）
     pub duration_minutes: Option<i32>,
     pub primary_project_id: Option<Uuid>,
+    pub stage_id: Option<Uuid>,
     #[serde(default)]
     pub related_project_ids: Vec<Uuid>,
     #[serde(default)]
@@ -259,6 +265,8 @@ pub struct UpdateSessionRequest {
     #[serde(default, deserialize_with = "double_option")]
     pub primary_project_id: Option<Option<Uuid>>,
     #[serde(default, deserialize_with = "double_option")]
+    pub stage_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "double_option")]
     pub summary: Option<Option<String>>,
     #[serde(default, deserialize_with = "double_option")]
     pub what_done: Option<Option<String>>,
@@ -293,7 +301,13 @@ pub struct SessionQuery {
     pub page_size: Option<i64>,
     pub primary_project_id: Option<Uuid>,
     pub content_id: Option<Uuid>,
+    pub stage_id: Option<Uuid>,
+    pub task_id: Option<Uuid>,
     pub activity_type: Option<String>,
+    pub created_source: Option<String>,
+    pub min_duration_minutes: Option<i32>,
+    pub max_duration_minutes: Option<i32>,
+    pub q: Option<String>,
     pub from: Option<DateTime<Utc>>,
     pub to: Option<DateTime<Utc>>,
 }
@@ -305,4 +319,129 @@ impl SessionQuery {
         let page_size = self.page_size.unwrap_or(10).clamp(1, 100);
         (page_size, (page - 1) * page_size)
     }
+}
+
+// ---------------------------------------------------------------------------
+// 服务端计时会话（P0）
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, sqlx::FromRow)]
+pub struct SessionTimerRow {
+    pub id: Uuid,
+    pub title: Option<String>,
+    pub activity_type: String,
+    pub primary_project_id: Option<Uuid>,
+    pub stage_id: Option<Uuid>,
+    pub task_id: Option<Uuid>,
+    pub state: String,
+    pub started_at: DateTime<Utc>,
+    pub accumulated_seconds: i32,
+    pub last_resumed_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SessionTimerItem {
+    pub id: Uuid,
+    pub title: Option<String>,
+    pub activity_type: ActivityType,
+    pub primary_project_id: Option<Uuid>,
+    pub stage_id: Option<Uuid>,
+    pub task_id: Option<Uuid>,
+    pub state: String,
+    pub started_at: DateTime<Utc>,
+    pub accumulated_seconds: i64,
+    pub effective_seconds: i64,
+    pub contents: Vec<Uuid>,
+}
+
+impl SessionTimerItem {
+    pub fn from_row(row: SessionTimerRow, contents: Vec<Uuid>) -> AppResult<Self> {
+        let effective_seconds =
+            effective_seconds(&row.state, row.accumulated_seconds, row.last_resumed_at);
+        Ok(Self {
+            id: row.id,
+            title: row.title,
+            activity_type: ActivityType::parse(&row.activity_type)?,
+            primary_project_id: row.primary_project_id,
+            stage_id: row.stage_id,
+            task_id: row.task_id,
+            state: row.state,
+            started_at: row.started_at,
+            accumulated_seconds: row.accumulated_seconds as i64,
+            effective_seconds,
+            contents,
+        })
+    }
+}
+
+fn effective_seconds(state: &str, accumulated: i32, last_resumed_at: Option<DateTime<Utc>>) -> i64 {
+    let running = if state == "running" {
+        last_resumed_at
+            .map(|at| (Utc::now() - at).num_seconds().max(0))
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    accumulated as i64 + running
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SessionTimerStartRequest {
+    pub title: Option<String>,
+    pub activity_type: Option<String>,
+    pub primary_project_id: Option<Uuid>,
+    pub stage_id: Option<Uuid>,
+    pub task_id: Option<Uuid>,
+    #[serde(default)]
+    pub content_ids: Vec<Uuid>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SessionTimerFinishRequest {
+    #[serde(default, deserialize_with = "double_option")]
+    pub title: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub summary: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub what_done: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub problems: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub next_steps: Option<Option<String>>,
+    pub duration_minutes: Option<i32>,
+    #[serde(default)]
+    pub contents: Vec<SessionContentInput>,
+    #[serde(default)]
+    pub tasks: Vec<SessionTaskInput>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SessionStatsQuery {
+    pub primary_project_id: Option<Uuid>,
+    pub content_id: Option<Uuid>,
+    pub stage_id: Option<Uuid>,
+    pub task_id: Option<Uuid>,
+    pub activity_type: Option<String>,
+    pub created_source: Option<String>,
+    pub min_duration_minutes: Option<i32>,
+    pub max_duration_minutes: Option<i32>,
+    pub q: Option<String>,
+    pub from: Option<DateTime<Utc>>,
+    pub to: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SessionDayStat {
+    pub date: String,
+    pub minutes: i64,
+    pub count: i64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SessionStatsData {
+    pub total_minutes: i64,
+    pub session_count: i64,
+    pub day_count: i64,
+    pub average_minutes: f64,
+    pub daily: Vec<SessionDayStat>,
 }

@@ -17,12 +17,12 @@ use crate::shared::{ActivityType, AppError, AppResult};
 
 const LIST_COLUMNS: &str = r#"
     id, title, activity_type, started_at, ended_at, duration_minutes,
-    primary_project_id, created_source, created_at
+    primary_project_id, stage_id, created_source, created_at
 "#;
 
 const DETAIL_COLUMNS: &str = r#"
     id, title, activity_type, started_at, ended_at, duration_minutes,
-    primary_project_id, created_source, created_at,
+    primary_project_id, stage_id, created_source, created_at,
     summary, what_done, problems, next_steps
 "#;
 
@@ -142,15 +142,16 @@ pub async fn create(
     let session_id = sqlx::query_scalar::<_, Uuid>(
         r#"
         INSERT INTO learning_sessions (
-            owner_id, primary_project_id, title, activity_type,
+            owner_id, primary_project_id, stage_id, title, activity_type,
             started_at, ended_at, duration_minutes,
             summary, what_done, problems, next_steps, created_source
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
         RETURNING id
         "#,
     )
     .bind(owner_id)
     .bind(payload.primary_project_id)
+    .bind(payload.stage_id)
     .bind(title)
     .bind(activity_type.as_str())
     .bind(payload.started_at)
@@ -273,6 +274,15 @@ pub async fn update(
         separated
             .push("primary_project_id = ")
             .push_bind_unseparated(primary);
+        touched = true;
+    }
+
+    if let Some(stage_id) = payload.stage_id
+        && stage_id != current.stage_id
+    {
+        separated
+            .push("stage_id = ")
+            .push_bind_unseparated(stage_id);
         touched = true;
     }
 
@@ -657,4 +667,77 @@ pub(super) async fn lock_session(
 pub(super) struct LockedSession {
     pub primary_project_id: Option<Uuid>,
     pub duration_minutes: i32,
+}
+
+/// 学习统计：与列表共用项目 / 类型 / 日期 / 搜索口径；趋势按业务日期聚合。
+pub async fn stats(
+    pool: &PgPool,
+    owner_id: Uuid,
+    query: crate::modules::learning_session::dto::SessionStatsQuery,
+) -> AppResult<crate::modules::learning_session::dto::SessionStatsData> {
+    let activity_type = match query.activity_type.as_deref() {
+        Some(value) => Some(rules::parse_activity_type(value)?.as_str().to_string()),
+        None => None,
+    };
+    let pattern = query
+        .q
+        .as_deref()
+        .map(crate::modules::content::rules::escape_like);
+
+    let filter = r#"
+        FROM learning_sessions
+        WHERE owner_id = $1
+          AND deleted_at IS NULL
+          AND ($2::uuid IS NULL OR primary_project_id = $2)
+          AND ($3::text IS NULL OR activity_type = $3)
+          AND ($4::timestamptz IS NULL OR started_at >= $4)
+          AND ($5::timestamptz IS NULL OR started_at < $5)
+          AND ($6::text IS NULL OR title ILIKE '%' || $6 || '%' ESCAPE '\' OR summary ILIKE '%' || $6 || '%' ESCAPE '\')
+    "#;
+
+    let (total_minutes, session_count, day_count, average_minutes) =
+        sqlx::query_as::<_, (i64, i64, i64, f64)>(sqlx::AssertSqlSafe(format!(
+            "SELECT COALESCE(SUM(duration_minutes), 0)::bigint, COUNT(*)::bigint, \
+             COUNT(DISTINCT (started_at AT TIME ZONE 'Asia/Shanghai')::date)::bigint, \
+             COALESCE(AVG(duration_minutes), 0)::float8 {filter}"
+        )))
+        .bind(owner_id)
+        .bind(query.primary_project_id)
+        .bind(activity_type.as_deref())
+        .bind(query.from)
+        .bind(query.to)
+        .bind(pattern.as_deref())
+        .fetch_one(pool)
+        .await?;
+
+    let daily_rows = sqlx::query_as::<_, (String, i64, i64)>(sqlx::AssertSqlSafe(format!(
+        "SELECT to_char((started_at AT TIME ZONE 'Asia/Shanghai')::date, 'YYYY-MM-DD') AS day, \
+         COALESCE(SUM(duration_minutes), 0)::bigint, COUNT(*)::bigint {filter} \
+         GROUP BY day ORDER BY day ASC"
+    )))
+    .bind(owner_id)
+    .bind(query.primary_project_id)
+    .bind(activity_type.as_deref())
+    .bind(query.from)
+    .bind(query.to)
+    .bind(pattern.as_deref())
+    .fetch_all(pool)
+    .await?;
+
+    Ok(crate::modules::learning_session::dto::SessionStatsData {
+        total_minutes,
+        session_count,
+        day_count,
+        average_minutes,
+        daily: daily_rows
+            .into_iter()
+            .map(
+                |(date, minutes, count)| crate::modules::learning_session::dto::SessionDayStat {
+                    date,
+                    minutes,
+                    count,
+                },
+            )
+            .collect(),
+    })
 }

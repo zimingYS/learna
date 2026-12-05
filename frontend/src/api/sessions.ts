@@ -18,6 +18,7 @@ export interface SessionItem {
   ended_at: string;
   duration_minutes: number;
   primary_project_id: string | null;
+  stage_id: string | null;
   created_source: SessionSource;
   created_at: string;
 }
@@ -54,9 +55,37 @@ export interface SessionListQuery {
   page_size?: number;
   primary_project_id?: string;
   content_id?: string;
+  stage_id?: string;
+  task_id?: string;
   activity_type?: ActivityType;
+  created_source?: SessionSource;
+  min_duration_minutes?: number;
+  max_duration_minutes?: number;
+  q?: string;
   from?: string;
   to?: string;
+}
+
+export interface SessionStatsQuery {
+  primary_project_id?: string;
+  activity_type?: ActivityType;
+  q?: string;
+  from?: string;
+  to?: string;
+}
+
+export interface SessionDayStat {
+  date: string;
+  minutes: number;
+  count: number;
+}
+
+export interface SessionStatsData {
+  total_minutes: number;
+  session_count: number;
+  day_count: number;
+  average_minutes: number;
+  daily: SessionDayStat[];
 }
 
 export interface SessionContentInput {
@@ -92,6 +121,7 @@ export interface CreateSessionInput {
   ended_at: string;
   duration_minutes?: number;
   primary_project_id?: string | null;
+  stage_id?: string | null;
   related_project_ids?: string[];
   contents?: SessionContentInput[];
   tasks?: SessionTaskInput[];
@@ -111,6 +141,7 @@ export interface UpdateSessionInput {
   ended_at?: string;
   duration_minutes?: number;
   primary_project_id?: string | null;
+  stage_id?: string | null;
   summary?: string | null;
   what_done?: string | null;
   problems?: string | null;
@@ -165,6 +196,14 @@ export function fetchSession(id: string): Promise<SessionDetailItem> {
   return request<SessionDetailItem>({
     url: `/learning-sessions/${id}`,
     method: "GET",
+  });
+}
+
+export function fetchSessionStats(query: SessionStatsQuery): Promise<SessionStatsData> {
+  return request<SessionStatsData>({
+    url: "/learning-sessions/stats",
+    method: "GET",
+    params: query,
   });
 }
 
