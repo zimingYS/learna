@@ -427,9 +427,7 @@ function clearSelection(): void {
 
 async function selectNode(node: KnowledgeNode): Promise<void> {
   selectedNodeId.value = node.id;
-  if (window.matchMedia("(max-width: 900px)").matches) {
-    mobileSideOpen.value = true;
-  }
+
   await loadNodeDetail();
 }
 
