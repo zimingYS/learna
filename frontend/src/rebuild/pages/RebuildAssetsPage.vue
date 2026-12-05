@@ -77,6 +77,7 @@ const contentError = ref("");
 const resources = ref<KnowledgeResource[]>([]);
 const resourceLoading = ref(false);
 const resourceError = ref("");
+const collectionProjects = ref<ProjectLinkItem[]>([]);
 
 const collectionDialog = ref(false);
 const collectionEditId = ref<string | null>(null);
@@ -172,6 +173,18 @@ interface FlatNode {
   depth: number;
 }
 
+interface ImportPreviewNode {
+  title: string;
+  kind: NodeKind;
+  children: ImportPreviewNode[];
+}
+
+interface ImportPreviewFlat {
+  title: string;
+  kind: NodeKind;
+  depth: number;
+}
+
 function flatten(nodes: KnowledgeNode[], depth = 0): FlatNode[] {
   const result: FlatNode[] = [];
   for (const node of nodes) {
@@ -188,7 +201,7 @@ const selectedNode = computed(
 const parentOptions = computed(() => {
   const excluded = nodeEditId.value ? subtreeIds(nodeEditId.value) : new Set<string>();
   const options = flatten(tree.value)
-    .filter((entry) => !excluded.has(entry.node.id))
+    .filter((entry) => entry.node.node_kind === "folder" && !excluded.has(entry.node.id))
     .map((entry) => ({
       value: entry.node.id,
       label: "　".repeat(entry.depth) + entry.node.title,
@@ -196,6 +209,65 @@ const parentOptions = computed(() => {
   return [{value: "__root__", label: "（根级）"}, ...options];
 });
 const filteredTree = computed(() => filterTree(tree.value, treeKeyword.value.trim().toLowerCase()));
+const workspaceSummary = computed(() => {
+  const folders = flatNodes.value.filter((entry) => entry.node.node_kind === "folder").length;
+  const sections = flatNodes.value.filter((entry) => entry.node.node_kind === "section").length;
+  return `${folders} 个目录 · ${sections} 个学习小节 · ${selectedCollection.value?.content_count ?? 0} 份学习文档 · 关联 ${collectionProjects.value.length} 个项目`;
+});
+const selectedNodeStats = computed(() => {
+  const node = selectedNode.value;
+  const children = node?.children ?? [];
+  let descendantSections = 0;
+  const countSections = (items: KnowledgeNode[]): void => {
+    for (const item of items) {
+      if (item.node_kind === "section") descendantSections += 1;
+      countSections(item.children);
+    }
+  };
+  countSections(children);
+  return {
+    directFolders: children.filter((item) => item.node_kind === "folder").length,
+    directSections: children.filter((item) => item.node_kind === "section").length,
+    descendantSections,
+    projects: collectionProjects.value.length,
+  };
+});
+const nodePathLabel = computed(() => {
+  const collectionName = selectedCollection.value?.name ?? "知识库";
+  return selectedNode.value ? `${collectionName} / ${nodePath(selectedNode.value)}` : collectionName;
+});
+const nodeParentLabel = computed(() => {
+  if (nodeForm.value.parent_id === "__root__") return "根级";
+  const parent = flatNodes.value.find((entry) => entry.node.id === nodeForm.value.parent_id)?.node;
+  return parent?.title ?? "—";
+});
+
+const importPreview = computed(() => {
+  const text = importText.value.trim();
+  if (!text) {
+    return {roots: [] as ImportPreviewNode[], flat: [] as ImportPreviewFlat[], folderCount: 0, sectionCount: 0, maxDepth: 0, error: ""};
+  }
+  try {
+    let roots: ImportPreviewNode[];
+    if (text.startsWith("[") || text.startsWith("{")) {
+      const parsed: unknown = JSON.parse(text);
+      const list = Array.isArray(parsed) ? parsed : [parsed];
+      roots = list.map((item, index) => toImportNode(item, index));
+    } else {
+      roots = parseIndentedTree(text);
+    }
+    return summarizeImport(roots);
+  } catch (cause: unknown) {
+    return {
+      roots: [] as ImportPreviewNode[],
+      flat: [] as ImportPreviewFlat[],
+      folderCount: 0,
+      sectionCount: 0,
+      maxDepth: 0,
+      error: cause instanceof Error ? cause.message : "目录文本解析失败",
+    };
+  }
+});
 const availableProjects = computed(() =>
   projects.value.filter((project) => !projectLinks.value.some((link) => link.project_id === project.id)),
 );
@@ -303,12 +375,14 @@ async function reloadWorkspace(): Promise<void> {
   treeLoading.value = true;
   treeError.value = "";
   try {
-    const [treeData, collection] = await Promise.all([
+    const [treeData, collection, links] = await Promise.all([
       fetchNodeTree(collectionId),
       fetchCollection(collectionId),
+      fetchCollectionProjects(collectionId),
     ]);
     tree.value = treeData.items;
     selectedCollection.value = collection;
+    collectionProjects.value = links.items;
     if (selectedNodeId.value && !flatNodes.value.some((entry) => entry.node.id === selectedNodeId.value)) {
       clearSelection();
     } else if (selectedNodeId.value) {
@@ -324,6 +398,7 @@ async function reloadWorkspace(): Promise<void> {
 async function openCollection(collection: KnowledgeCollection): Promise<void> {
   selectedCollectionId.value = collection.id;
   selectedCollection.value = collection;
+  collectionProjects.value = [];
   clearSelection();
   await reloadWorkspace();
 }
@@ -334,6 +409,7 @@ function closeCollection(): void {
   tree.value = [];
   treeError.value = "";
   treeKeyword.value = "";
+  collectionProjects.value = [];
   clearSelection();
 }
 
@@ -471,7 +547,14 @@ async function restoreCollection(collection: KnowledgeCollection): Promise<void>
   }
 }
 
-function openCreateNode(kind: NodeKind, parentId: string | null = selectedNodeId.value): void {
+function openCreateNode(kind: NodeKind, parentId: string | null = null): void {
+  if (parentId) {
+    const parent = flatNodes.value.find((entry) => entry.node.id === parentId)?.node;
+    if (!parent || parent.node_kind !== "folder") {
+      showLrToast("学习小节和子目录只能创建在目录下");
+      return;
+    }
+  }
   nodeEditId.value = null;
   nodeForm.value = {title: "", node_kind: kind, parent_id: parentId ?? "__root__"};
   nodeError.value = "";
@@ -499,10 +582,18 @@ async function submitNode(): Promise<void> {
     nodeError.value = "请输入节点名称";
     return;
   }
+  const parentId = nodeForm.value.parent_id === "__root__" ? null : nodeForm.value.parent_id;
+  if (parentId) {
+    const parent = flatNodes.value.find((entry) => entry.node.id === parentId)?.node;
+    if (!parent || parent.node_kind !== "folder") {
+      nodeError.value = "学习小节和子目录只能创建在目录下";
+      return;
+    }
+  }
   nodeSaving.value = true;
   nodeError.value = "";
   try {
-    const parentId = nodeForm.value.parent_id === "__root__" ? null : nodeForm.value.parent_id;
+    let created: KnowledgeNode | null = null;
     if (nodeEditId.value) {
       await updateNode(nodeEditId.value, {
         title: nodeForm.value.title.trim(),
@@ -511,15 +602,17 @@ async function submitNode(): Promise<void> {
       });
       showLrToast("目录节点已更新");
     } else {
-      await createNode(collectionId, {
+      created = await createNode(collectionId, {
         title: nodeForm.value.title.trim(),
         node_kind: nodeForm.value.node_kind,
         parent_id: parentId,
       });
-      showLrToast("目录节点已创建");
+      showLrToast(created.node_kind === "section" ? "学习小节已创建，请填写文档" : "目录节点已创建");
     }
     nodeDialog.value = false;
+    if (created) selectedNodeId.value = created.id;
     await reloadWorkspace();
+    if (created?.node_kind === "section") openCreateContent();
   } catch (cause: unknown) {
     nodeError.value = describeError(cause);
   } finally {
@@ -685,50 +778,116 @@ function openImportDialog(): void {
   importDialog.value = true;
 }
 
-function parseImportLines(text: string): {title: string; level: number}[] {
-  const result: {title: string; level: number}[] = [];
+function toImportNode(item: unknown, index: number): ImportPreviewNode {
+  if (typeof item === "string") {
+    const title = item.trim();
+    if (!title) throw new Error(`第 ${index + 1} 项名称为空`);
+    return {title, kind: "section", children: []};
+  }
+  if (typeof item !== "object" || item === null) {
+    throw new Error(`第 ${index + 1} 项不是合法的目录对象`);
+  }
+  const record = item as Record<string, unknown>;
+  const title = typeof record.title === "string" ? record.title.trim() : "";
+  if (!title) throw new Error(`第 ${index + 1} 项缺少 title`);
+  const rawChildren = Array.isArray(record.children) ? record.children : [];
+  const children = rawChildren.map((child, childIndex) => toImportNode(child, childIndex));
+  return {title, kind: children.length > 0 ? "folder" : "section", children};
+}
+
+function parseIndentedTree(text: string): ImportPreviewNode[] {
+  const roots: ImportPreviewNode[] = [];
+  const stack: {level: number; node: ImportPreviewNode}[] = [];
   for (const raw of text.split(/\r?\n/)) {
     if (!raw.trim()) continue;
-    const normalized = raw.replace(/\t/g, "  ");
-    const leading = normalized.length - normalized.trimStart().length;
-    const title = normalized.trim().replace(/^[-*#]+\s*/, "").trim();
+    const heading = raw.match(/^(#{1,6})\s+(.+)$/);
+    let level: number;
+    let title: string;
+    if (heading) {
+      level = heading[1]!.length - 1;
+      title = heading[2]!.trim().replace(/^[-*]\s+/, "");
+    } else {
+      const normalized = raw.replace(/\t/g, "  ");
+      const leading = normalized.length - normalized.trimStart().length;
+      level = Math.floor(leading / 2);
+      title = normalized.trim().replace(/^[-*]\s+/, "");
+    }
     if (!title) continue;
-    result.push({title, level: Math.floor(leading / 2)});
+    const node: ImportPreviewNode = {title, kind: "section", children: []};
+    while (stack.length > 0 && stack[stack.length - 1]!.level >= level) {
+      stack.pop();
+    }
+    if (stack.length > 0) {
+      stack[stack.length - 1]!.node.children.push(node);
+    } else {
+      roots.push(node);
+    }
+    stack.push({level, node});
   }
-  return result;
+  return roots;
+}
+
+function summarizeImport(roots: ImportPreviewNode[]) {
+  const flat: ImportPreviewFlat[] = [];
+  let folderCount = 0;
+  let sectionCount = 0;
+  let maxDepth = 0;
+  const walk = (nodes: ImportPreviewNode[], depth: number): void => {
+    for (const node of nodes) {
+      maxDepth = Math.max(maxDepth, depth);
+      if (node.children.length > 0) {
+        node.kind = "folder";
+        folderCount += 1;
+      } else {
+        node.kind = "section";
+        sectionCount += 1;
+      }
+      flat.push({title: node.title, kind: node.kind, depth});
+      walk(node.children, depth + 1);
+    }
+  };
+  walk(roots, 1);
+  return {roots, flat, folderCount, sectionCount, maxDepth, error: ""};
+}
+
+async function createImportedNodes(
+  collectionId: string,
+  nodes: ImportPreviewNode[],
+  parentId: string | null,
+): Promise<number> {
+  let count = 0;
+  for (const node of nodes) {
+    const created = await createNode(collectionId, {
+      title: node.title,
+      node_kind: node.kind,
+      parent_id: parentId,
+    });
+    count += 1;
+    count += await createImportedNodes(collectionId, node.children, created.id);
+  }
+  return count;
 }
 
 async function submitImport(): Promise<void> {
   const collectionId = selectedCollectionId.value;
   if (!collectionId || importSaving.value) return;
-  const lines = parseImportLines(importText.value);
-  if (lines.length === 0) {
+  if (importPreview.value.error) {
+    importError.value = importPreview.value.error;
+    return;
+  }
+  if (importPreview.value.roots.length === 0) {
     importError.value = "请输入至少一行目录名称";
     return;
   }
   importSaving.value = true;
   importError.value = "";
-  const stack: {level: number; id: string}[] = [];
-  let imported = 0;
   try {
-    for (const line of lines) {
-      while (stack.length > 0 && stack[stack.length - 1]!.level >= line.level) {
-        stack.pop();
-      }
-      const parentId = stack.length > 0 ? stack[stack.length - 1]!.id : null;
-      const created = await createNode(collectionId, {
-        title: line.title,
-        node_kind: "section",
-        parent_id: parentId,
-      });
-      stack.push({level: Math.min(line.level, stack.length), id: created.id});
-      imported += 1;
-    }
+    const imported = await createImportedNodes(collectionId, importPreview.value.roots, null);
     importDialog.value = false;
-    showLrToast(`已导入 ${imported} 个目录节点`);
+    showLrToast(`已导入 ${imported} 个目录节点，未生成讲解内容`);
     await reloadWorkspace();
   } catch (cause: unknown) {
-    importError.value = `已导入 ${imported} 项，随后失败：${describeError(cause)}`;
+    importError.value = `导入失败：${describeError(cause)}`;
     await reloadWorkspace();
   } finally {
     importSaving.value = false;
@@ -803,17 +962,39 @@ onMounted(async () => {
       eyebrow="学习资产"
       :title="selectedCollection ? selectedCollection.name : '知识库'"
       :description="selectedCollection
-        ? '多级目录组织知识，小节承载学习文档，文件与链接作为资料。'
+        ? workspaceSummary
         : '先管理知识库，再进入目录组织学习内容；关联项目不复制资产。'"
     >
       <template #actions>
         <template v-if="selectedCollection">
           <LrButton variant="ghost" @click="closeCollection">← 返回知识库</LrButton>
-          <LrButton variant="secondary" @click="openCreateNode('folder')">+ 新建目录</LrButton>
-          <LrButton variant="secondary" @click="openCreateNode('section')">+ 新建小节</LrButton>
-          <LrButton variant="secondary" @click="openImportDialog">导入目录</LrButton>
-          <LrButton variant="secondary" @click="openProjectDialog">关联项目</LrButton>
-          <LrButton variant="ghost" @click="openEditCollection">编辑</LrButton>
+          <template v-if="!selectedNode">
+            <LrButton variant="secondary" @click="openCreateNode('folder', null)">+ 新建根目录</LrButton>
+            <LrButton variant="secondary" @click="openImportDialog">导入目录</LrButton>
+            <LrButton variant="secondary" @click="openProjectDialog">关联项目</LrButton>
+            <LrButton variant="ghost" @click="openEditCollection">知识库设置</LrButton>
+          </template>
+          <template v-else-if="selectedNode.node_kind === 'folder' || selectedNode.children.length > 0">
+            <LrButton variant="secondary" @click="openCreateNode('folder', selectedNode.id)">+ 新建子目录</LrButton>
+            <LrButton variant="secondary" @click="openCreateNode('section', selectedNode.id)">+ 新建小节</LrButton>
+            <LrButton variant="secondary" @click="openImportDialog">导入目录</LrButton>
+            <LrButton variant="secondary" @click="openProjectDialog">关联项目</LrButton>
+            <LrButton variant="ghost" @click="openEditCollection">知识库设置</LrButton>
+          </template>
+          <template v-else>
+            <LrButton
+              v-if="selectedNode.parent_id"
+              variant="secondary"
+              @click="openCreateNode('section', selectedNode.parent_id)"
+            >
+              + 新建小节
+            </LrButton>
+            <LrButton variant="secondary" @click="selectedNode.content ? openEditContent() : openCreateContent()">
+              {{ selectedNode.content ? "编辑文档" : "新建文档" }}
+            </LrButton>
+            <LrButton variant="secondary" @click="mobileSideOpen = true">添加资料</LrButton>
+            <LrButton variant="danger" @click="openDeleteNode">删除小节</LrButton>
+          </template>
         </template>
         <LrButton v-else variant="primary" @click="openCreateCollection">+ 新建知识库</LrButton>
       </template>
@@ -896,33 +1077,50 @@ onMounted(async () => {
             <LrEmptyState
               v-else-if="filteredTree.length === 0"
               :title="treeKeyword ? '没有匹配的目录' : '还没有目录'"
-              :description="treeKeyword ? '换个关键词试试。' : '先新建目录或导入目录结构，再把学习文档挂到小节。'"
+              :description="treeKeyword ? '换个关键词试试。' : '使用中间区域的“新建根目录”开始。'"
               compact
-            >
-              <template #actions>
-                <LrButton v-if="!treeKeyword" variant="primary" size="sm" @click="openCreateNode('folder')">
-                  新建目录
-                </LrButton>
-              </template>
-            </LrEmptyState>
+            />
             <KnowledgeNodeTree
               v-else
               :nodes="filteredTree"
               :selected-id="selectedNodeId"
               @select="selectNode"
             />
+            <div class="tree-footer">
+              <LrButton
+                variant="secondary"
+                size="sm"
+                @click="openCreateNode('folder', selectedNode?.node_kind === 'folder' ? selectedNode.id : null)"
+              >
+                新建目录
+              </LrButton>
+              <LrButton
+                v-if="selectedNode?.node_kind === 'folder'"
+                variant="secondary"
+                size="sm"
+                @click="openCreateNode('section', selectedNode.id)"
+              >
+                新建小节
+              </LrButton>
+            </div>
           </LrCard>
         </aside>
 
         <section class="kb-main-pane">
           <KnowledgeContentPane
+            :collection="selectedCollection"
             :node="selectedNode"
-            :path="nodePath(selectedNode)"
+            :path="nodePathLabel"
             :content-detail="contentDetail"
             :loading="contentLoading"
             :error="contentError"
+            :stats="selectedNodeStats"
+            @create-root-folder="openCreateNode('folder', null)"
+            @import-directory="openImportDialog"
+            @create-child-folder="openCreateNode('folder', selectedNode?.id ?? null)"
+            @create-child-section="openCreateNode('section', selectedNode?.id ?? null)"
+            @select-node="selectNode"
             @edit-node="openEditNode"
-            @create-child="openCreateNode('section', selectedNode?.id ?? null)"
             @delete-node="openDeleteNode"
             @edit-content="openEditContent"
             @detach-content="detachContent"
@@ -943,12 +1141,18 @@ onMounted(async () => {
         />
         <aside :class="['kb-side-pane', {'kb-side-pane--open': mobileSideOpen}]">
           <KnowledgeResourcePane
+            :collection="selectedCollection"
             :node="selectedNode"
+            :path="nodePathLabel"
+            :content-detail="contentDetail"
             :resources="resources"
             :loading="resourceLoading"
             :error="resourceError"
+            :stats="selectedNodeStats"
+            :project-links="collectionProjects"
             @changed="loadNodeDetail"
             @open-projects="openProjectDialog"
+            @open-usage="openUsage"
             @retry="loadNodeDetail"
             @close="mobileSideOpen = false"
           />
@@ -1020,9 +1224,10 @@ onMounted(async () => {
         <LrSelect
           id="node-parent"
           v-model="nodeForm.parent_id"
-          label="上级节点"
+          label="所属目录"
           :options="parentOptions"
         />
+        <p class="kb-muted">当前所属目录：{{ nodeParentLabel }}</p>
         <p v-if="nodeError" class="form-error" role="alert">{{ nodeError }}</p>
       </div>
     </LrDialog>
@@ -1119,10 +1324,10 @@ onMounted(async () => {
     <LrDialog
       :open="importDialog"
       title="导入目录结构"
-      description="每行一个节点；用 2 个空格或 Tab 表示下一级。只创建目录与层级，不伪造讲解内容。"
+      description="支持 Markdown 标题、缩进文本与 JSON；导入只创建目录层级，不生成讲解内容。"
       width="640px"
       :prevent-close="importSaving"
-      confirm-label="导入目录"
+      confirm-label="确认导入"
       @close="importDialog = false"
       @confirm="submitImport"
     >
@@ -1132,10 +1337,29 @@ onMounted(async () => {
           <textarea
             v-model="importText"
             class="kb-textarea"
-            rows="12"
-            placeholder="第一章 计算机组成原理&#10;  1.1 数据表示&#10;  1.2 运算器&#10;第二章 操作系统"
+            rows="10"
+            placeholder="# 第一章 计算机组成原理&#10;## 1.1 数据表示&#10;## 1.2 运算器&#10;# 第二章 操作系统"
           />
         </label>
+        <p v-if="importPreview.error" class="form-error" role="alert">{{ importPreview.error }}</p>
+        <template v-else-if="importPreview.roots.length > 0">
+          <div class="import-stats">
+            <span>根目录 {{ importPreview.roots.length }}</span>
+            <span>目录 {{ importPreview.folderCount }}</span>
+            <span>学习小节 {{ importPreview.sectionCount }}</span>
+            <span>最大层级 {{ importPreview.maxDepth }}</span>
+          </div>
+          <ul class="import-preview-list">
+            <li
+              v-for="(item, index) in importPreview.flat"
+              :key="`${item.depth}-${index}`"
+              :style="{paddingLeft: `${(item.depth - 1) * 14}px`}"
+            >
+              <span aria-hidden="true">{{ item.kind === "folder" ? "▣" : "▤" }}</span>
+              {{ item.title }}
+            </li>
+          </ul>
+        </template>
         <p v-if="importError" class="form-error" role="alert">{{ importError }}</p>
       </div>
     </LrDialog>
@@ -1270,6 +1494,15 @@ onMounted(async () => {
   margin-bottom: 10px;
 }
 
+.tree-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--lr-border-soft);
+}
+
 
 .kb-muted {
   margin: 0;
@@ -1349,6 +1582,44 @@ onMounted(async () => {
   color: var(--lr-ink);
   font-size: var(--lr-text-sm);
   font-weight: 500;
+}
+
+.import-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 9px 10px;
+  border-radius: var(--lr-radius-sm);
+  background: var(--lr-brand-soft);
+  color: var(--lr-brand-strong);
+  font-size: var(--lr-text-xs);
+  font-weight: 600;
+}
+
+.import-preview-list {
+  display: flex;
+  overflow-y: auto;
+  max-height: 220px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  margin: 0;
+  border: 1px solid var(--lr-border-soft);
+  border-radius: var(--lr-radius-sm);
+  list-style: none;
+}
+
+.import-preview-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  color: var(--lr-ink-secondary);
+  font-size: var(--lr-text-sm);
+}
+
+.import-preview-list span {
+  color: var(--lr-brand);
 }
 
 .check-row {

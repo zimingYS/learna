@@ -124,6 +124,32 @@ async fn knowledge_tree_content_project_link_and_asset_preservation(pool: PgPool
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
+    // 学习小节下不能再创建子节点
+    let (status, _) = send_json::<Value>(
+        &app,
+        Method::POST,
+        &format!("/api/v1/knowledge-collections/{collection_id}/nodes"),
+        Some(&token),
+        Some(json!({
+            "title": "非法子节点",
+            "node_kind": "section",
+            "parent_id": section_id
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // 含子节点的目录不能降级为学习小节
+    let (status, _) = send_json::<Value>(
+        &app,
+        Method::PATCH,
+        &format!("/api/v1/knowledge-nodes/{folder_id}"),
+        Some(&token),
+        Some(json!({ "node_kind": "section" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
     // 知识库整体关联项目：内容只被引用，不复制
     let (status, envelope) = send_json::<Value>(
         &app,

@@ -1,15 +1,19 @@
 <script setup lang="ts">
-import {ref} from "vue";
+import {computed, ref} from "vue";
+import type {ContentDetailItem, ContentType} from "../../api/contents";
 import {describeError} from "../../api/http";
 import {
   createResource,
   deleteResource,
   downloadResource,
   uploadResource,
+  type KnowledgeCollection,
   type KnowledgeNode,
   type KnowledgeResource,
+  type ProjectLinkItem,
   type ResourceType,
 } from "../../api/knowledge";
+import {CONTENT_TYPE_LABELS} from "../../views/contents/contents-rules";
 import LrBadge from "../components/LrBadge.vue";
 import LrButton from "../components/LrButton.vue";
 import LrCard from "../components/LrCard.vue";
@@ -21,18 +25,41 @@ import LrSkeleton from "../components/LrSkeleton.vue";
 import {showLrToast} from "../components/lrToast";
 
 const props = defineProps<{
+  collection: KnowledgeCollection | null;
   node: KnowledgeNode | null;
+  path: string;
+  contentDetail: ContentDetailItem | null;
   resources: KnowledgeResource[];
   loading: boolean;
   error: string;
+  stats: {
+    directFolders: number;
+    directSections: number;
+    descendantSections: number;
+    projects: number;
+  };
+  projectLinks: ProjectLinkItem[];
 }>();
 
 const emit = defineEmits<{
   changed: [];
   "open-projects": [];
+  "open-usage": [];
   retry: [];
   close: [];
 }>();
+
+const isDirectory = computed(
+  () => props.node !== null && (props.node.node_kind === "folder" || props.node.children.length > 0),
+);
+const paneTitle = computed(() => {
+  if (!props.node) return "知识库信息";
+  return isDirectory.value ? "目录信息" : "小节资料";
+});
+const paneCount = computed(() => {
+  if (!props.node) return `${props.collection?.node_count ?? 0} 个节点`;
+  return isDirectory.value ? `${props.node.children.length} 项下级` : `${props.resources.length} 份资料`;
+});
 
 const resourceTypeOptions = [
   {value: "link", label: "链接"},
@@ -63,6 +90,18 @@ const resourceFormError = ref("");
 
 function resetForm(): void {
   resourceForm.value = {type: "link", title: "", url: "", description: ""};
+}
+
+function contentTypeLabel(type: ContentType): string {
+  return CONTENT_TYPE_LABELS[type];
+}
+
+function resourceTypeLabel(type: ResourceType): string {
+  return resourceTypeLabels[type];
+}
+
+function formatDate(value: string): string {
+  return new Date(value).toLocaleDateString("zh-CN");
 }
 
 async function addResource(): Promise<void> {
@@ -141,18 +180,90 @@ async function downloadFile(resource: KnowledgeResource): Promise<void> {
   <button class="kb-side-close" type="button" aria-label="关闭" @click="emit('close')">×</button>
   <LrCard padding="lg">
     <div class="pane-head">
-      <h2>资料与关联</h2>
-      <span v-if="node">{{ resources.length }} 份</span>
+      <h2>{{ paneTitle }}</h2>
+      <span>{{ paneCount }}</span>
     </div>
-    <template v-if="node">
+
+    <!-- 未选择：知识库信息 + 整体项目关联 -->
+    <template v-if="!node">
+      <p class="kb-muted">
+        {{ collection?.description || "这个知识库还没有填写说明。" }}
+      </p>
+      <dl class="info-list">
+        <div><dt>目录节点</dt><dd>{{ collection?.node_count ?? 0 }} 个</dd></div>
+        <div><dt>学习文档</dt><dd>{{ collection?.content_count ?? 0 }} 份</dd></div>
+        <div><dt>来源</dt><dd>{{ collection?.source === "import" ? "目录导入" : collection?.source === "ai_confirmed" ? "AI 确认" : "手动创建" }}</dd></div>
+        <div><dt>创建时间</dt><dd>{{ collection ? formatDate(collection.created_at) : "—" }}</dd></div>
+      </dl>
+
+      <div class="section-head">
+        <h3>知识库关联项目</h3>
+        <span>{{ projectLinks.length }} 个</span>
+      </div>
       <LrEmptyState
-        v-if="!node.content"
-        title="先挂载学习文档"
-        description="资料可以挂在没有正文的小节上；但要让小节参与学习与评价，需要先挂载学习文档。"
+        v-if="projectLinks.length === 0"
+        title="还没有关联项目"
+        description="关联项目后，知识库中的学习内容会进入项目，但不会复制资产。"
         compact
       />
-      <p class="kb-muted">资源是学习的辅助材料，与学习文档分开管理。</p>
+      <ul v-else class="project-list">
+        <li v-for="link in projectLinks" :key="link.project_id">
+          <span>{{ link.project_name }}</span>
+          <LrBadge tone="success">已关联</LrBadge>
+        </li>
+      </ul>
+      <div class="side-footer">
+        <LrButton variant="secondary" size="sm" @click="emit('open-projects')">管理项目关联</LrButton>
+      </div>
+    </template>
 
+    <!-- 选中目录：目录信息 + 子级统计 + 关联范围 -->
+    <template v-else-if="isDirectory">
+      <p class="kb-muted">{{ path }}</p>
+      <dl class="info-list">
+        <div><dt>类型</dt><dd>目录</dd></div>
+        <div><dt>直接子目录</dt><dd>{{ stats.directFolders }} 个</dd></div>
+        <div><dt>直接小节</dt><dd>{{ stats.directSections }} 个</dd></div>
+        <div><dt>全部学习小节</dt><dd>{{ stats.descendantSections }} 个</dd></div>
+        <div><dt>知识库关联项目</dt><dd>{{ stats.projects }} 个</dd></div>
+      </dl>
+      <div class="section-head">
+        <h3>项目关联范围</h3>
+        <span>知识库级</span>
+      </div>
+      <p class="kb-muted">
+        当前关联作用于整个知识库；目录级与“自动纳入新增子级”属于后续范围配置能力。
+      </p>
+      <ul v-if="projectLinks.length > 0" class="project-list">
+        <li v-for="link in projectLinks" :key="link.project_id">
+          <span>{{ link.project_name }}</span>
+          <LrBadge tone="success">已关联</LrBadge>
+        </li>
+      </ul>
+      <div class="side-footer">
+        <LrButton variant="secondary" size="sm" @click="emit('open-projects')">管理项目关联</LrButton>
+      </div>
+    </template>
+
+    <!-- 选中小节：内容信息 + 资料管理 -->
+    <template v-else>
+      <dl class="info-list">
+        <div>
+          <dt>内容类型</dt>
+          <dd>{{ contentDetail ? contentTypeLabel(contentDetail.content_type) : "尚未挂载学习文档" }}</dd>
+        </div>
+        <div><dt>个人掌握情况</dt><dd>尚未评价</dd></div>
+        <div><dt>资料数量</dt><dd>{{ resources.length }} 份</dd></div>
+      </dl>
+
+      <div v-if="contentDetail" class="side-footer side-footer--tight">
+        <LrButton variant="secondary" size="sm" @click="emit('open-usage')">学习去向与任务关联</LrButton>
+      </div>
+
+      <div class="section-head">
+        <h3>关联资料</h3>
+        <span>文档正文属于小节自身</span>
+      </div>
       <div class="resource-form">
         <LrSelect
           id="resource-type"
@@ -191,7 +302,7 @@ async function downloadFile(resource: KnowledgeResource): Promise<void> {
       <ul v-else-if="resources.length > 0" class="resource-list">
         <li v-for="resource in resources" :key="resource.id">
           <div class="resource-row">
-            <LrBadge tone="info">{{ resourceTypeLabels[resource.resource_type] }}</LrBadge>
+            <LrBadge tone="info">{{ resourceTypeLabel(resource.resource_type) }}</LrBadge>
             <strong>{{ resource.title }}</strong>
           </div>
           <p v-if="resource.description" class="kb-muted">{{ resource.description }}</p>
@@ -221,17 +332,7 @@ async function downloadFile(resource: KnowledgeResource): Promise<void> {
         </li>
       </ul>
       <p v-else class="kb-muted">还没有资料。</p>
-
-      <div class="side-footer">
-        <LrButton variant="secondary" size="sm" @click="emit('open-projects')">管理项目关联</LrButton>
-      </div>
     </template>
-    <LrEmptyState
-      v-else
-      title="选择小节后管理资料"
-      description="资料按小节归档；项目关联在知识库层级维护。"
-      compact
-    />
   </LrCard>
 </template>
 
@@ -265,13 +366,94 @@ async function downloadFile(resource: KnowledgeResource): Promise<void> {
   line-height: 1.65;
 }
 
+.info-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  margin: 10px 0 0;
+}
+
+.info-list div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--lr-border-soft);
+}
+
+.info-list dt {
+  color: var(--lr-ink-tertiary);
+  font-size: var(--lr-text-xs);
+}
+
+.info-list dd {
+  margin: 0;
+  color: var(--lr-ink);
+  font-size: var(--lr-text-sm);
+  font-weight: 500;
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--lr-border-soft);
+}
+
+.section-head h3 {
+  margin: 0;
+  color: var(--lr-ink);
+  font-size: var(--lr-text-base);
+  font-weight: 700;
+}
+
+.section-head span {
+  color: var(--lr-ink-tertiary);
+  font-size: var(--lr-text-xs);
+}
+
+.project-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  margin: 8px 0 0;
+  list-style: none;
+}
+
+.project-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--lr-border-soft);
+  color: var(--lr-ink);
+  font-size: var(--lr-text-sm);
+}
+
+.side-footer {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--lr-border-soft);
+}
+
+.side-footer--tight {
+  margin-top: 10px;
+  padding-top: 0;
+  border-top: 0;
+}
+
 .resource-form {
   display: flex;
   flex-direction: column;
   gap: 8px;
   margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--lr-border-soft);
 }
 
 .resource-form__actions {
@@ -372,12 +554,6 @@ async function downloadFile(resource: KnowledgeResource): Promise<void> {
   display: flex;
   justify-content: flex-end;
   gap: 4px;
-}
-
-.side-footer {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--lr-border-soft);
 }
 
 .assets-loading {

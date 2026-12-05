@@ -181,6 +181,38 @@ async fn ensure_parent_in_collection(
     Ok(())
 }
 
+async fn node_kind_of(pool: &PgPool, owner_id: Uuid, node_id: Uuid) -> AppResult<String> {
+    sqlx::query_scalar::<_, String>(
+        "SELECT node_kind FROM collection_nodes WHERE id = $1 AND owner_id = $2",
+    )
+    .bind(node_id)
+    .bind(owner_id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound("目录节点不存在".to_string()))
+}
+
+async fn ensure_parent_is_folder(pool: &PgPool, owner_id: Uuid, parent_id: Uuid) -> AppResult<()> {
+    let kind = node_kind_of(pool, owner_id, parent_id).await?;
+    if kind == "section" {
+        return Err(AppError::Validation(
+            "学习小节下不能创建子节点，请选择目录".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+async fn node_has_children(pool: &PgPool, owner_id: Uuid, node_id: Uuid) -> AppResult<bool> {
+    let count = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM collection_nodes WHERE parent_id = $1 AND owner_id = $2",
+    )
+    .bind(node_id)
+    .bind(owner_id)
+    .fetch_one(pool)
+    .await?;
+    Ok(count > 0)
+}
+
 async fn node_depth(pool: &PgPool, owner_id: Uuid, node_id: Uuid) -> AppResult<i32> {
     let sql = r#"
         WITH RECURSIVE chain AS (
@@ -466,6 +498,7 @@ pub async fn create_node(
 
     if let Some(parent_id) = payload.parent_id {
         ensure_parent_in_collection(pool, owner_id, collection_id, parent_id).await?;
+        ensure_parent_is_folder(pool, owner_id, parent_id).await?;
         let depth = node_depth(pool, owner_id, parent_id).await? + 1;
         rules::ensure_depth_within_limit(depth)?;
     }
@@ -515,7 +548,15 @@ pub async fn update_node(
         && Some(parent_id) != current.parent_id
     {
         ensure_parent_in_collection(pool, owner_id, current.collection_id, parent_id).await?;
+        ensure_parent_is_folder(pool, owner_id, parent_id).await?;
         ensure_node_parent_attachable(pool, owner_id, node_id, parent_id).await?;
+    }
+    if payload.node_kind == Some(crate::modules::knowledge::dto::NodeKind::Section)
+        && node_has_children(pool, owner_id, node_id).await?
+    {
+        return Err(AppError::Validation(
+            "含子节点的目录不能改为学习小节".to_string(),
+        ));
     }
 
     let nothing_to_do =
