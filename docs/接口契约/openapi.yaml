@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.25.0"
+  version: "2.26.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -3821,6 +3821,36 @@ paths:
           $ref: "#/components/responses/UpstreamError"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/ai/projects/{project_id}/priority-suggestion:
+    x-learna-module: ai
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    post:
+      tags: [ai]
+      summary: 项目优先级 AI 建议
+      description: |
+        只返回建议等级与理由，不修改项目权重；用户确认后再更新项目重要程度。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiPrioritySuggestionRequest"
+      responses:
+        "200":
+          description: 优先级建议
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiPrioritySuggestionEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
 
   /api/v1/ai/tasks/breakdown:
     x-learna-module: ai
@@ -10403,6 +10433,43 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/AiSendMessageResult"
+
+    AiPrioritySuggestionRequest:
+      type: object
+      required: [project_id]
+      properties:
+        project_id:
+          type: string
+          format: uuid
+
+    AiPrioritySuggestion:
+      type: object
+      required: [suggested_level, rationale, confidence, model, generated_at]
+      properties:
+        suggested_level:
+          type: integer
+          minimum: 1
+          maximum: 5
+        rationale:
+          type: string
+          maxLength: 500
+        confidence:
+          type: string
+          enum: [high, medium, low]
+        model:
+          type: string
+        generated_at:
+          type: string
+          format: date-time
+
+    AiPrioritySuggestionEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AiPrioritySuggestion"
 
     AiTaskBreakdownRequest:
       type: object

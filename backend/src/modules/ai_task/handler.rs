@@ -5,10 +5,11 @@ use axum::extract::State;
 
 use crate::app_state::AppState;
 use crate::modules::ai_task::dto::{AiStatusData, AnalysisData, AnalyzeRequest};
+use crate::modules::ai_task::priority_dto::{PrioritySuggestionData, PrioritySuggestionRequest};
 use crate::modules::ai_task::question_dto::{GenerateQuestionsRequest, QuestionGenerationData};
 use crate::modules::ai_task::roadmap_dto::{GenerateRoadmapRequest, RoadmapDraftData};
 use crate::modules::ai_task::task_breakdown_dto::{TaskBreakdownData, TaskBreakdownRequest};
-use crate::modules::ai_task::{question, roadmap, service, task_breakdown};
+use crate::modules::ai_task::{priority, question, roadmap, service, task_breakdown};
 use crate::shared::types::UserId;
 use crate::shared::{ApiJson, ApiReply, RequestId};
 
@@ -55,4 +56,13 @@ pub async fn breakdown_tasks(
         task_breakdown::generate(&state, user_id.0, payload).await,
         req_id,
     )
+}
+
+pub async fn suggest_priority(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    ApiJson(payload): ApiJson<PrioritySuggestionRequest>,
+) -> ApiReply<PrioritySuggestionData> {
+    ApiReply(priority::suggest(&state, user_id.0, payload).await, req_id)
 }

@@ -17,6 +17,7 @@ MASTERY_TEMPLATE = "mastery_suggest.md"
 PROPOSAL_TEMPLATE = "plan_propose.md"
 ROADMAP_TEMPLATE = "roadmap_generate.md"
 TASK_BREAKDOWN_TEMPLATE = "tasks_breakdown.md"
+PRIORITY_TEMPLATE = "priority_suggest.md"
 QUESTION_TEMPLATE = "questions_generate.md"
 CONTEXT_PLACEHOLDER = "{{context}}"
 PERIOD_PLACEHOLDER = "{{period_days}}"
@@ -91,6 +92,16 @@ def render_task_breakdown_prompt(*, context_json: str) -> str:
 
 
 @lru_cache(maxsize=1)
+def priority_template() -> str:
+    """项目优先级建议模板。"""
+    return _read(PRIORITY_TEMPLATE)
+
+
+def render_priority_prompt(*, context_json: str) -> str:
+    return priority_template().replace(CONTEXT_PLACEHOLDER, context_json)
+
+
+@lru_cache(maxsize=1)
 def question_template() -> str:
     """生成练习题模板: 一个 context 占位符 (M08 Phase 3)。"""
     return _read(QUESTION_TEMPLATE)
@@ -108,6 +119,7 @@ def assert_templates_present() -> None:
         PROPOSAL_TEMPLATE,
         ROADMAP_TEMPLATE,
         TASK_BREAKDOWN_TEMPLATE,
+        PRIORITY_TEMPLATE,
         QUESTION_TEMPLATE,
         *(f"{item.value}.md" for item in AnalysisType),
     ]

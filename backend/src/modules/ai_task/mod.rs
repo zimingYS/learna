@@ -6,6 +6,8 @@
 pub mod context;
 pub mod dto;
 pub mod handler;
+pub mod priority;
+pub mod priority_dto;
 pub mod question;
 pub mod question_dto;
 pub mod question_rules;
@@ -17,4 +19,6 @@ pub mod service;
 pub mod task_breakdown;
 pub mod task_breakdown_dto;
 
-pub use handler::{analyze, breakdown_tasks, generate_questions, generate_roadmap, status};
+pub use handler::{
+    analyze, breakdown_tasks, generate_questions, generate_roadmap, status, suggest_priority,
+};

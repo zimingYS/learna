@@ -16,6 +16,10 @@ pub fn router() -> Router<AppState> {
         .route("/roadmaps/generate", post(handler::generate_roadmap))
         .route("/questions/generate", post(handler::generate_questions))
         .route("/tasks/breakdown", post(handler::breakdown_tasks))
+        .route(
+            "/projects/{project_id}/priority-suggestion",
+            post(handler::suggest_priority),
+        )
         .route("/plans/propose", post(proposal_handler::propose))
         .route(
             "/conversations",

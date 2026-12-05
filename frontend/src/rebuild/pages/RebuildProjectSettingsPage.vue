@@ -12,6 +12,7 @@ import {
   type ProjectStatus,
   type ProjectType,
 } from "../../api/projects";
+import {fetchPrioritySuggestion, type PrioritySuggestionData} from "../../api/ai";
 import {fetchPolicies, upsertPolicy, type ReviewPolicy} from "../../api/review";
 import {businessDateOf} from "../../lib/business-date";
 import LrBadge from "../components/LrBadge.vue";
@@ -41,6 +42,9 @@ const practiceEnabled = ref(true);
 const projectType = ref<ProjectType>("study");
 const importance = ref("3");
 const importanceOverrideUntil = ref("");
+const prioritySuggestion = ref<PrioritySuggestionData | null>(null);
+const prioritySuggestionLoading = ref(false);
+const prioritySuggestionError = ref("");
 const deadlineType = ref<DeadlineType>("none");
 const deadlineDate = ref("");
 
@@ -61,6 +65,26 @@ const importanceOptions = [1, 2, 3, 4, 5].map((level) => ({
   value: String(level),
   label: `${level} 级`,
 }));
+const confidenceLabels = {high: "高置信", medium: "中置信", low: "低置信"};
+
+async function loadPrioritySuggestion(): Promise<void> {
+  if (prioritySuggestionLoading.value) return;
+  prioritySuggestionLoading.value = true;
+  prioritySuggestionError.value = "";
+  try {
+    prioritySuggestion.value = await fetchPrioritySuggestion(projectId.value);
+  } catch (cause: unknown) {
+    prioritySuggestionError.value = describeError(cause);
+  } finally {
+    prioritySuggestionLoading.value = false;
+  }
+}
+
+function applyPrioritySuggestion(): void {
+  if (!prioritySuggestion.value) return;
+  importance.value = String(prioritySuggestion.value.suggested_level);
+  showLrToast("已填入建议等级，保存基本信息后生效");
+}
 const deadlineTypeOptions = [
   {value: "none", label: "无截止日期"},
   {value: "soft", label: "软截止（可调整）"},
@@ -325,6 +349,17 @@ onMounted(load);
             type="date"
           />
         </div>
+        <div class="priority-suggestion">
+          <div class="priority-suggestion__head">
+            <LrButton size="sm" variant="secondary" :loading="prioritySuggestionLoading" @click="loadPrioritySuggestion">获取 AI 优先级建议</LrButton>
+            <span v-if="prioritySuggestion" class="lr-caption">建议 I{{ prioritySuggestion.suggested_level }} · {{ confidenceLabels[prioritySuggestion.confidence] }}</span>
+          </div>
+          <p v-if="prioritySuggestionError" class="priority-suggestion__error" role="alert">{{ prioritySuggestionError }}</p>
+          <template v-if="prioritySuggestion">
+            <p class="priority-suggestion__reason">{{ prioritySuggestion.rationale }}</p>
+            <LrButton size="sm" variant="ghost" @click="applyPrioritySuggestion">应用建议</LrButton>
+          </template>
+        </div>
         <label class="settings-textarea">
           <span class="lr-caption">项目描述</span>
           <textarea v-model="description" rows="3" placeholder="这个项目想达成什么？"/>
@@ -444,6 +479,10 @@ onMounted(load);
 .settings-nav a { padding: 8px 10px; border-radius: var(--lr-radius-sm); color: var(--lr-ink-secondary); font-size: var(--lr-text-sm); text-decoration: none; }
 .settings-nav a:hover { background: var(--lr-brand-soft); color: var(--lr-brand-strong); }
 .settings-content { display: flex; min-width: 0; flex-direction: column; gap: 16px; }
+.priority-suggestion { padding: 12px; margin-top: 12px; border: 1px solid var(--lr-border-soft); border-radius: var(--lr-radius-sm); background: var(--lr-surface-muted); }
+.priority-suggestion__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.priority-suggestion__reason { margin: 8px 0; color: var(--lr-ink-secondary); font-size: var(--lr-text-sm); }
+.priority-suggestion__error { margin: 8px 0 0; color: var(--lr-danger); font-size: var(--lr-text-xs); }
 @media (max-width: 900px) { .settings-layout { grid-template-columns: 1fr; } .settings-nav { position: static; flex-direction: row; overflow-x: auto; } }
 .settings-head {
   display: flex;

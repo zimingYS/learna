@@ -164,3 +164,21 @@ export function generateTaskBreakdown(
     timeout: ANALYSIS_TIMEOUT_MS,
   });
 }
+
+export interface PrioritySuggestionData {
+  suggested_level: number;
+  rationale: string;
+  confidence: "high" | "medium" | "low";
+  model: string;
+  generated_at: string;
+}
+
+/** AI 只返回优先级建议，用户确认后才修改重要程度。 */
+export function fetchPrioritySuggestion(projectId: string): Promise<PrioritySuggestionData> {
+  return request<PrioritySuggestionData>({
+    method: "POST",
+    url: `/ai/projects/${projectId}/priority-suggestion`,
+    data: {project_id: projectId},
+    timeout: ANALYSIS_TIMEOUT_MS,
+  });
+}
