@@ -133,3 +133,34 @@ export function generateAiQuestions(
     timeout: ANALYSIS_TIMEOUT_MS,
   });
 }
+
+export interface TaskBreakdownInput {
+  project_id: string;
+  goal_id: string;
+}
+
+export interface AiTaskDraftItem {
+  title: string;
+  description: string | null;
+  estimated_minutes: number | null;
+  priority: number;
+  rationale: string | null;
+}
+
+export interface TaskBreakdownData {
+  tasks: AiTaskDraftItem[];
+  model: string;
+  generated_at: string;
+}
+
+/** AI 只返回任务草案；用户确认后再调用正式任务接口。 */
+export function generateTaskBreakdown(
+  input: TaskBreakdownInput,
+): Promise<TaskBreakdownData> {
+  return request<TaskBreakdownData>({
+    method: "POST",
+    url: "/ai/tasks/breakdown",
+    data: input,
+    timeout: ANALYSIS_TIMEOUT_MS,
+  });
+}

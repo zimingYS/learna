@@ -15,6 +15,7 @@ import {
   type StageItem,
   type TaskItem,
 } from "../../../api/planning";
+import {generateTaskBreakdown, type AiTaskDraftItem} from "../../../api/ai";
 import LrButton from "../../components/LrButton.vue";
 import LrCard from "../../components/LrCard.vue";
 import LrDrawer from "../../components/LrDrawer.vue";
@@ -40,6 +41,11 @@ const contentTaskId = ref<string | null>(null);
 const contentOpen = ref(false);
 const taskDrawerOpen = ref(false);
 const editingTask = ref<TaskItem | null>(null);
+type AiDraftRow = AiTaskDraftItem & {selected: boolean};
+const aiOpen = ref(false);
+const aiLoading = ref(false);
+const aiError = ref("");
+const aiDrafts = ref<AiDraftRow[]>([]);
 const taskForm = ref({
   title: "",
   description: "",
@@ -166,6 +172,59 @@ function openContent(task: TaskItem): void {
   contentOpen.value = true;
 }
 
+async function openAiBreakdown(): Promise<void> {
+  if (!selectedGoal.value) {
+    error.value = "请先选择一个阶段目标";
+    return;
+  }
+  aiOpen.value = true;
+  aiLoading.value = true;
+  aiError.value = "";
+  aiDrafts.value = [];
+  try {
+    const data = await generateTaskBreakdown({
+      project_id: props.projectId,
+      goal_id: selectedGoal.value.id,
+    });
+    aiDrafts.value = data.tasks.map((task) => ({...task, selected: true}));
+  } catch (cause: unknown) {
+    aiError.value = cause instanceof Error ? cause.message : "AI 任务拆解失败";
+  } finally {
+    aiLoading.value = false;
+  }
+}
+
+async function createAiTasks(): Promise<void> {
+  if (!selectedGoal.value) return;
+  const selected = aiDrafts.value.filter((draft) => draft.selected && draft.title.trim());
+  if (selected.length === 0) {
+    aiError.value = "请至少选择一个任务";
+    return;
+  }
+  saving.value = true;
+  aiError.value = "";
+  try {
+    for (const draft of selected) {
+      await createTask(props.projectId, {
+        title: draft.title.trim(),
+        description: draft.description?.trim() || undefined,
+        stage_id: selectedGoal.value.stage_id,
+        goal_id: selectedGoal.value.id,
+        priority: draft.priority,
+        estimated_minutes: draft.estimated_minutes ?? undefined,
+      });
+    }
+    const taskData = await fetchTasks(props.projectId, {page: 1, page_size: 100});
+    tasks.value = taskData.items;
+    aiOpen.value = false;
+    savedAt.value = new Date().toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"});
+  } catch (cause: unknown) {
+    aiError.value = cause instanceof Error ? cause.message : "创建 AI 任务失败";
+  } finally {
+    saving.value = false;
+  }
+}
+
 function openTaskEditor(task: TaskItem): void {
   editingTask.value = task;
   taskForm.value = {
@@ -267,6 +326,7 @@ onMounted(load);
         <section class="task-column">
           <div class="column-head">
             <p class="column-title">学习任务</p>
+            <LrButton size="sm" variant="secondary" :loading="aiLoading" @click="openAiBreakdown">AI 拆解任务</LrButton>
           </div>
           <div class="task-quick-add">
             <input v-model="newTaskTitle" type="text" placeholder="输入任务名称，按 Enter 添加" aria-label="任务名称" @keydown.enter="addTask">
@@ -343,6 +403,42 @@ onMounted(load);
       <div class="task-editor-actions">
         <LrButton variant="ghost" @click="taskDrawerOpen = false">取消</LrButton>
         <LrButton variant="primary" :loading="saving" @click="saveTaskEditor">保存任务</LrButton>
+      </div>
+    </template>
+  </LrDrawer>
+
+  <LrDrawer
+    :open="aiOpen"
+    title="AI 任务草案"
+    description="AI 只生成草案；勾选并确认后才会创建正式学习任务。"
+    @close="aiOpen = false"
+  >
+    <div class="ai-task-drafts">
+      <p v-if="aiLoading" class="lr-caption">正在根据目标、完成条件和已有任务生成草案…</p>
+      <p v-if="aiError" class="ai-error" role="alert">{{ aiError }}</p>
+      <LrEmptyState v-if="!aiLoading && aiDrafts.length === 0" title="没有生成任务草案" description="可以重试，或关闭后手动添加任务。">
+        <template #actions>
+          <LrButton size="sm" variant="secondary" @click="openAiBreakdown">重新生成</LrButton>
+        </template>
+      </LrEmptyState>
+      <div v-else class="ai-draft-list">
+        <label v-for="(draft, index) in aiDrafts" :key="index" :class="['ai-draft-row', {selected: draft.selected}]">
+          <input v-model="draft.selected" type="checkbox">
+          <div class="ai-draft-copy">
+            <input v-model="draft.title" type="text" aria-label="AI 任务名称">
+            <textarea v-model="draft.description" rows="2" aria-label="AI 任务说明"/>
+            <small>
+              <template v-if="draft.rationale">{{ draft.rationale }} · </template>
+              P{{ draft.priority }}<template v-if="draft.estimated_minutes"> · {{ draft.estimated_minutes }} 分钟</template>
+            </small>
+          </div>
+        </label>
+      </div>
+    </div>
+    <template #footer>
+      <div class="drawer-actions">
+        <LrButton variant="ghost" @click="aiOpen = false">取消</LrButton>
+        <LrButton variant="primary" :loading="saving" :disabled="aiDrafts.length === 0" @click="createAiTasks">创建选中任务</LrButton>
       </div>
     </template>
   </LrDrawer>

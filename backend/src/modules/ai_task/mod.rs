@@ -14,5 +14,7 @@ pub mod roadmap_dto;
 pub mod roadmap_rules;
 pub mod rules;
 pub mod service;
+pub mod task_breakdown;
+pub mod task_breakdown_dto;
 
-pub use handler::{analyze, generate_questions, generate_roadmap, status};
+pub use handler::{analyze, breakdown_tasks, generate_questions, generate_roadmap, status};

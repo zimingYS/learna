@@ -14,6 +14,7 @@ from app.api.internal import (
     reports,
     roadmaps,
     status,
+    tasks,
 )
 from app.api.internal.auth import require_internal_token
 
@@ -30,6 +31,7 @@ for sub in (
     reports,
     documents,
     status,
+    tasks,
     mastery,
     llm_test,
     chat,

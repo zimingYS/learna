@@ -7,7 +7,8 @@ use crate::app_state::AppState;
 use crate::modules::ai_task::dto::{AiStatusData, AnalysisData, AnalyzeRequest};
 use crate::modules::ai_task::question_dto::{GenerateQuestionsRequest, QuestionGenerationData};
 use crate::modules::ai_task::roadmap_dto::{GenerateRoadmapRequest, RoadmapDraftData};
-use crate::modules::ai_task::{question, roadmap, service};
+use crate::modules::ai_task::task_breakdown_dto::{TaskBreakdownData, TaskBreakdownRequest};
+use crate::modules::ai_task::{question, roadmap, service, task_breakdown};
 use crate::shared::types::UserId;
 use crate::shared::{ApiJson, ApiReply, RequestId};
 
@@ -42,4 +43,16 @@ pub async fn generate_questions(
     ApiJson(payload): ApiJson<GenerateQuestionsRequest>,
 ) -> ApiReply<QuestionGenerationData> {
     ApiReply(question::generate(&state, user_id.0, payload).await, req_id)
+}
+
+pub async fn breakdown_tasks(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    ApiJson(payload): ApiJson<TaskBreakdownRequest>,
+) -> ApiReply<TaskBreakdownData> {
+    ApiReply(
+        task_breakdown::generate(&state, user_id.0, payload).await,
+        req_id,
+    )
 }

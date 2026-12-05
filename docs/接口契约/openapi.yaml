@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.23.0"
+  version: "2.24.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -3821,6 +3821,37 @@ paths:
           $ref: "#/components/responses/UpstreamError"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/ai/tasks/breakdown:
+    x-learna-module: ai
+    x-learna-status: implemented
+    post:
+      tags: [ai]
+      summary: 将阶段目标拆解为学习任务草案
+      description: |
+        AI 只返回任务草案，不写业务表；用户确认后由正式任务接口创建。
+        项目与目标归属、上下文组装在 Rust 侧完成，模型输出经双端结构校验。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiTaskBreakdownRequest"
+      responses:
+        "200":
+          description: 任务草案
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiTaskBreakdownEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
 
   /api/v1/ai/roadmaps/generate:
     x-learna-module: ai-service
@@ -10336,6 +10367,63 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/AiSendMessageResult"
+
+    AiTaskBreakdownRequest:
+      type: object
+      required: [project_id, goal_id]
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        goal_id:
+          type: string
+          format: uuid
+
+    AiTaskDraftItem:
+      type: object
+      required: [title, priority]
+      properties:
+        title:
+          type: string
+          maxLength: 160
+        description:
+          type: ["string", "null"]
+          maxLength: 1000
+        estimated_minutes:
+          type: ["integer", "null"]
+          minimum: 1
+          maximum: 1440
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 5
+        rationale:
+          type: ["string", "null"]
+          maxLength: 500
+
+    AiTaskBreakdownData:
+      type: object
+      required: [tasks, model, generated_at]
+      properties:
+        tasks:
+          type: array
+          maxItems: 12
+          items:
+            $ref: "#/components/schemas/AiTaskDraftItem"
+        model:
+          type: string
+        generated_at:
+          type: string
+          format: date-time
+
+    AiTaskBreakdownEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AiTaskBreakdownData"
 
     AiRoadmapGenerateRequest:
       type: object
