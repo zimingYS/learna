@@ -5,11 +5,11 @@ use crate::shared::{AppError, AppResult, EvidenceType};
 /// 标题长度上限，与 DB 的 `VARCHAR(200)` 同值
 pub const MAX_TITLE_LEN: usize = 200;
 
-/// v1 只开三类文本 / 链接证据；`code` / `image` / `file` 回 422 而不是 500
+/// 支持 note / link / test_result / file；file 通过上传端点创建。
 pub fn parse_evidence_type(value: &str) -> AppResult<EvidenceType> {
     EvidenceType::parse(value).map_err(|_| {
         AppError::Validation(format!(
-            "证据类型 {value} 在 v1 未开放，仅支持 note / link / test_result"
+            "证据类型 {value} 不合法，仅支持 note / link / test_result / file"
         ))
     })
 }
@@ -69,6 +69,9 @@ pub fn ensure_payload(
                     "link 类型必须填写 external_url".to_string(),
                 ));
             }
+        }
+        EvidenceType::File => {
+            return Err(AppError::Validation("file 类型请使用上传接口".to_string()));
         }
     }
     Ok(())

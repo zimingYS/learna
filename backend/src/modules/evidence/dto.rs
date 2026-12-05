@@ -18,6 +18,9 @@ pub struct EvidenceRow {
     pub title: Option<String>,
     pub description: Option<String>,
     pub external_url: Option<String>,
+    pub file_name: Option<String>,
+    pub mime_type: Option<String>,
+    pub size_bytes: Option<i64>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -30,6 +33,9 @@ pub struct EvidenceItem {
     pub title: Option<String>,
     pub description: Option<String>,
     pub external_url: Option<String>,
+    pub file_name: Option<String>,
+    pub mime_type: Option<String>,
+    pub size_bytes: Option<i64>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -44,6 +50,9 @@ impl TryFrom<EvidenceRow> for EvidenceItem {
             title: row.title,
             description: row.description,
             external_url: row.external_url,
+            file_name: row.file_name,
+            mime_type: row.mime_type,
+            size_bytes: row.size_bytes,
             created_at: row.created_at,
         })
     }
@@ -86,4 +95,14 @@ impl EvidenceQuery {
         let page_size = self.page_size.unwrap_or(10).clamp(1, 100);
         (page_size, (page - 1) * page_size)
     }
+}
+
+#[derive(Debug)]
+pub struct EvidenceUploadInput {
+    pub session_id: Option<Uuid>,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub file_name: Option<String>,
+    pub mime_type: String,
+    pub data: Vec<u8>,
 }

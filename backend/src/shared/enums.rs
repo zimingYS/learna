@@ -288,13 +288,12 @@ string_enum! {
 }
 
 string_enum! {
-    /// 学习证据类型；v1 只开三类文本 / 链接证据（ADR-010 §4）。
-    ///
-    /// `code` / `image` / `file` 需要对象存储，延后开放——DB CHECK 与枚举同步只认这三值。
+    /// 学习证据类型：文本、链接、测试结果与文件附件。
     EvidenceType {
         Note => "note",
         Link => "link",
         TestResult => "test_result",
+        File => "file",
     }
 }
 

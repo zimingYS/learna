@@ -50,8 +50,13 @@ pub fn evidence_router() -> Router<AppState> {
             "/",
             get(evidence_handler::list_evidence).post(evidence_handler::create_evidence),
         )
+        .route("/upload", post(evidence_handler::upload_evidence))
         .route(
             "/{evidence_id}",
             get(evidence_handler::detail_evidence).delete(evidence_handler::delete_evidence),
+        )
+        .route(
+            "/{evidence_id}/download",
+            get(evidence_handler::download_evidence),
         )
 }

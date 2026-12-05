@@ -277,6 +277,9 @@ impl AssessmentEvidenceRow {
                 title: self.title,
                 description: self.description,
                 external_url: self.external_url,
+                file_name: None,
+                mime_type: None,
+                size_bytes: None,
                 created_at: self.created_at,
             },
         ))

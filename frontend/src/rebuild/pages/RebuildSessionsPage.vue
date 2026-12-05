@@ -5,17 +5,19 @@ import {fetchProjects, type ProjectItem} from "../../api/projects";
 import {
   createSession,
   deleteSession,
+  downloadEvidence,
   fetchEvidence,
   fetchSession,
   fetchSessionStats,
   fetchSessions,
-  type EvidenceItem,
   type SessionDayStat,
   type SessionDetailItem,
   type SessionItem,
   type SessionStatsData,
   updateSession,
+  uploadEvidence,
   type ActivityType,
+  type EvidenceItem,
 } from "../../api/sessions";
 import {describeError} from "../../api/http";
 import {businessDateOf, businessToday} from "../../lib/business-date";
@@ -56,6 +58,7 @@ const detail = ref<SessionDetailItem | null>(null);
 const detailOpen = ref(false);
 const detailLoading = ref(false);
 const evidence = ref<EvidenceItem[]>([]);
+const evidenceUploading = ref(false);
 const editOpen = ref(false);
 const editSaving = ref(false);
 const editError = ref("");
@@ -275,6 +278,31 @@ async function submitManual(): Promise<void> {
   }
 }
 
+async function onEvidenceFile(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file || !detail.value) return;
+  evidenceUploading.value = true;
+  try {
+    await uploadEvidence(file, detail.value.id, file.name);
+    evidence.value = (await fetchEvidence({session_id: detail.value.id, page: 1, page_size: 50})).items;
+    input.value = "";
+    showLrToast("学习证据已上传");
+  } catch (cause: unknown) {
+    showLrToast(describeError(cause));
+  } finally {
+    evidenceUploading.value = false;
+  }
+}
+
+async function downloadEvidenceFile(item: EvidenceItem): Promise<void> {
+  try {
+    await downloadEvidence(item);
+  } catch (cause: unknown) {
+    showLrToast(describeError(cause));
+  }
+}
+
 function exportCsv(): void {
   const rows = [
     ["日期", "主题", "项目", "类型", "实际分钟", "来源"],
@@ -468,7 +496,16 @@ onMounted(async () => {
         <section class="detail-section"><h3>遇到的问题</h3><p>{{ detail.problems || "未填写" }}</p></section>
         <section class="detail-section"><h3>学习成果</h3>
           <p v-if="evidence.length === 0" class="lr-caption">暂无学习证据</p>
-          <ul v-else><li v-for="item in evidence" :key="item.id">{{ item.title || item.description || item.external_url }}</li></ul>
+          <ul v-else class="evidence-list">
+            <li v-for="item in evidence" :key="item.id">
+              <span>{{ item.title || item.description || item.external_url || item.file_name }}</span>
+              <LrButton v-if="item.evidence_type === 'file'" variant="ghost" size="sm" @click="downloadEvidenceFile(item)">下载</LrButton>
+            </li>
+          </ul>
+          <label class="evidence-upload">
+            <span>{{ evidenceUploading ? "上传中…" : "+ 上传文件证据" }}</span>
+            <input type="file" :disabled="evidenceUploading" @change="onEvidenceFile">
+          </label>
         </section>
         <div class="detail-actions">
           <LrButton variant="secondary" @click="openEdit">编辑记录</LrButton>
@@ -554,6 +591,10 @@ onMounted(async () => {
 .detail-section h3 { margin: 0 0 6px; color: var(--lr-ink); font-size: var(--lr-text-sm); }
 .detail-section p { margin: 0; color: var(--lr-ink-secondary); font-size: var(--lr-text-sm); line-height: 1.7; white-space: pre-wrap; }
 .detail-section ul { margin: 0; padding-left: 18px; color: var(--lr-ink-secondary); font-size: var(--lr-text-sm); }
+.evidence-list { padding: 0; margin: 0; list-style: none; }
+.evidence-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--lr-border-soft); color: var(--lr-ink-secondary); font-size: var(--lr-text-sm); }
+.evidence-upload { display: inline-flex; margin-top: 8px; padding: 5px 10px; border: 1px dashed var(--lr-border); border-radius: var(--lr-radius-sm); color: var(--lr-brand-strong); font-size: var(--lr-text-sm); cursor: pointer; }
+.evidence-upload input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .detail-actions { display: flex; gap: 8px; padding-top: 8px; border-top: 1px solid var(--lr-border-soft); }
 .form-stack { display: flex; flex-direction: column; gap: 12px; }
 .records-textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--lr-border); border-radius: var(--lr-radius-sm); font: inherit; font-size: var(--lr-text-sm); resize: vertical; }

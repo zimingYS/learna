@@ -1,4 +1,4 @@
-import { request } from "./http";
+import http, { request } from "./http";
 
 // 与 openapi ActivityType / SessionSource / SessionContributionType / EvidenceType 一致
 export type ActivityType = "theory" | "practice" | "review" | "mixed" | "other";
@@ -7,7 +7,7 @@ export type SessionSource = "user" | "timer" | "imported";
 
 export type SessionContributionType = "primary" | "covered" | "practiced";
 
-export type EvidenceType = "note" | "link" | "test_result";
+export type EvidenceType = "note" | "link" | "test_result" | "file";
 
 // 列表项：不含四段式描述与关联明细（详情才内联）
 export interface SessionItem {
@@ -155,6 +155,9 @@ export interface EvidenceItem {
   title: string | null;
   description: string | null;
   external_url: string | null;
+  file_name: string | null;
+  mime_type: string | null;
+  size_bytes: number | null;
   created_at: string;
 }
 
@@ -287,6 +290,30 @@ export function fetchEvidenceItem(id: string): Promise<EvidenceItem> {
     url: `/evidence/${id}`,
     method: "GET",
   });
+}
+
+export function uploadEvidence(
+  file: File,
+  sessionId?: string | null,
+  title?: string,
+  description?: string,
+): Promise<EvidenceItem> {
+  const form = new FormData();
+  form.append("file", file);
+  if (sessionId) form.append("session_id", sessionId);
+  if (title?.trim()) form.append("title", title.trim());
+  if (description?.trim()) form.append("description", description.trim());
+  return request<EvidenceItem>({url: "/evidence/upload", method: "POST", data: form});
+}
+
+export async function downloadEvidence(evidence: EvidenceItem): Promise<void> {
+  const response = await http.get(`/evidence/${evidence.id}/download`, {responseType: "blob"});
+  const url = URL.createObjectURL(response.data as Blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = evidence.file_name ?? evidence.title ?? "evidence";
+  anchor.click();
+  URL.revokeObjectURL(url);
 }
 
 export function createEvidence(input: CreateEvidenceInput): Promise<EvidenceItem> {

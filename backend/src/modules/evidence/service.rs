@@ -12,7 +12,7 @@ use crate::modules::evidence::dto::{
 use crate::modules::evidence::rules;
 use crate::shared::{AppError, AppResult};
 
-const COLUMNS: &str = "id, session_id, evidence_type, title, description, external_url, created_at";
+const COLUMNS: &str = "id, session_id, evidence_type, title, description, external_url, file_name, mime_type, size_bytes, created_at";
 
 /// 证据列表：排序固定 `created_at DESC, id DESC`
 pub async fn list(
@@ -150,4 +150,83 @@ async fn ensure_session(pool: &PgPool, owner_id: Uuid, session_id: Uuid) -> AppR
         return Err(AppError::NotFound("学习活动不存在".to_string()));
     }
     Ok(())
+}
+
+/// 上传文件证据：复用 LocalStorage；删除证据时清理对象。
+pub async fn upload_file(
+    pool: &sqlx::PgPool,
+    storage: &crate::infrastructure::storage::LocalStorage,
+    owner_id: Uuid,
+    input: crate::modules::evidence::dto::EvidenceUploadInput,
+) -> AppResult<EvidenceItem> {
+    use crate::infrastructure::storage::traits::Storage;
+    use crate::modules::artifact::asset_rules;
+
+    asset_rules::validate_size(input.data.len())?;
+    asset_rules::validate_mime(&input.mime_type)?;
+    let file_name = asset_rules::normalize_file_name(input.file_name.as_deref())?;
+    let title = rules::normalize_title(input.title)?;
+    let description = rules::normalize_text(input.description);
+
+    if let Some(session_id) = input.session_id {
+        ensure_session(pool, owner_id, session_id).await?;
+    }
+
+    let evidence_id = Uuid::new_v4();
+    let extension = asset_rules::extension_for_mime(&input.mime_type);
+    let storage_key = format!("evidence/{owner_id}/{evidence_id}.{extension}");
+    let size = input.data.len() as i64;
+    let stored_key = storage.put(&storage_key, input.data).await?;
+
+    let sql = format!(
+        "INSERT INTO learning_evidence          (id, owner_id, session_id, evidence_type, title, description, storage_key, file_name, mime_type, size_bytes)          VALUES ($1, $2, $3, 'file', $4, $5, $6, $7, $8, $9) RETURNING {COLUMNS}"
+    );
+    let row = sqlx::query_as::<_, EvidenceRow>(sqlx::AssertSqlSafe(sql))
+        .bind(evidence_id)
+        .bind(owner_id)
+        .bind(input.session_id)
+        .bind(title)
+        .bind(description)
+        .bind(&stored_key)
+        .bind(file_name)
+        .bind(&input.mime_type)
+        .bind(size)
+        .fetch_one(pool)
+        .await;
+
+    match row {
+        Ok(row) => EvidenceItem::try_from(row),
+        Err(error) => {
+            let _ = storage.delete(&stored_key).await;
+            Err(error.into())
+        }
+    }
+}
+
+pub async fn download_file(
+    pool: &sqlx::PgPool,
+    storage: &crate::infrastructure::storage::LocalStorage,
+    owner_id: Uuid,
+    evidence_id: Uuid,
+) -> AppResult<(Vec<u8>, String, Option<String>)> {
+    use crate::infrastructure::storage::traits::Storage;
+
+    let row = sqlx::query_as::<_, (Option<String>, Option<String>, Option<String>)>(
+        "SELECT storage_key, mime_type, file_name FROM learning_evidence          WHERE id = $1 AND owner_id = $2 AND evidence_type = 'file'",
+    )
+    .bind(evidence_id)
+    .bind(owner_id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound("文件证据不存在".to_string()))?;
+    let key = row
+        .0
+        .ok_or_else(|| AppError::NotFound("证据没有文件".to_string()))?;
+    let data = storage.get(&key).await?;
+    Ok((
+        data,
+        row.1
+            .unwrap_or_else(|| "application/octet-stream".to_string()),
+        row.2,
+    ))
 }

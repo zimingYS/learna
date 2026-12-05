@@ -30,6 +30,7 @@ export const EVIDENCE_TYPE_LABELS: Record<EvidenceType, string> = {
   note: "笔记",
   link: "链接",
   test_result: "测试结果",
+  file: "文件",
 };
 
 export const ACTIVITY_TYPE_OPTIONS: { value: ActivityType; label: string }[] = [
