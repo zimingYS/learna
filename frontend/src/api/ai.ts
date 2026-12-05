@@ -182,3 +182,32 @@ export function fetchPrioritySuggestion(projectId: string): Promise<PrioritySugg
     timeout: ANALYSIS_TIMEOUT_MS,
   });
 }
+
+export interface GoalSuggestionInput {
+  project_id: string;
+  stage_id: string;
+}
+
+export interface AiGoalDraftItem {
+  title: string;
+  description: string | null;
+  expected_result: string | null;
+  completion_criteria: string[];
+  rationale: string | null;
+}
+
+export interface GoalSuggestionData {
+  goals: AiGoalDraftItem[];
+  model: string;
+  generated_at: string;
+}
+
+/** AI 只返回阶段目标草案，用户确认后再创建正式目标。 */
+export function generateGoalSuggestions(input: GoalSuggestionInput): Promise<GoalSuggestionData> {
+  return request<GoalSuggestionData>({
+    method: "POST",
+    url: `/ai/projects/${input.project_id}/stages/${input.stage_id}/goals/suggest`,
+    data: input,
+    timeout: ANALYSIS_TIMEOUT_MS,
+  });
+}

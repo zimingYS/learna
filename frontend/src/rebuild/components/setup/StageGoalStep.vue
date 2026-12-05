@@ -14,6 +14,7 @@ import {
   type MilestoneItem,
   type StageItem,
 } from "../../../api/planning";
+import {generateGoalSuggestions, type AiGoalDraftItem} from "../../../api/ai";
 import LrButton from "../../components/LrButton.vue";
 import LrCard from "../../components/LrCard.vue";
 import LrDrawer from "../../components/LrDrawer.vue";
@@ -31,6 +32,11 @@ const milestones = ref<MilestoneItem[]>([]);
 const selectedStageId = ref("");
 const newMilestoneTitle = ref("");
 const milestoneSaving = ref(false);
+type GoalAiRow = AiGoalDraftItem & {selected: boolean; criteriaText: string};
+const aiOpen = ref(false);
+const aiLoading = ref(false);
+const aiError = ref("");
+const aiDrafts = ref<GoalAiRow[]>([]);
 const loading = ref(true);
 const saving = ref(false);
 const error = ref("");
@@ -113,6 +119,72 @@ function addCriterion(): void {
 function openContent(goal: GoalItem): void {
   contentGoalId.value = goal.id;
   contentOpen.value = true;
+}
+
+async function openAiGoals(): Promise<void> {
+  if (!selectedStageId.value) {
+    error.value = "请先选择阶段";
+    return;
+  }
+  aiOpen.value = true;
+  aiLoading.value = true;
+  aiError.value = "";
+  aiDrafts.value = [];
+  try {
+    const data = await generateGoalSuggestions({
+      project_id: props.projectId,
+      stage_id: selectedStageId.value,
+    });
+    aiDrafts.value = data.goals.map((goal) => ({
+      ...goal,
+      selected: true,
+      criteriaText: goal.completion_criteria.join("\n"),
+    }));
+  } catch (cause: unknown) {
+    aiError.value = describeError(cause);
+  } finally {
+    aiLoading.value = false;
+  }
+}
+
+async function createAiGoals(): Promise<void> {
+  const selected = aiDrafts.value.filter((draft) => draft.selected && draft.title.trim());
+  if (selected.length === 0) {
+    aiError.value = "请至少选择一个目标";
+    return;
+  }
+  saving.value = true;
+  aiError.value = "";
+  try {
+    for (const draft of selected) {
+      const criteria = draft.criteriaText
+        .split("\n")
+        .map((item) => item.trim())
+        .filter(Boolean);
+      await createGoal(props.projectId, {
+        title: draft.title.trim(),
+        description: draft.description?.trim() || undefined,
+        stage_id: selectedStageId.value,
+        goal_type: "performance",
+        target_definition:
+          draft.expected_result?.trim() || criteria.length > 0
+            ? {
+                expected_result: draft.expected_result?.trim() || undefined,
+                completion_criteria: criteria,
+                evidence_required: criteria.length > 0,
+              }
+            : undefined,
+      });
+    }
+    aiOpen.value = false;
+    const goalData = await fetchGoals(props.projectId, 1, 100);
+    goals.value = goalData.items;
+    savedAt.value = new Date().toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"});
+  } catch (cause: unknown) {
+    aiError.value = describeError(cause);
+  } finally {
+    saving.value = false;
+  }
 }
 
 async function addMilestone(): Promise<void> {
@@ -207,7 +279,10 @@ onMounted(load);
           <h2>先完善当前阶段</h2>
           <p class="lr-caption">选择阶段，为它设定具体的学习目标；其他阶段可以稍后完善。</p>
         </div>
-        <LrButton size="sm" variant="primary" :disabled="readOnly" @click="openCreate">+ 添加阶段目标</LrButton>
+        <div class="section-actions">
+          <LrButton size="sm" variant="secondary" :loading="aiLoading" :disabled="readOnly" @click="openAiGoals">AI 生成阶段目标</LrButton>
+          <LrButton size="sm" variant="primary" :disabled="readOnly" @click="openCreate">+ 添加阶段目标</LrButton>
+        </div>
       </div>
 
       <p v-if="loading" class="lr-caption">正在读取阶段与目标…</p>
@@ -343,6 +418,39 @@ onMounted(load);
     :goal-id="contentGoalId"
     @close="contentOpen = false"
   />
+
+  <LrDrawer
+    :open="aiOpen"
+    title="AI 阶段目标草案"
+    description="AI 只生成草案；勾选并确认后才会创建正式阶段目标。"
+    @close="aiOpen = false"
+  >
+    <div class="ai-goal-list">
+      <p v-if="aiLoading" class="lr-caption">正在根据项目最终成果与当前阶段生成目标草案…</p>
+      <p v-if="aiError" class="ai-goal-error" role="alert">{{ aiError }}</p>
+      <LrEmptyState v-if="!aiLoading && aiDrafts.length === 0" title="没有生成阶段目标草案" description="可以重试，或关闭后手动添加。">
+        <template #actions>
+          <LrButton size="sm" variant="secondary" @click="openAiGoals">重新生成</LrButton>
+        </template>
+      </LrEmptyState>
+      <label v-for="(draft, index) in aiDrafts" :key="index" :class="['ai-goal-row', {selected: draft.selected}]">
+        <input v-model="draft.selected" type="checkbox">
+        <div class="ai-goal-copy">
+          <input v-model="draft.title" type="text" aria-label="AI 阶段目标名称">
+          <textarea v-model="draft.description" rows="2" aria-label="AI 阶段目标描述" placeholder="目标描述（可选）"/>
+          <input v-model="draft.expected_result" type="text" aria-label="AI 预期成果" placeholder="预期成果（可选）">
+          <textarea v-model="draft.criteriaText" rows="3" aria-label="AI 完成条件" placeholder="每行一条完成条件"/>
+          <small v-if="draft.rationale">{{ draft.rationale }}</small>
+        </div>
+      </label>
+    </div>
+    <template #footer>
+      <div class="drawer-actions">
+        <LrButton variant="ghost" @click="aiOpen = false">取消</LrButton>
+        <LrButton variant="primary" :loading="saving" :disabled="aiDrafts.length === 0" @click="createAiGoals">创建选中目标</LrButton>
+      </div>
+    </template>
+  </LrDrawer>
 </template>
 
 <style scoped>
@@ -366,6 +474,16 @@ onMounted(load);
   align-items: center;
   gap: 4px;
 }
+
+.section-actions { display: flex; align-items: center; gap: 8px; }
+.ai-goal-list { display: flex; flex-direction: column; gap: 10px; }
+.ai-goal-row { display: flex; align-items: flex-start; gap: 9px; padding: 12px; border: 1px solid var(--lr-border-soft); border-radius: var(--lr-radius-sm); cursor: pointer; }
+.ai-goal-row.selected { border-color: var(--lr-brand); background: var(--lr-brand-soft); }
+.ai-goal-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 7px; }
+.ai-goal-copy input,
+.ai-goal-copy textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--lr-border); border-radius: var(--lr-radius-sm); background: var(--lr-surface); color: var(--lr-ink); font: inherit; font-size: var(--lr-text-sm); resize: vertical; }
+.ai-goal-copy small { color: var(--lr-ink-tertiary); font-size: var(--lr-text-xs); }
+.ai-goal-error { margin: 0; color: var(--lr-danger); font-size: var(--lr-text-sm); }
 
 .section-head h2,
 .goal-panel h3 {

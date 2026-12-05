@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.26.0"
+  version: "2.28.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -3849,6 +3849,84 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+
+  /api/v1/ai/projects/{project_id}/stages/{stage_id}/goals/suggest:
+    x-learna-module: ai
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - name: stage_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [ai]
+      summary: 阶段目标 AI 建议
+      description: |
+        根据项目最终成果、当前阶段和已有目标生成阶段目标草案；
+        只返回草案，用户确认后才通过正式目标接口创建。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiGoalSuggestionRequest"
+      responses:
+        "200":
+          description: 阶段目标草案
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiGoalSuggestionEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+
+  /api/v1/ai/projects/{project_id}/stages/{stage_id}/goals/suggest:
+    x-learna-module: ai
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - name: stage_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [ai]
+      summary: 阶段目标 AI 草案
+      description: |
+        根据项目最终成果、阶段上下文和已有目标生成阶段目标草案；
+        只返回草案，用户确认后才创建正式阶段目标。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiGoalSuggestionRequest"
+      responses:
+        "200":
+          description: 阶段目标草案
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiGoalSuggestionEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
         "502":
           $ref: "#/components/responses/UpstreamError"
 
@@ -10433,6 +10511,122 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/AiSendMessageResult"
+
+    AiGoalSuggestionRequest:
+      type: object
+      required: [project_id, stage_id]
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        stage_id:
+          type: string
+          format: uuid
+
+    AiGoalDraft:
+      type: object
+      required: [title, completion_criteria]
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: ["string", "null"]
+          maxLength: 1000
+        expected_result:
+          type: ["string", "null"]
+          maxLength: 1000
+        completion_criteria:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            maxLength: 300
+        rationale:
+          type: ["string", "null"]
+          maxLength: 500
+
+    AiGoalSuggestionData:
+      type: object
+      required: [goals, model, generated_at]
+      properties:
+        goals:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/AiGoalDraft"
+        model:
+          type: string
+        generated_at:
+          type: string
+          format: date-time
+
+    AiGoalSuggestionEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AiGoalSuggestionData"
+
+    AiGoalSuggestionRequest:
+      type: object
+      required: [project_id, stage_id]
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        stage_id:
+          type: string
+          format: uuid
+
+    AiGoalDraft:
+      type: object
+      required: [title, completion_criteria]
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: ["string", "null"]
+          maxLength: 1000
+        expected_result:
+          type: ["string", "null"]
+          maxLength: 1000
+        completion_criteria:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            maxLength: 300
+        rationale:
+          type: ["string", "null"]
+          maxLength: 500
+
+    AiGoalSuggestionData:
+      type: object
+      required: [goals, model, generated_at]
+      properties:
+        goals:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/AiGoalDraft"
+        model:
+          type: string
+        generated_at:
+          type: string
+          format: date-time
+
+    AiGoalSuggestionEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/AiGoalSuggestionData"
 
     AiPrioritySuggestionRequest:
       type: object

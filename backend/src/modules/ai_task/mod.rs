@@ -5,6 +5,8 @@
 
 pub mod context;
 pub mod dto;
+pub mod goal_suggest;
+pub mod goal_suggest_dto;
 pub mod handler;
 pub mod priority;
 pub mod priority_dto;
@@ -20,5 +22,6 @@ pub mod task_breakdown;
 pub mod task_breakdown_dto;
 
 pub use handler::{
-    analyze, breakdown_tasks, generate_questions, generate_roadmap, status, suggest_priority,
+    analyze, breakdown_tasks, generate_questions, generate_roadmap, status, suggest_goals,
+    suggest_priority,
 };
