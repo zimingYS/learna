@@ -15,12 +15,9 @@ import {
   createCollection,
   createNode,
   createNodeContent,
-  createResource,
   deleteCollection,
   deleteNode,
-  deleteResource,
   detachNodeContent,
-  downloadResource,
   fetchCollection,
   fetchCollectionProjects,
   fetchCollections,
@@ -30,19 +27,20 @@ import {
   unlinkCollectionProject,
   updateCollection,
   updateNode,
-  uploadResource,
   type KnowledgeCollection,
   type KnowledgeNode,
   type KnowledgeResource,
   type NodeKind,
   type ProjectLinkItem,
-  type ResourceType,
 } from "../../api/knowledge";
 import {fetchProjects, type ProjectItem} from "../../api/projects";
 import {fetchQuestions, type QuestionSummary} from "../../api/question";
 import {CONTENT_TYPE_LABELS, CONTENT_TYPE_OPTIONS} from "../../views/contents/contents-rules";
+import KnowledgeCollectionGrid from "../components/KnowledgeCollectionGrid.vue";
+import KnowledgeContentPane from "../components/KnowledgeContentPane.vue";
 import KnowledgeNodeTree from "../components/KnowledgeNodeTree.vue";
-import LrBadge from "../components/LrBadge.vue";
+import KnowledgeResourcePane from "../components/KnowledgeResourcePane.vue";
+import KnowledgeUsageDialog from "../components/KnowledgeUsageDialog.vue";
 import LrButton from "../components/LrButton.vue";
 import LrCard from "../components/LrCard.vue";
 import LrDialog from "../components/LrDialog.vue";
@@ -145,15 +143,11 @@ const projectSaving = ref(false);
 const projectError = ref("");
 const newProjectId = ref("");
 
-const resourceForm = ref<{type: "link" | "video" | "note"; title: string; url: string; description: string}>({
-  type: "link",
-  title: "",
-  url: "",
-  description: "",
-});
-const resourceSaving = ref(false);
-const resourceFormError = ref("");
+
 const mobileSideOpen = ref(false);
+const usageOpen = ref(false);
+const usageContentId = ref<string | null>(null);
+const usageContentTitle = ref("");
 
 const tabs = [
   {value: "collections", label: "知识库"},
@@ -172,24 +166,6 @@ const nodeKindOptions = [
   {value: "section", label: "小节"},
 ];
 
-const resourceTypeOptions = [
-  {value: "link", label: "链接"},
-  {value: "video", label: "视频"},
-  {value: "note", label: "笔记"},
-];
-
-const sourceLabels: Record<string, string> = {
-  manual: "手动创建",
-  import: "目录导入",
-  ai_confirmed: "AI 确认",
-};
-
-const resourceTypeLabels: Record<ResourceType, string> = {
-  link: "链接",
-  video: "视频",
-  note: "笔记",
-  file: "文件",
-};
 
 interface FlatNode {
   node: KnowledgeNode;
@@ -643,6 +619,13 @@ async function submitContent(): Promise<void> {
   }
 }
 
+function openUsage(): void {
+  if (!contentDetail.value) return;
+  usageContentId.value = contentDetail.value.id;
+  usageContentTitle.value = contentDetail.value.title;
+  usageOpen.value = true;
+}
+
 async function detachContent(): Promise<void> {
   const node = selectedNode.value;
   if (!node) return;
@@ -808,76 +791,6 @@ async function removeProjectLink(link: ProjectLinkItem): Promise<void> {
   }
 }
 
-async function addResource(): Promise<void> {
-  const node = selectedNode.value;
-  if (!node || resourceSaving.value) return;
-  if (!resourceForm.value.title.trim()) {
-    resourceFormError.value = "请输入资料标题";
-    return;
-  }
-  if (resourceForm.value.type !== "note" && !resourceForm.value.url.trim()) {
-    resourceFormError.value = "链接或视频资料必须填写地址";
-    return;
-  }
-  if (resourceForm.value.type === "note" && !resourceForm.value.description.trim()) {
-    resourceFormError.value = "笔记资料必须填写内容";
-    return;
-  }
-  resourceSaving.value = true;
-  resourceFormError.value = "";
-  try {
-    await createResource(node.id, {
-      title: resourceForm.value.title.trim(),
-      resource_type: resourceForm.value.type,
-      url: resourceForm.value.type === "note" ? null : resourceForm.value.url.trim(),
-      description: resourceForm.value.description.trim() || null,
-    });
-    resourceForm.value = {type: "link", title: "", url: "", description: ""};
-    showLrToast("学习资料已添加");
-    await loadNodeDetail();
-  } catch (cause: unknown) {
-    resourceFormError.value = describeError(cause);
-  } finally {
-    resourceSaving.value = false;
-  }
-}
-
-async function onUploadFile(event: Event): Promise<void> {
-  const node = selectedNode.value;
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  if (!node || !file) return;
-  resourceSaving.value = true;
-  resourceFormError.value = "";
-  try {
-    await uploadResource(node.id, file, resourceForm.value.title || file.name);
-    input.value = "";
-    showLrToast("文件资料已上传");
-    await loadNodeDetail();
-  } catch (cause: unknown) {
-    resourceFormError.value = describeError(cause);
-  } finally {
-    resourceSaving.value = false;
-  }
-}
-
-async function removeResource(resource: KnowledgeResource): Promise<void> {
-  try {
-    await deleteResource(resource.id);
-    showLrToast("资料已删除");
-    await loadNodeDetail();
-  } catch (cause: unknown) {
-    showLrToast(describeError(cause));
-  }
-}
-
-async function downloadFile(resource: KnowledgeResource): Promise<void> {
-  try {
-    await downloadResource(resource);
-  } catch (cause: unknown) {
-    showLrToast(describeError(cause));
-  }
-}
 
 onMounted(async () => {
   await Promise.all([loadCollections(), loadAssets()]);
@@ -932,48 +845,13 @@ onMounted(async () => {
       </div>
 
       <template v-else-if="tab === 'collections'">
-        <LrEmptyState
-          v-if="collections.length === 0"
-          title="还没有知识库"
-          description="知识库是学习内容的顶层容器；创建后可按学科、章节、小节继续组织。"
-        >
-          <template #actions>
-            <LrButton variant="primary" @click="openCreateCollection">新建知识库</LrButton>
-          </template>
-        </LrEmptyState>
-        <div v-else class="kb-grid-cards">
-          <article v-for="collection in collections" :key="collection.id" class="kb-card">
-            <div class="kb-card__top">
-              <span class="kb-card__color" :style="{background: collection.cover_color || 'var(--lr-brand)'}"/>
-              <div class="kb-card__copy">
-                <h2>{{ collection.name }}</h2>
-                <p v-if="collection.description">{{ collection.description }}</p>
-                <p v-else class="kb-muted">未填写说明</p>
-              </div>
-              <LrBadge :tone="collection.status === 'active' ? 'success' : 'neutral'">
-                {{ collection.status === "active" ? "进行中" : "已归档" }}
-              </LrBadge>
-            </div>
-            <div class="kb-card__meta">
-              <span>{{ collection.node_count }} 个目录节点</span>
-              <span>{{ collection.content_count }} 份学习文档</span>
-              <span>{{ sourceLabels[collection.source] ?? collection.source }}</span>
-              <span>更新于 {{ formatDate(collection.updated_at) }}</span>
-            </div>
-            <div class="kb-card__actions">
-              <LrButton variant="primary" size="sm" @click="openCollection(collection)">打开</LrButton>
-              <LrButton variant="ghost" size="sm" @click="openDeleteCollection(collection)">归档/删除</LrButton>
-              <LrButton
-                v-if="collection.status === 'archived'"
-                variant="secondary"
-                size="sm"
-                @click="restoreCollection(collection)"
-              >
-                恢复
-              </LrButton>
-            </div>
-          </article>
-        </div>
+        <KnowledgeCollectionGrid
+          :collections="collections"
+          @open="openCollection"
+          @archive="openDeleteCollection"
+          @restore="restoreCollection"
+          @create="openCreateCollection"
+        />
       </template>
 
       <LrCard v-else-if="tab === 'questions'" padding="lg">
@@ -1037,74 +915,23 @@ onMounted(async () => {
         </aside>
 
         <section class="kb-main-pane">
-          <LrCard padding="lg">
-            <LrEmptyState
-              v-if="!selectedNode"
-              title="从左侧选择一个目录或小节"
-              description="目录负责组织，小节承载学习文档；右侧可管理资料与项目关联。"
-              compact
-            />
-            <template v-else>
-              <div class="node-head">
-                <div>
-                  <p class="kb-eyebrow">{{ nodePath(selectedNode) }}</p>
-                  <h2>{{ selectedNode.title }}</h2>
-                  <p class="kb-muted">
-                    {{ selectedNode.node_kind === "folder" ? "目录节点" : "小节节点" }}
-                    · 更新于 {{ formatDate(selectedNode.updated_at) }}
-                  </p>
-                </div>
-                <div class="node-actions">
-                  <LrButton class="kb-side-toggle" variant="secondary" size="sm" @click="mobileSideOpen = true">
-                    资料与关联
-                  </LrButton>
-                  <LrButton variant="secondary" size="sm" @click="openEditNode">重命名/移动</LrButton>
-                  <LrButton variant="ghost" size="sm" @click="openCreateNode('section', selectedNode.id)">
-                    + 子节点
-                  </LrButton>
-                  <LrButton variant="danger" size="sm" @click="openDeleteNode">删除节点</LrButton>
-                </div>
-              </div>
-
-              <div v-if="contentLoading" class="assets-loading">
-                <LrSkeleton :height="20" width="40%"/>
-                <LrSkeleton :height="120" width="100%"/>
-              </div>
-              <LrErrorState v-else-if="contentError" :message="contentError" @retry="loadNodeDetail"/>
-
-              <template v-else-if="contentDetail">
-                <div class="content-head">
-                  <div>
-                    <h3>{{ contentDetail.title }}</h3>
-                    <p class="kb-muted">
-                      {{ contentTypeLabel(contentDetail.content_type) }} ·
-                      {{ contentDetail.status === "active" ? "有效" : "已归档" }}
-                      · {{ contentDetail.body_format === "markdown" ? "Markdown" : "纯文本" }}
-                    </p>
-                    <p v-if="contentDetail.description" class="content-desc">{{ contentDetail.description }}</p>
-                  </div>
-                  <div class="node-actions">
-                    <LrButton variant="secondary" size="sm" @click="openEditContent">编辑文档</LrButton>
-                    <LrButton variant="ghost" size="sm" @click="detachContent">解除挂载</LrButton>
-                  </div>
-                </div>
-                <pre v-if="contentDetail.body" class="kb-body">{{ contentDetail.body }}</pre>
-                <p v-else class="kb-muted">这份文档还没有正文，点击“编辑文档”开始记录。</p>
-              </template>
-
-              <LrEmptyState
-                v-else
-                title="这个小节还没有学习文档"
-                description="学习文档可编辑、可关联任务与项目，不会被当作附件。"
-                compact
-              >
-                <template #actions>
-                  <LrButton variant="primary" size="sm" @click="openCreateContent">新建学习文档</LrButton>
-                  <LrButton variant="secondary" size="sm" @click="openAttachDialog">关联已有内容</LrButton>
-                </template>
-              </LrEmptyState>
-            </template>
-          </LrCard>
+          <KnowledgeContentPane
+            :node="selectedNode"
+            :path="nodePath(selectedNode)"
+            :content-detail="contentDetail"
+            :loading="contentLoading"
+            :error="contentError"
+            @edit-node="openEditNode"
+            @create-child="openCreateNode('section', selectedNode?.id ?? null)"
+            @delete-node="openDeleteNode"
+            @edit-content="openEditContent"
+            @detach-content="detachContent"
+            @open-usage="openUsage"
+            @create-content="openCreateContent"
+            @attach-content="openAttachDialog"
+            @open-side="mobileSideOpen = true"
+            @retry="loadNodeDetail"
+          />
         </section>
 
         <button
@@ -1115,103 +942,16 @@ onMounted(async () => {
           @click="mobileSideOpen = false"
         />
         <aside :class="['kb-side-pane', {'kb-side-pane--open': mobileSideOpen}]">
-          <button class="kb-side-close" type="button" aria-label="关闭" @click="mobileSideOpen = false">×</button>
-          <LrCard padding="lg">
-            <div class="pane-head">
-              <h2>资料与关联</h2>
-              <span v-if="selectedNode">{{ resources.length }} 份</span>
-            </div>
-            <template v-if="selectedNode">
-              <LrEmptyState
-                v-if="!selectedNode.content"
-                title="先挂载学习文档"
-                description="资料可以挂在没有正文的小节上；但要让小节参与学习与评价，需要先挂载学习文档。"
-                compact
-              />
-              <p class="kb-muted">
-                资源是学习的辅助材料，与学习文档分开管理。
-              </p>
-
-              <div class="resource-form">
-                <LrSelect
-                  id="resource-type"
-                  :model-value="resourceForm.type"
-                  label="资料类型"
-                  :options="resourceTypeOptions"
-                  @update="resourceForm.type = $event as 'link' | 'video' | 'note'"
-                />
-                <LrInput id="resource-title" v-model="resourceForm.title" label="资料标题" placeholder="例如：官方文档"/>
-                <LrInput
-                  v-if="resourceForm.type !== 'note'"
-                  id="resource-url"
-                  v-model="resourceForm.url"
-                  label="资料地址"
-                  placeholder="https://..."
-                />
-                <label v-else class="lr-field">
-                  <span class="lr-field__label">笔记内容</span>
-                  <textarea v-model="resourceForm.description" class="kb-textarea" rows="3" placeholder="记录链接说明或摘录"/>
-                </label>
-                <div class="resource-form__actions">
-                  <LrButton variant="secondary" size="sm" :loading="resourceSaving" @click="addResource">添加资料</LrButton>
-                  <label class="upload-label">
-                    <span>上传文件</span>
-                    <input type="file" :disabled="resourceSaving" @change="onUploadFile">
-                  </label>
-                </div>
-                <p v-if="resourceFormError" class="form-error" role="alert">{{ resourceFormError }}</p>
-              </div>
-
-              <div v-if="resourceLoading" class="assets-loading">
-                <LrSkeleton :height="30" width="100%"/>
-                <LrSkeleton :height="30" width="100%"/>
-              </div>
-              <LrErrorState v-else-if="resourceError" :message="resourceError" @retry="loadNodeDetail"/>
-              <ul v-else-if="resources.length > 0" class="resource-list">
-                <li v-for="resource in resources" :key="resource.id">
-                  <div class="resource-row">
-                    <LrBadge tone="info">{{ resourceTypeLabels[resource.resource_type] }}</LrBadge>
-                    <strong>{{ resource.title }}</strong>
-                  </div>
-                  <p v-if="resource.description" class="kb-muted">{{ resource.description }}</p>
-                  <p v-if="resource.file_name" class="kb-muted">
-                    {{ resource.file_name }} · {{ Math.round((resource.size_bytes ?? 0) / 1024) }} KB
-                  </p>
-                  <a
-                    v-if="resource.url"
-                    :href="resource.url"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="resource-link"
-                  >
-                    {{ resource.url }}
-                  </a>
-                  <div class="resource-actions">
-                    <LrButton
-                      v-if="resource.resource_type === 'file'"
-                      variant="ghost"
-                      size="sm"
-                      @click="downloadFile(resource)"
-                    >
-                      下载
-                    </LrButton>
-                    <LrButton variant="ghost" size="sm" @click="removeResource(resource)">删除</LrButton>
-                  </div>
-                </li>
-              </ul>
-              <p v-else class="kb-muted">还没有资料。</p>
-
-              <div class="side-footer">
-                <LrButton variant="secondary" size="sm" @click="openProjectDialog">管理项目关联</LrButton>
-              </div>
-            </template>
-            <LrEmptyState
-              v-else
-              title="选择小节后管理资料"
-              description="资料按小节归档；项目关联在知识库层级维护。"
-              compact
-            />
-          </LrCard>
+          <KnowledgeResourcePane
+            :node="selectedNode"
+            :resources="resources"
+            :loading="resourceLoading"
+            :error="resourceError"
+            @changed="loadNodeDetail"
+            @open-projects="openProjectDialog"
+            @retry="loadNodeDetail"
+            @close="mobileSideOpen = false"
+          />
         </aside>
       </div>
     </template>
@@ -1445,6 +1185,13 @@ onMounted(async () => {
         <LrButton variant="ghost" @click="projectDialog = false">关闭</LrButton>
       </template>
     </LrDialog>
+
+    <KnowledgeUsageDialog
+      :open="usageOpen"
+      :content-id="usageContentId"
+      :content-title="usageContentTitle"
+      @close="usageOpen = false"
+    />
   </div>
 </template>
 
@@ -1477,67 +1224,6 @@ onMounted(async () => {
   margin-top: 14px;
 }
 
-.kb-grid-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 16px;
-}
-
-.kb-card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 18px;
-  border: 1px solid var(--lr-border-soft);
-  border-radius: var(--lr-radius-md);
-  background: var(--lr-surface);
-}
-
-.kb-card__top {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.kb-card__color {
-  width: 10px;
-  min-height: 44px;
-  flex-shrink: 0;
-  border-radius: 999px;
-}
-
-.kb-card__copy {
-  min-width: 0;
-  flex: 1;
-}
-
-.kb-card__copy h2 {
-  margin: 0;
-  color: var(--lr-ink);
-  font-size: var(--lr-text-md);
-  font-weight: 700;
-}
-
-.kb-card__copy p {
-  margin: 5px 0 0;
-  font-size: var(--lr-text-sm);
-  line-height: 1.6;
-}
-
-.kb-card__meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  color: var(--lr-ink-tertiary);
-  font-size: var(--lr-text-xs);
-}
-
-.kb-card__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: auto;
-}
 
 .kb-workspace {
   display: grid;
@@ -1552,8 +1238,7 @@ onMounted(async () => {
   top: 12px;
 }
 
-.kb-side-toggle,
-.kb-side-close,
+
 .kb-side-backdrop {
   display: none;
 }
@@ -1585,48 +1270,6 @@ onMounted(async () => {
   margin-bottom: 10px;
 }
 
-.node-head,
-.content-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.node-head h2 {
-  margin: 2px 0 4px;
-  color: var(--lr-ink);
-  font-family: var(--lr-font-display);
-  font-size: var(--lr-text-xl);
-  font-weight: 800;
-}
-
-.content-head {
-  margin-bottom: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--lr-border-soft);
-}
-
-.content-head h3 {
-  margin: 0;
-  color: var(--lr-ink);
-  font-size: var(--lr-text-md);
-  font-weight: 700;
-}
-
-.node-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-.kb-eyebrow {
-  margin: 0;
-  color: var(--lr-brand-strong);
-  font-size: var(--lr-text-xs);
-  font-weight: 600;
-}
 
 .kb-muted {
   margin: 0;
@@ -1635,118 +1278,6 @@ onMounted(async () => {
   line-height: 1.65;
 }
 
-.content-desc {
-  margin: 6px 0 0;
-  color: var(--lr-ink-secondary);
-  font-size: var(--lr-text-sm);
-  line-height: 1.65;
-}
-
-.kb-body {
-  overflow-x: auto;
-  margin: 10px 0 0;
-  padding: 14px;
-  border: 1px solid var(--lr-border-soft);
-  border-radius: var(--lr-radius-sm);
-  background: var(--lr-surface-muted);
-  color: var(--lr-ink);
-  font-family: "DM Sans", "Noto Sans SC", monospace;
-  font-size: var(--lr-text-sm);
-  line-height: 1.7;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.resource-form {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--lr-border-soft);
-}
-
-.resource-form__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.upload-label {
-  position: relative;
-  display: inline-flex;
-  min-height: 32px;
-  align-items: center;
-  padding: 0 11px;
-  border: 1px dashed var(--lr-border);
-  border-radius: var(--lr-radius-sm);
-  color: var(--lr-ink-secondary);
-  font-size: var(--lr-text-sm);
-  cursor: pointer;
-}
-
-.upload-label input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  opacity: 0;
-}
-
-.resource-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 0;
-  margin: 12px 0 0;
-  list-style: none;
-}
-
-.resource-list li {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 10px;
-  border: 1px solid var(--lr-border-soft);
-  border-radius: var(--lr-radius-sm);
-  background: var(--lr-surface);
-}
-
-.resource-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.resource-row strong {
-  overflow: hidden;
-  color: var(--lr-ink);
-  font-size: var(--lr-text-sm);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.resource-link {
-  overflow: hidden;
-  color: var(--lr-brand-strong);
-  font-size: var(--lr-text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.resource-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 4px;
-}
-
-.side-footer {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--lr-border-soft);
-}
 
 .form-stack {
   display: flex;
@@ -1943,34 +1474,5 @@ onMounted(async () => {
     background: rgb(44 44 42 / 30%);
   }
 
-  .kb-side-close {
-    position: absolute;
-    top: 14px;
-    right: 14px;
-    z-index: 1;
-    display: inline-flex;
-    width: 30px;
-    height: 30px;
-    align-items: center;
-    justify-content: center;
-    border: 0;
-    border-radius: 6px;
-    background: var(--lr-surface-muted);
-    color: var(--lr-ink-secondary);
-    font-size: var(--lr-text-lg);
-    cursor: pointer;
   }
-
-  .kb-side-toggle {
-    display: inline-flex;
-  }
-
-  .node-head {
-    flex-direction: column;
-  }
-
-  .node-actions {
-    justify-content: flex-start;
-  }
-}
 </style>
