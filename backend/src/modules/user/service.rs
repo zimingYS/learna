@@ -66,7 +66,7 @@ pub async fn change_password(
     let current_hash = fetch_password_hash(pool, user_id).await?;
     let valid = verify_password(req.current_password, current_hash).await?;
     if !valid {
-        return Err(AppError::Unauthorized("invalid credentials".to_string()));
+        return Err(AppError::Unauthorized("当前密码不正确".to_string()));
     }
 
     let new_hash = hash_password(req.new_password).await?;

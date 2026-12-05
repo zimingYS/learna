@@ -131,7 +131,7 @@ impl AppError {
             // 5xx 细节进日志，对外只给概括（避免泄漏内部结构）
             Self::Internal(detail) => {
                 tracing::error!(error = %detail, "internal error");
-                "internal error".to_string()
+                "服务器内部错误".to_string()
             }
             Self::Upstream(detail) => {
                 tracing::warn!(error = %detail, "upstream error");
@@ -142,7 +142,15 @@ impl AppError {
                 tracing::warn!(error = %detail, "dependency unavailable");
                 detail.clone()
             }
-            other => other.to_string(),
+            Self::Validation(detail)
+            | Self::Unauthorized(detail)
+            | Self::Forbidden(detail)
+            | Self::NotFound(detail)
+            | Self::Conflict(detail)
+            | Self::RateLimited(detail)
+            | Self::Hash(detail)
+            | Self::Token(detail) => detail.clone(),
+            Self::DeletionConflict { .. } => unreachable!("删除冲突已在上方单独返回"),
         };
         let body = ApiResponse::<()>::error(self.code(), message).with_request_id(request_id);
         (status, axum::Json(body)).into_response()

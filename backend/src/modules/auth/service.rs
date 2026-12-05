@@ -151,7 +151,7 @@ pub async fn login(
     let user = match user {
         Some(user) => user,
         None => {
-            return Err(AppError::Unauthorized("invalid credentials".to_string()));
+            return Err(AppError::Unauthorized("邮箱或密码错误".to_string()));
         }
     };
 
@@ -159,7 +159,7 @@ pub async fn login(
     let valid = verify_password(req.password, user.password_hash.clone()).await?;
 
     if !valid {
-        return Err(AppError::Unauthorized("invalid credentials".to_string()));
+        return Err(AppError::Unauthorized("邮箱或密码错误".to_string()));
     }
 
     // 签发JWT

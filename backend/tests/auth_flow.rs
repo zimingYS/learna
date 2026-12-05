@@ -93,6 +93,7 @@ async fn login_with_wrong_password_is_unauthorized(pool: PgPool) {
 
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(envelope.code, "UNAUTHORIZED");
+    assert_eq!(envelope.message, "邮箱或密码错误");
 }
 
 #[sqlx::test]
@@ -110,6 +111,7 @@ async fn login_with_unknown_email_is_unauthorized(pool: PgPool) {
 
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(envelope.code, "UNAUTHORIZED");
+    assert_eq!(envelope.message, "邮箱或密码错误");
 }
 #[sqlx::test]
 async fn register_rejects_malformed_email(pool: PgPool) {

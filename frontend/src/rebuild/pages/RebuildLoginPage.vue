@@ -28,7 +28,11 @@ async function submit(): Promise<void> {
     }
     await router.push("/dashboard");
   } catch (cause: unknown) {
-    error.value = cause instanceof ApiError ? cause.message : "请求失败，请稍后重试";
+    if (cause instanceof ApiError && cause.status === 401) {
+      error.value = "邮箱或密码错误";
+    } else {
+      error.value = cause instanceof ApiError ? cause.message : "请求失败，请稍后重试";
+    }
   } finally {
     submitting.value = false;
   }
