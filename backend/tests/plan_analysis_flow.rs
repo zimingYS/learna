@@ -261,3 +261,74 @@ async fn plan_analysis_empty_user_returns_zeroes(pool: PgPool) {
             .all(|point| point["planned_minutes"] == 0 && point["actual_minutes"] == 0)
     );
 }
+
+async fn insert_project_activity(
+    pool: &PgPool,
+    owner_id: Uuid,
+    project_id: Uuid,
+    date: &str,
+    minutes: i32,
+    status: &str,
+) {
+    sqlx::query(
+        "INSERT INTO scheduled_activities \
+         (owner_id, project_id, scheduled_date, planned_minutes, activity_type, status, source) \
+         VALUES ($1, $2, $3::date, $4, 'free_learning', $5, 'user')",
+    )
+    .bind(owner_id)
+    .bind(project_id)
+    .bind(date)
+    .bind(minutes)
+    .bind(status)
+    .execute(pool)
+    .await
+    .expect("插入项目计划活动应成功");
+}
+
+#[sqlx::test]
+async fn project_plan_analysis_filters_by_project(pool: PgPool) {
+    let app = support::build_app(pool.clone());
+    let token = register_user(&app, "project-plan-analysis@example.com").await;
+    let owner_id = user_id(&pool, "project-plan-analysis@example.com").await;
+    let first_project = create_project(&app, &token, "项目 A").await;
+    let first_id = Uuid::parse_str(&first_project).unwrap();
+    let second_project = create_project(&app, &token, "项目 B").await;
+    let second_id = Uuid::parse_str(&second_project).unwrap();
+
+    insert_project_activity(&pool, owner_id, first_id, "2026-12-01", 60, "scheduled").await;
+    insert_project_activity(&pool, owner_id, second_id, "2026-12-01", 300, "completed").await;
+    insert_session(
+        &pool,
+        owner_id,
+        Some(first_id),
+        "2026-12-01T09:00:00Z",
+        40,
+        false,
+    )
+    .await;
+    insert_session(
+        &pool,
+        owner_id,
+        Some(second_id),
+        "2026-12-01T10:00:00Z",
+        200,
+        false,
+    )
+    .await;
+
+    let (status, envelope) = send_json::<Value>(
+        &app,
+        Method::GET,
+        &format!("/api/v1/analytics/projects/{first_id}/plans?from=2026-12-01&to=2026-12-01"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let data = envelope.data.unwrap();
+
+    assert_eq!(data["summary"]["planned_minutes"], 60);
+    assert_eq!(data["summary"]["actual_minutes"], 40);
+    assert_eq!(data["summary"]["planned_count"], 1);
+    assert_eq!(data["summary"]["completed_count"], 0);
+}

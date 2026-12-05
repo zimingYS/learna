@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.24.0"
+  version: "2.25.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -5325,6 +5325,42 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AnalyticsProjectEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/analytics/projects/{project_id}/plans:
+    x-learna-module: report
+    x-learna-status: implemented
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    get:
+      tags: [analytics]
+      summary: 项目级计划与实际投入对比
+      description: |
+        只统计当前项目的学习安排与真实学习记录；用于项目分析页的
+        计划时长 / 实际时长 / 差异 / 完成率。
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: 项目级计划分析
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyticsPlanEnvelope"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":

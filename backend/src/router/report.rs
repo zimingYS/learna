@@ -10,6 +10,10 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/dashboard", get(handler::dashboard))
         .route("/projects/{project_id}", get(handler::project_analysis))
+        .route(
+            "/projects/{project_id}/plans",
+            get(handler::project_plan_analysis),
+        )
         .route("/contents", get(handler::content_analysis))
         .route("/reviews", get(handler::review_load))
         .route("/plans", get(handler::plan_analysis))

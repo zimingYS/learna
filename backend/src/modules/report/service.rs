@@ -288,16 +288,27 @@ pub async fn review_load(pool: &PgPool, owner_id: Uuid) -> AppResult<ReviewLoadD
 pub async fn plan_analysis(
     pool: &PgPool,
     owner_id: Uuid,
+    project_id: Option<Uuid>,
     query: &RangeQuery,
 ) -> AppResult<PlanAnalysisDto> {
     let range = rules::resolve_range(query)?;
     let granularity = rules::parse_granularity(query.granularity.as_deref())?;
 
     let mut tx = begin_snapshot(pool).await?;
-    let plan = queries::plan_summary(&mut tx, owner_id, range.from, range.to).await?;
-    let actual = queries::plan_actual_summary(&mut tx, owner_id, range.from, range.to).await?;
-    let tasks = queries::plan_task_summary(&mut tx, owner_id, range.from, range.to).await?;
-    let daily = queries::plan_daily(&mut tx, owner_id, range.from, range.to, granularity).await?;
+    let plan = queries::plan_summary(&mut tx, owner_id, range.from, range.to, project_id).await?;
+    let actual =
+        queries::plan_actual_summary(&mut tx, owner_id, range.from, range.to, project_id).await?;
+    let tasks =
+        queries::plan_task_summary(&mut tx, owner_id, range.from, range.to, project_id).await?;
+    let daily = queries::plan_daily(
+        &mut tx,
+        owner_id,
+        range.from,
+        range.to,
+        granularity,
+        project_id,
+    )
+    .await?;
     tx.commit().await?;
 
     let completion_rate = if plan.planned_count == 0 {

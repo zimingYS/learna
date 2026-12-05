@@ -69,7 +69,21 @@ pub async fn plan_analysis(
     Query(query): Query<RangeQuery>,
 ) -> ApiReply<PlanAnalysisDto> {
     ApiReply(
-        service::plan_analysis(&state.db, user_id.0, &query).await,
+        service::plan_analysis(&state.db, user_id.0, None, &query).await,
+        req_id,
+    )
+}
+
+/// GET /analytics/projects/{project_id}/plans
+pub async fn project_plan_analysis(
+    State(state): State<AppState>,
+    Extension(user_id): Extension<UserId>,
+    Extension(req_id): Extension<RequestId>,
+    Path(project_id): Path<Uuid>,
+    Query(query): Query<RangeQuery>,
+) -> ApiReply<PlanAnalysisDto> {
+    ApiReply(
+        service::plan_analysis(&state.db, user_id.0, Some(project_id), &query).await,
         req_id,
     )
 }

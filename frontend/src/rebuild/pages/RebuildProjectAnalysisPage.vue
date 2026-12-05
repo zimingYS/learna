@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, onMounted, ref} from "vue";
 import {useRoute} from "vue-router";
-import {fetchContentAnalysis, fetchProjectAnalysis, type ContentAnalysisData, type ProjectAnalysisData} from "../../api/analytics";
+import {fetchContentAnalysis, fetchProjectAnalysis, fetchProjectPlanAnalysis, type ContentAnalysisData, type PlanAnalysisData, type ProjectAnalysisData} from "../../api/analytics";
 import {fetchProject, type ProjectItem} from "../../api/projects";
 import {describeError} from "../../api/http";
 import {businessToday} from "../../lib/business-date";
@@ -17,6 +17,7 @@ const projectId = computed(() => String(route.params.projectId ?? ""));
 const project = ref<ProjectItem | null>(null);
 const analysis = ref<ProjectAnalysisData | null>(null);
 const contentAnalysis = ref<ContentAnalysisData | null>(null);
+const planAnalysis = ref<PlanAnalysisData | null>(null);
 const loading = ref(true);
 const error = ref("");
 const rangeDays = ref(30);
@@ -41,14 +42,16 @@ async function load(): Promise<void> {
   loading.value = true;
   error.value = "";
   try {
-    const [projectData, analysisData, contentData] = await Promise.all([
+    const [projectData, analysisData, contentData, planData] = await Promise.all([
       fetchProject(projectId.value),
       fetchProjectAnalysis(projectId.value, {from: rangeFrom(), to: businessToday()}),
       fetchContentAnalysis(projectId.value),
+      fetchProjectPlanAnalysis(projectId.value, {from: rangeFrom(), to: businessToday()}),
     ]);
     project.value = projectData;
     analysis.value = analysisData;
     contentAnalysis.value = contentData;
+    planAnalysis.value = planData;
   } catch (cause: unknown) {
     error.value = describeError(cause);
   } finally {
@@ -77,6 +80,17 @@ onMounted(load);
         <LrCard padding="lg"><span>活跃天数</span><strong>{{ analysis.summary.active_days }}</strong></LrCard>
         <LrCard padding="lg"><span>任务完成</span><strong>{{ analysis.task_stats.completed }}/{{ analysis.task_stats.total }}</strong></LrCard>
       </div>
+
+      <LrCard v-if="planAnalysis" padding="lg">
+        <div class="section-head"><h2>计划与实际投入</h2><span>完成率 {{ Math.round(planAnalysis.summary.completion_rate * 100) }}%</span></div>
+        <div class="plan-compare">
+          <div><span>计划时长</span><strong>{{ formatMinutes(planAnalysis.summary.planned_minutes) }}</strong></div>
+          <div><span>实际时长</span><strong>{{ formatMinutes(planAnalysis.summary.actual_minutes) }}</strong></div>
+          <div><span>差异</span><strong :class="{negative: planAnalysis.summary.variance_minutes < 0}">{{ planAnalysis.summary.variance_minutes >= 0 ? "+" : "" }}{{ formatMinutes(planAnalysis.summary.variance_minutes) }}</strong></div>
+          <div><span>计划完成</span><strong>{{ planAnalysis.summary.completed_count }}/{{ planAnalysis.summary.planned_count }}</strong></div>
+        </div>
+        <p class="lr-caption">仅统计当前项目在所选范围内的学习安排与真实学习记录；任务完成 {{ planAnalysis.summary.task_completed_count }} 个。</p>
+      </LrCard>
 
       <LrCard padding="lg">
         <div class="section-head"><h2>每日学习节奏</h2><span>{{ analysis.range.from }} ~ {{ analysis.range.to }}</span></div>
@@ -124,6 +138,11 @@ onMounted(load);
 .analysis-stats .lr-card { display: flex; flex-direction: column; gap: 4px; }
 .analysis-stats span { color: var(--lr-ink-tertiary); font-size: var(--lr-text-xs); }
 .analysis-stats strong { color: var(--lr-ink); font-family: var(--lr-font-display); font-size: var(--lr-text-2xl); font-weight: 800; line-height: 1.1; }
+.plan-compare { display: grid; gap: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 14px 0 8px; }
+.plan-compare div { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: var(--lr-radius-md); background: var(--lr-surface-muted); }
+.plan-compare span { color: var(--lr-ink-tertiary); font-size: var(--lr-text-xs); }
+.plan-compare strong { color: var(--lr-ink); font-family: var(--lr-font-display); font-size: var(--lr-text-xl); font-weight: 800; }
+.plan-compare strong.negative { color: var(--lr-warning); }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--lr-border-soft); }
 .section-head h2 { margin: 0; color: var(--lr-ink); font-family: var(--lr-font-display); font-size: var(--lr-text-xl); font-weight: 800; }
 .section-head span { color: var(--lr-ink-tertiary); font-size: var(--lr-text-xs); }

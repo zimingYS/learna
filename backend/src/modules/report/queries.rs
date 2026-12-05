@@ -161,6 +161,7 @@ pub async fn plan_summary(
     owner_id: Uuid,
     from: NaiveDate,
     to: NaiveDate,
+    project_id: Option<Uuid>,
 ) -> AppResult<PlanSummaryRow> {
     sqlx::query_as::<_, PlanSummaryRow>(
         "SELECT \
@@ -172,11 +173,13 @@ pub async fn plan_summary(
              COUNT(*) FILTER (WHERE status = 'cancelled')::bigint AS cancelled_count, \
              COUNT(*) FILTER (WHERE status = 'scheduled')::bigint AS scheduled_count \
          FROM scheduled_activities \
-         WHERE owner_id = $1 AND scheduled_date BETWEEN $2 AND $3",
+         WHERE owner_id = $1 AND scheduled_date BETWEEN $2 AND $3 \
+           AND ($4::uuid IS NULL OR project_id = $4)",
     )
     .bind(owner_id)
     .bind(from)
     .bind(to)
+    .bind(project_id)
     .fetch_one(&mut *conn)
     .await
     .map_err(AppError::from)
@@ -187,17 +190,20 @@ pub async fn plan_actual_summary(
     owner_id: Uuid,
     from: NaiveDate,
     to: NaiveDate,
+    project_id: Option<Uuid>,
 ) -> AppResult<PlanActualSummaryRow> {
     sqlx::query_as::<_, PlanActualSummaryRow>(
         "SELECT COALESCE(SUM(duration_minutes), 0)::bigint AS actual_minutes \
          FROM learning_sessions \
          WHERE owner_id = $1 AND deleted_at IS NULL AND primary_project_id IS NOT NULL \
            AND started_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Shanghai') \
-           AND started_at < (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Shanghai')",
+           AND started_at < (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Shanghai') \
+           AND ($4::uuid IS NULL OR primary_project_id = $4)",
     )
     .bind(owner_id)
     .bind(from)
     .bind(to)
+    .bind(project_id)
     .fetch_one(&mut *conn)
     .await
     .map_err(AppError::from)
@@ -208,6 +214,7 @@ pub async fn plan_task_summary(
     owner_id: Uuid,
     from: NaiveDate,
     to: NaiveDate,
+    project_id: Option<Uuid>,
 ) -> AppResult<PlanTaskSummaryRow> {
     sqlx::query_as::<_, PlanTaskSummaryRow>(
         "SELECT COUNT(*)::bigint AS task_completed_count \
@@ -215,11 +222,13 @@ pub async fn plan_task_summary(
          JOIN learning_projects p ON p.id = t.project_id \
          WHERE p.owner_id = $1 AND t.deleted_at IS NULL AND t.completed_at IS NOT NULL \
            AND t.completed_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Shanghai') \
-           AND t.completed_at < (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Shanghai')",
+           AND t.completed_at < (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Shanghai') \
+           AND ($4::uuid IS NULL OR t.project_id = $4)",
     )
     .bind(owner_id)
     .bind(from)
     .bind(to)
+    .bind(project_id)
     .fetch_one(&mut *conn)
     .await
     .map_err(AppError::from)
@@ -231,6 +240,7 @@ pub async fn plan_daily(
     from: NaiveDate,
     to: NaiveDate,
     granularity: TimeGranularity,
+    project_id: Option<Uuid>,
 ) -> AppResult<Vec<PlanDailyRow>> {
     sqlx::query_as::<_, PlanDailyRow>(
         "WITH params AS ( \
@@ -254,6 +264,7 @@ pub async fn plan_daily(
                     COUNT(*) FILTER (WHERE status = 'completed') AS completed_count \
              FROM scheduled_activities \
              WHERE owner_id = $1 AND scheduled_date BETWEEN $2 AND $3 \
+               AND ($5::uuid IS NULL OR project_id = $5) \
              GROUP BY day \
          ), actual AS ( \
              SELECT date_trunc($4::text, started_at AT TIME ZONE 'Asia/Shanghai')::date AS day, \
@@ -262,6 +273,7 @@ pub async fn plan_daily(
              WHERE owner_id = $1 AND deleted_at IS NULL AND primary_project_id IS NOT NULL \
                AND started_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Shanghai') \
                AND started_at < (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Shanghai') \
+               AND ($5::uuid IS NULL OR primary_project_id = $5) \
              GROUP BY day \
          ), task AS ( \
              SELECT date_trunc($4::text, t.completed_at AT TIME ZONE 'Asia/Shanghai')::date AS day, \
@@ -271,6 +283,7 @@ pub async fn plan_daily(
              WHERE p.owner_id = $1 AND t.deleted_at IS NULL AND t.completed_at IS NOT NULL \
                AND t.completed_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Shanghai') \
                AND t.completed_at < (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Shanghai') \
+               AND ($5::uuid IS NULL OR t.project_id = $5) \
              GROUP BY day \
          ) \
          SELECT b.day AS date, \
@@ -289,6 +302,7 @@ pub async fn plan_daily(
     .bind(from)
     .bind(to)
     .bind(granularity.as_str())
+    .bind(project_id)
     .fetch_all(&mut *conn)
     .await
     .map_err(AppError::from)

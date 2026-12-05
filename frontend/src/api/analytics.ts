@@ -268,3 +268,14 @@ export function fetchLifeAnalysis(
     params: query,
   });
 }
+
+export function fetchProjectPlanAnalysis(
+  projectId: string,
+  query: AnalyticsRangeQuery = {},
+): Promise<PlanAnalysisData> {
+  return request<PlanAnalysisData>({
+    url: `/analytics/projects/${projectId}/plans`,
+    method: "GET",
+    params: query,
+  });
+}
