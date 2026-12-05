@@ -1,7 +1,7 @@
 use crate::app_state::AppState;
 use crate::router::{
-    ai, artifact, auth, content, health, life_log, mastery, planning, practice, project, proposal,
-    question, report, review, schedule, search, session, todo, user,
+    ai, artifact, auth, content, health, knowledge, life_log, mastery, planning, practice, project,
+    proposal, question, report, review, schedule, search, session, todo, user,
 };
 use crate::shared::middleware::{auth_middleware, request_id_middleware};
 use axum::{Router, middleware};
@@ -15,6 +15,9 @@ pub fn build_router(state: AppState) -> Router {
     let authed = Router::new()
         .nest("/ai", ai::router())
         .nest("/proposals", proposal::router())
+        .nest("/knowledge-collections", knowledge::collections_router())
+        .nest("/knowledge-nodes", knowledge::nodes_router())
+        .nest("/knowledge-resources", knowledge::resources_router())
         .nest("/learning-sessions", session::sessions_router())
         .nest("/evidence", session::evidence_router())
         .nest("/life-records", life_log::records_router())

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Learna API
-  version: "2.29.0"
+  version: "2.30.0"
   description: |
     Learna 接口契约（已确认接口）。
 
@@ -27,6 +27,10 @@ info:
     - 正文模型按 ADR-009：`body` 是 Markdown / 纯文本**源文本**，后端不渲染不净化；列表接口
       不返回 `body`，只有详情返回；`metadata` 在 v1 不可读写，出现即 422；内容域不带附件
       （附件归 M09 成果 / M05 证据）。
+    - 个人知识库模块（knowledge-collections / knowledge-nodes / knowledge-resources）**后端已实现**
+      （2026-12-05），Migration `20261205100000_0033_knowledge_library.sql`。四层对象分表：
+      知识库 → 多级目录节点 → 学习内容（沿用 `learning_contents`）→ 学习资料；
+      关联项目不复制内容，项目级目标掌握等级仍落在 `project_contents`。
     - 掌握结论（`project_contents.current_status = achieved`）只能由评价流程写入：用户提交
       `achieved` 返回 409（D-27），与 ADR-007 的动作型状态迁移刻意不同。
     - 学习活动模块（learning-sessions / evidence）**后端已实现**（2026-11-28），
@@ -3891,45 +3895,6 @@ paths:
         "502":
           $ref: "#/components/responses/UpstreamError"
 
-  /api/v1/ai/projects/{project_id}/stages/{stage_id}/goals/suggest:
-    x-learna-module: ai
-    x-learna-status: implemented
-    parameters:
-      - $ref: "#/components/parameters/ProjectId"
-      - name: stage_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-    post:
-      tags: [ai]
-      summary: 阶段目标 AI 草案
-      description: |
-        根据项目最终成果、阶段上下文和已有目标生成阶段目标草案；
-        只返回草案，用户确认后才创建正式阶段目标。
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AiGoalSuggestionRequest"
-      responses:
-        "200":
-          description: 阶段目标草案
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AiGoalSuggestionEnvelope"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/ValidationError"
-        "502":
-          $ref: "#/components/responses/UpstreamError"
-
   /api/v1/ai/projects/{project_id}/stages/{stage_id}/milestones/suggest:
     x-learna-module: ai
     x-learna-status: implemented
@@ -6375,6 +6340,534 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /api/v1/knowledge-collections:
+    x-learna-module: knowledge
+    x-learna-status: implemented
+    get:
+      tags: [knowledge]
+      summary: 知识库列表
+      description: |
+        个人知识库分页列表；默认只看 `active`，`q` 对名称做大小写不敏感包含匹配。
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: status
+          in: query
+          description: active（默认）/ archived / all
+          schema:
+            type: string
+            enum: [active, archived, all]
+            default: active
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 120
+      responses:
+        "200":
+          description: 知识库列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeCollectionListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [knowledge]
+      summary: 新建知识库
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateKnowledgeCollectionRequest"
+      responses:
+        "200":
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeCollectionEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/knowledge-collections/{collection_id}:
+    x-learna-module: knowledge
+    x-learna-status: implemented
+    parameters:
+      - name: collection_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [knowledge]
+      summary: 知识库详情
+      responses:
+        "200":
+          description: 知识库详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeCollectionEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [knowledge]
+      summary: 更新知识库
+      description: |
+        `description` / `cover_color` 为三态：字段缺失＝不变、显式 `null`＝清空、给值＝更新。
+        `status` 用于归档与恢复。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateKnowledgeCollectionRequest"
+      responses:
+        "200":
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeCollectionEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [knowledge]
+      summary: 归档或彻底删除知识库
+      description: |
+        默认归档（可恢复）；`?purge=true` 彻底删除目录与资料，但**不删除**已挂载的学习内容资产。
+        仍有项目关联时 purge 返回 409，需先解除关联。
+      parameters:
+        - name: purge
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: 已归档或已删除
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/knowledge-collections/{collection_id}/tree:
+    x-learna-module: knowledge
+    x-learna-status: implemented
+    parameters:
+      - name: collection_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [knowledge]
+      summary: 知识库目录树
+      description: 返回任意层级的嵌套节点；每个节点可挂载一份学习内容。
+      responses:
+        "200":
+          description: 目录树
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeNodeTreeEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/knowledge-collections/{collection_id}/nodes:
+    x-learna-module: knowledge
+    x-learna-status: implemented
+    parameters:
+      - name: collection_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [knowledge]
+      summary: 新建目录节点
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateKnowledgeNodeRequest"
+      responses:
+        "200":
+          description: 节点创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeNodeEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/knowledge-collections/{collection_id}/projects:
+    x-learna-module: knowledge
+    x-learna-status: implemented
+    parameters:
+      - name: collection_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [knowledge]
+      summary: 知识库已关联项目
+      responses:
+        "200":
+          description: 项目关联列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeCollectionProjectListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [knowledge]
+      summary: 将知识库关联到项目
+      description: |
+        关联不复制学习内容；已存在的项目内容设置不会被覆盖。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LinkKnowledgeProjectRequest"
+      responses:
+        "200":
+          description: 关联成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeProjectLinkEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/knowledge-collections/{collection_id}/projects/{project_id}:
+    x-learna-module: knowledge
+    x-learna-status: implemented
+    parameters:
+      - name: collection_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      tags: [knowledge]
+      summary: 解除知识库与项目关联
+      description: 只清理由该知识库带入的项目内容，不删除学习内容资产。
+      responses:
+        "200":
+          description: 已解除
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/knowledge-nodes/{node_id}:
+    x-learna-module: knowledge
+    x-learna-status: implemented
+    parameters:
+      - name: node_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [knowledge]
+      summary: 更新或移动目录节点
+      description: |
+        `parent_id` 为三态：字段缺失＝不变、显式 `null`＝提升为根、值＝移动。
+        成环或超过深度上限返回 422。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateKnowledgeNodeRequest"
+      responses:
+        "200":
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeNodeEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [knowledge]
+      summary: 删除目录节点
+      description: 子节点一并删除；已挂载的学习内容与资料不会被删除。
+      responses:
+        "200":
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/knowledge-nodes/{node_id}/content:
+    x-learna-module: knowledge
+    x-learna-status: implemented
+    parameters:
+      - name: node_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [knowledge]
+      summary: 新建学习文档并挂载到节点
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateKnowledgeNodeContentRequest"
+      responses:
+        "200":
+          description: 学习文档创建并挂载成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeNodeContentCreateEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    put:
+      tags: [knowledge]
+      summary: 挂载已有学习内容
+      description: 复用同一份内容资产，不复制正文；会替换该节点当前挂载的文档。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AttachKnowledgeContentRequest"
+      responses:
+        "200":
+          description: 挂载成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeNodeEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [knowledge]
+      summary: 解除节点挂载的学习内容
+      description: 只清空节点引用，学习内容资产保留。
+      responses:
+        "200":
+          description: 已解除挂载
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeNodeEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/knowledge-nodes/{node_id}/resources:
+    x-learna-module: knowledge
+    x-learna-status: implemented
+    parameters:
+      - name: node_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [knowledge]
+      summary: 节点学习资料列表
+      responses:
+        "200":
+          description: 资料列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeResourceListEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [knowledge]
+      summary: 添加链接、视频或笔记资料
+      description: 文件资料请使用 multipart 上传端点。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateKnowledgeResourceRequest"
+      responses:
+        "200":
+          description: 资料创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeResourceEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/knowledge-nodes/{node_id}/resources/upload:
+    x-learna-module: knowledge
+    x-learna-status: implemented
+    parameters:
+      - name: node_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [knowledge]
+      summary: 上传文件资料
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                title:
+                  type: string
+                  maxLength: 200
+      responses:
+        "200":
+          description: 文件资料创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeResourceEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/knowledge-resources/{resource_id}:
+    x-learna-module: knowledge
+    x-learna-status: implemented
+    parameters:
+      - name: resource_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      tags: [knowledge]
+      summary: 删除学习资料
+      description: 文件资料同时清理对象存储，不涉及学习内容资产。
+      responses:
+        "200":
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/knowledge-resources/{resource_id}/download:
+    x-learna-module: knowledge
+    x-learna-status: implemented
+    parameters:
+      - name: resource_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [knowledge]
+      summary: 下载文件资料
+      responses:
+        "200":
+          description: 文件流
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
 components:
   securitySchemes:
     bearerAuth:
@@ -10609,64 +11102,6 @@ components:
             data:
               $ref: "#/components/schemas/AiGoalSuggestionData"
 
-    AiGoalSuggestionRequest:
-      type: object
-      required: [project_id, stage_id]
-      properties:
-        project_id:
-          type: string
-          format: uuid
-        stage_id:
-          type: string
-          format: uuid
-
-    AiGoalDraft:
-      type: object
-      required: [title, completion_criteria]
-      properties:
-        title:
-          type: string
-          maxLength: 200
-        description:
-          type: ["string", "null"]
-          maxLength: 1000
-        expected_result:
-          type: ["string", "null"]
-          maxLength: 1000
-        completion_criteria:
-          type: array
-          maxItems: 8
-          items:
-            type: string
-            maxLength: 300
-        rationale:
-          type: ["string", "null"]
-          maxLength: 500
-
-    AiGoalSuggestionData:
-      type: object
-      required: [goals, model, generated_at]
-      properties:
-        goals:
-          type: array
-          maxItems: 5
-          items:
-            $ref: "#/components/schemas/AiGoalDraft"
-        model:
-          type: string
-        generated_at:
-          type: string
-          format: date-time
-
-    AiGoalSuggestionEnvelope:
-      allOf:
-        - $ref: "#/components/schemas/EnvelopeMeta"
-        - type: object
-          required: [data]
-          properties:
-            data:
-              $ref: "#/components/schemas/AiGoalSuggestionData"
-
     AiMilestoneSuggestionRequest:
       type: object
       required: [project_id, stage_id]
@@ -13927,3 +14362,426 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/ScheduleSuggestionData"
+
+    KnowledgeCollectionItem:
+      type: object
+      description: 知识库容器；目录节点与学习内容分层，本身没有掌握等级。
+      required:
+        - id
+        - name
+        - source
+        - status
+        - node_count
+        - content_count
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: ["string", "null"]
+          maxLength: 2000
+        cover_color:
+          type: ["string", "null"]
+          maxLength: 20
+        source:
+          type: string
+          enum: [manual, import, ai_confirmed]
+        status:
+          $ref: "#/components/schemas/ContentStatus"
+        node_count:
+          type: integer
+          format: int64
+        content_count:
+          type: integer
+          format: int64
+          description: 已挂载学习文档的节点数
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    KnowledgeCollectionListData:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/KnowledgeCollectionItem"
+        total:
+          type: integer
+          format: int64
+
+    KnowledgeCollectionListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/KnowledgeCollectionListData"
+
+    KnowledgeCollectionEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/KnowledgeCollectionItem"
+
+    CreateKnowledgeCollectionRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: ["string", "null"]
+          maxLength: 2000
+        cover_color:
+          type: ["string", "null"]
+          maxLength: 20
+
+    UpdateKnowledgeCollectionRequest:
+      type: object
+      description: |
+        `description` / `cover_color` 为三态：字段缺失＝不变、显式 `null`＝清空、给值＝更新。
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: ["string", "null"]
+          maxLength: 2000
+        cover_color:
+          type: ["string", "null"]
+          maxLength: 20
+        status:
+          $ref: "#/components/schemas/ContentStatus"
+
+    KnowledgeNodeContentRef:
+      type: object
+      required: [id, title, content_type, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          maxLength: 200
+        content_type:
+          $ref: "#/components/schemas/ContentType"
+        status:
+          $ref: "#/components/schemas/ContentStatus"
+
+    KnowledgeNode:
+      type: object
+      required:
+        - id
+        - collection_id
+        - node_kind
+        - title
+        - sort_order
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        collection_id:
+          type: string
+          format: uuid
+        parent_id:
+          type: ["string", "null"]
+          format: uuid
+        node_kind:
+          type: string
+          enum: [folder, section]
+        title:
+          type: string
+          maxLength: 200
+        sort_order:
+          type: integer
+        content:
+          oneOf:
+            - $ref: "#/components/schemas/KnowledgeNodeContentRef"
+            - type: "null"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    KnowledgeTreeNode:
+      allOf:
+        - $ref: "#/components/schemas/KnowledgeNode"
+        - type: object
+          required: [children]
+          properties:
+            children:
+              type: array
+              items:
+                $ref: "#/components/schemas/KnowledgeTreeNode"
+
+    KnowledgeNodeTreeData:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/KnowledgeTreeNode"
+        total:
+          type: integer
+          format: int64
+
+    KnowledgeNodeTreeEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/KnowledgeNodeTreeData"
+
+    KnowledgeNodeEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/KnowledgeNode"
+
+    CreateKnowledgeNodeRequest:
+      type: object
+      required: [title, node_kind]
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        node_kind:
+          type: string
+          enum: [folder, section]
+        parent_id:
+          type: ["string", "null"]
+          format: uuid
+        sort_order:
+          type: integer
+          minimum: 0
+          maximum: 100000
+          default: 0
+
+    UpdateKnowledgeNodeRequest:
+      type: object
+      description: |
+        `parent_id` 为三态：字段缺失＝不变、显式 `null`＝提升为根、值＝移动。
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        node_kind:
+          type: string
+          enum: [folder, section]
+        parent_id:
+          type: ["string", "null"]
+          format: uuid
+        sort_order:
+          type: integer
+          minimum: 0
+          maximum: 100000
+
+    AttachKnowledgeContentRequest:
+      type: object
+      required: [content_id]
+      properties:
+        content_id:
+          type: string
+          format: uuid
+
+    CreateKnowledgeNodeContentRequest:
+      type: object
+      required: [title, content_type]
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        content_type:
+          $ref: "#/components/schemas/ContentType"
+        description:
+          type: ["string", "null"]
+          maxLength: 500
+        body:
+          type: ["string", "null"]
+          maxLength: 100000
+        body_format:
+          $ref: "#/components/schemas/BodyFormat"
+        source_url:
+          type: ["string", "null"]
+          format: uri
+          maxLength: 2048
+
+    KnowledgeNodeContentCreateData:
+      type: object
+      required: [node, content]
+      properties:
+        node:
+          $ref: "#/components/schemas/KnowledgeNode"
+        content:
+          $ref: "#/components/schemas/ContentCreateData"
+
+    KnowledgeNodeContentCreateEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/KnowledgeNodeContentCreateData"
+
+    KnowledgeResourceItem:
+      type: object
+      required: [id, collection_id, title, resource_type, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        collection_id:
+          type: string
+          format: uuid
+        node_id:
+          type: ["string", "null"]
+          format: uuid
+        title:
+          type: string
+          maxLength: 200
+        resource_type:
+          type: string
+          enum: [link, video, note, file]
+        url:
+          type: ["string", "null"]
+          format: uri
+          maxLength: 2048
+        description:
+          type: ["string", "null"]
+          maxLength: 2000
+        file_name:
+          type: ["string", "null"]
+        mime_type:
+          type: ["string", "null"]
+        size_bytes:
+          type: ["integer", "null"]
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+
+    KnowledgeResourceListData:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/KnowledgeResourceItem"
+        total:
+          type: integer
+          format: int64
+
+    KnowledgeResourceListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/KnowledgeResourceListData"
+
+    KnowledgeResourceEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/KnowledgeResourceItem"
+
+    CreateKnowledgeResourceRequest:
+      type: object
+      required: [title, resource_type]
+      description: 文件资料使用 multipart 上传端点，不在本请求中携带。
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        resource_type:
+          type: string
+          enum: [link, video, note]
+        url:
+          type: ["string", "null"]
+          format: uri
+          maxLength: 2048
+        description:
+          type: ["string", "null"]
+          maxLength: 2000
+
+    KnowledgeProjectLinkItem:
+      type: object
+      required: [project_id, project_name, linked_at]
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        project_name:
+          type: string
+        linked_at:
+          type: string
+          format: date-time
+
+    KnowledgeCollectionProjectListData:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/KnowledgeProjectLinkItem"
+        total:
+          type: integer
+          format: int64
+
+    KnowledgeCollectionProjectListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/KnowledgeCollectionProjectListData"
+
+    KnowledgeProjectLinkEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/EnvelopeMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: "#/components/schemas/KnowledgeProjectLinkItem"
+
+    LinkKnowledgeProjectRequest:
+      type: object
+      required: [project_id]
+      properties:
+        project_id:
+          type: string
+          format: uuid

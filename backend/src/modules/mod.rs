@@ -6,6 +6,7 @@ pub mod audit;
 pub mod auth;
 pub mod content;
 pub mod evidence;
+pub mod knowledge;
 pub mod learning_session;
 pub mod life_log;
 pub mod mastery;
