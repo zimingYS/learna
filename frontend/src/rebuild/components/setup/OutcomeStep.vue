@@ -17,6 +17,7 @@ import LrEmptyState from "../../components/LrEmptyState.vue";
 import LrInput from "../../components/LrInput.vue";
 import LrSelect from "../../components/LrSelect.vue";
 import ProjectSetupFooter from "../../components/setup/ProjectSetupFooter.vue";
+import {useSetupDraft} from "../../composables/useSetupDraft";
 
 const props = defineProps<{projectId: string}>();
 const emit = defineEmits<{back: []; skip: []; next: []}>();
@@ -36,6 +37,7 @@ interface OutcomeForm {
 }
 
 const forms = ref<OutcomeForm[]>([]);
+const draft = useSetupDraft<OutcomeForm[]>(`${props.projectId}:outcome`, forms);
 const loading = ref(true);
 const saving = ref(false);
 const error = ref("");
@@ -117,6 +119,11 @@ async function load(): Promise<void> {
   try {
     const data = await fetchProjectOutcomes(props.projectId);
     forms.value = data.items.map(toForm);
+    if (data.items.length === 0) {
+      const savedDraft = draft.read();
+      if (savedDraft && savedDraft.length > 0) forms.value = savedDraft;
+    }
+    draft.markReady();
   } catch (cause: unknown) {
     error.value = describeError(cause);
   } finally {
@@ -183,6 +190,7 @@ async function save(): Promise<boolean> {
       saved.push(toForm(item));
     }
     forms.value = saved;
+    draft.clear();
     savedAt.value = new Date().toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"});
     return true;
   } catch (cause: unknown) {

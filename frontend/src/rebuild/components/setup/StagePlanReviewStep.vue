@@ -6,6 +6,7 @@ import {
   applyStageAction,
   confirmRoadmap,
   createStage,
+  deleteRoadmap,
   deleteStage,
   fetchGoals,
   fetchMilestones,
@@ -17,6 +18,8 @@ import {
   type StageItem,
   type StageStatus,
 } from "../../../api/planning";
+import {fetchAiStatus, generateAiRoadmap} from "../../../api/ai";
+import {fetchProjectOutcomes} from "../../../api/projects";
 import LrButton from "../../components/LrButton.vue";
 import LrCard from "../../components/LrCard.vue";
 import LrDialog from "../../components/LrDialog.vue";
@@ -53,6 +56,13 @@ const deleteImpactLoading = ref(false);
 const editorOpen = ref(false);
 const editingStage = ref<StageDraft | null>(null);
 const dragIndex = ref<number | null>(null);
+const regenerateOpen = ref(false);
+const regenerateLoading = ref(false);
+const regenerateError = ref("");
+const regeneratedRoadmap = ref<RoadmapItem | null>(null);
+const regeneratedStages = ref<StageDraft[]>([]);
+const diffAdded = ref<string[]>([]);
+const diffRemoved = ref<string[]>([]);
 const stageForm = ref({
   name: "",
   description: "",
@@ -259,6 +269,71 @@ async function saveStageEditor(): Promise<void> {
   }
 }
 
+async function openRegenerate(): Promise<void> {
+  regenerateOpen.value = true;
+  regenerateLoading.value = true;
+  regenerateError.value = "";
+  regeneratedRoadmap.value = null;
+  regeneratedStages.value = [];
+  diffAdded.value = [];
+  diffRemoved.value = [];
+  try {
+    const status = await fetchAiStatus();
+    if (!status.available) {
+      regenerateError.value = status.reason || "AI 当前不可用，请到设置中配置模型服务";
+      return;
+    }
+    const outcomes = await fetchProjectOutcomes(props.projectId);
+    if (outcomes.items.length === 0) {
+      regenerateError.value = "尚未定义项目最终成果，无法重新生成阶段草案";
+      return;
+    }
+    const description = outcomes.items
+      .map((item) => item.description ? `${item.title}：${item.description}` : item.title)
+      .join("；")
+      .slice(0, 2000);
+    const generated = await generateAiRoadmap({
+      project_id: props.projectId,
+      goal_description: description,
+    });
+    const currentNames = stages.value.map((stage) => stage.name.trim());
+    const nextNames = generated.stages.map((stage) => stage.name.trim());
+    diffAdded.value = nextNames.filter((name) => !currentNames.includes(name));
+    diffRemoved.value = currentNames.filter((name) => !nextNames.includes(name));
+    regeneratedRoadmap.value = generated.roadmap;
+    regeneratedStages.value = generated.stages.map(toDraft);
+  } catch (cause: unknown) {
+    regenerateError.value = describeError(cause);
+  } finally {
+    regenerateLoading.value = false;
+  }
+}
+
+async function cancelRegenerate(): Promise<void> {
+  regenerateOpen.value = false;
+  regenerateError.value = "";
+  const created = regeneratedRoadmap.value;
+  regeneratedRoadmap.value = null;
+  regeneratedStages.value = [];
+  if (created) {
+    try {
+      await deleteRoadmap(props.projectId, created.id);
+    } catch {
+      // 清理失败不阻塞用户
+    }
+  }
+}
+
+function adoptRegenerate(): void {
+  if (!regeneratedRoadmap.value || regeneratedStages.value.length === 0) return;
+  roadmap.value = regeneratedRoadmap.value;
+  stages.value = regeneratedStages.value;
+  selectedStageId.value = stages.value[0]?.id ?? "";
+  regeneratedRoadmap.value = null;
+  regeneratedStages.value = [];
+  regenerateOpen.value = false;
+}
+
 async function prepareDelete(stage: StageDraft): Promise<void> {
   deleteTarget.value = stage;
   deleteImpact.value = "";
@@ -334,7 +409,10 @@ onMounted(load);
           <h2>学习阶段规划</h2>
           <p class="lr-caption">检查阶段名称、顺序和时间；确认后阶段规划才正式生效。</p>
         </div>
-        <LrButton v-if="!readonly" size="sm" variant="secondary" :loading="saving" @click="addStage">+ 添加阶段</LrButton>
+        <div class="section-actions">
+          <LrButton v-if="!readonly && roadmap?.source === 'ai'" size="sm" variant="ghost" :loading="regenerateLoading" @click="openRegenerate">重新生成</LrButton>
+          <LrButton v-if="!readonly" size="sm" variant="secondary" :loading="saving" @click="addStage">+ 添加阶段</LrButton>
+        </div>
       </div>
 
       <details class="plan-basis">
@@ -450,6 +528,26 @@ onMounted(load);
     @confirm="confirmDelete"
   />
 
+  <LrDialog
+    :open="regenerateOpen"
+    title="重新生成阶段草案"
+    description="AI 会生成一份新草案；采用后才会替换当前未确认阶段。"
+    confirm-label="采用新草案"
+    @close="cancelRegenerate"
+    @confirm="adoptRegenerate"
+  >
+    <div class="regenerate-panel">
+      <p v-if="regenerateLoading" class="lr-caption">正在生成新草案，请稍候…</p>
+      <p v-else-if="regenerateError" class="regenerate-error" role="alert">{{ regenerateError }}</p>
+      <template v-else-if="regeneratedRoadmap">
+        <p>新草案包含 {{ regeneratedStages.length }} 个阶段。</p>
+        <p v-if="diffAdded.length > 0"><strong>新增：</strong>{{ diffAdded.join("、") }}</p>
+        <p v-if="diffRemoved.length > 0"><strong>删除：</strong>{{ diffRemoved.join("、") }}</p>
+        <p v-if="diffAdded.length === 0 && diffRemoved.length === 0">阶段名称没有变化，将采用新草案的结构与描述。</p>
+      </template>
+    </div>
+  </LrDialog>
+
   <LrDrawer
     :open="editorOpen"
     title="编辑阶段"
@@ -501,6 +599,10 @@ onMounted(load);
   font-size: var(--lr-text-xl);
   font-weight: 800;
 }
+
+.section-actions { display: flex; align-items: center; gap: 8px; }
+.regenerate-panel { display: flex; flex-direction: column; gap: 8px; color: var(--lr-ink-secondary); font-size: var(--lr-text-sm); }
+.regenerate-error { margin: 0; color: var(--lr-danger); }
 
 .plan-badge {
   display: inline-flex;

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {describeError} from "../../../api/http";
-import {computed, onMounted, ref} from "vue";
+import {computed, onMounted, ref, watch} from "vue";
 
 import {generateAiRoadmap, fetchAiStatus, type AiStatus} from "../../../api/ai";
 import {
@@ -28,6 +28,45 @@ const baseLevel = ref("uncertain");
 const learned = ref("");
 const scope = ref("");
 const constraints = ref("");
+
+const draftKey = `learna:project-setup-draft:${props.projectId}:planning`;
+
+function saveDraft(): void {
+  try {
+    localStorage.setItem(draftKey, JSON.stringify({
+      mode: mode.value,
+      baseLevel: baseLevel.value,
+      learned: learned.value,
+      scope: scope.value,
+      constraints: constraints.value,
+    }));
+  } catch {
+    // 存储不可用时不影响页面使用
+  }
+}
+
+function restoreDraft(): void {
+  try {
+    const raw = localStorage.getItem(draftKey);
+    if (!raw) return;
+    const saved = JSON.parse(raw) as {
+      mode?: PlanningMode | null;
+      baseLevel?: string;
+      learned?: string;
+      scope?: string;
+      constraints?: string;
+    };
+    if (saved.mode === "ai" || saved.mode === "manual") mode.value = saved.mode;
+    if (typeof saved.baseLevel === "string") baseLevel.value = saved.baseLevel;
+    if (typeof saved.learned === "string") learned.value = saved.learned;
+    if (typeof saved.scope === "string") scope.value = saved.scope;
+    if (typeof saved.constraints === "string") constraints.value = saved.constraints;
+  } catch {
+    // 忽略损坏草稿
+  }
+}
+
+watch([mode, baseLevel, learned, scope, constraints], saveDraft, {deep: true});
 
 const baseOptions = [
   {value: "zero", label: "零基础"},
@@ -109,6 +148,7 @@ async function handleNext(): Promise<void> {
       await ensureDraftRoadmap();
     }
     savedAt.value = new Date().toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"});
+    localStorage.removeItem(draftKey);
     emit("next");
   } catch (cause: unknown) {
     error.value = describeError(cause);
@@ -117,7 +157,10 @@ async function handleNext(): Promise<void> {
   }
 }
 
-onMounted(loadAiStatus);
+onMounted(() => {
+  restoreDraft();
+  void loadAiStatus();
+});
 </script>
 
 <template>
