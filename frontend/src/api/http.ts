@@ -76,12 +76,53 @@ http.interceptors.response.use(
   }
 )
 
-// 统一把请求异常转成可直接展示的文案
+// 统一把请求异常转成可直接展示的中文文案
 export function describeError(error: unknown): string {
   if (error instanceof ApiError) {
-    return error.message;
+    return localizeErrorMessage(error.message, error.status);
   }
 
+  if (error instanceof Error) {
+    return localizeErrorMessage(error.message);
+  }
+
+  return "请求失败，请稍后重试";
+}
+
+const STATUS_MESSAGES: Record<number, string> = {
+  400: "请求参数有误，请检查后重试",
+  401: "登录状态已失效，请重新登录",
+  403: "没有权限执行此操作",
+  404: "请求的内容不存在或已被删除",
+  409: "当前数据已发生变化，请刷新后重试",
+  422: "请求参数有误，请检查后重试",
+  429: "操作过于频繁，请稍后重试",
+  500: "服务器内部错误，请稍后重试",
+  502: "上游服务暂时不可用，请稍后重试",
+  503: "服务暂时不可用，请稍后重试",
+  504: "服务响应超时，请稍后重试",
+};
+
+const CHINESE_PATTERN = /[\u3400-\u9fff]/;
+
+/** 后端/网络错误中文化：已有中文消息原样保留，英文或空消息按状态码映射。 */
+export function localizeErrorMessage(message?: string, status?: number): string {
+  const trimmed = message?.trim();
+  if (trimmed && CHINESE_PATTERN.test(trimmed)) {
+    return trimmed;
+  }
+  if (status !== undefined && STATUS_MESSAGES[status]) {
+    return STATUS_MESSAGES[status]!;
+  }
+  if (trimmed && /timeout/i.test(trimmed)) {
+    return "请求超时，请稍后重试";
+  }
+  if (trimmed && /network error|failed to fetch|connection/i.test(trimmed)) {
+    return "无法连接服务器，请检查网络后重试";
+  }
+  if (trimmed && /canceled|cancelled|abort/i.test(trimmed)) {
+    return "请求已取消";
+  }
   return "请求失败，请稍后重试";
 }
 
@@ -109,7 +150,7 @@ export async function request<T>(
     const envelope = response.data;
 
     if (envelope.code !== "200") {
-      throw new ApiError(envelope.message?.trim() || "请求失败", {
+      throw new ApiError(localizeErrorMessage(envelope.message, response.status), {
         code: envelope.code,
         request_id: envelope.request_id,
         status: response.status,
@@ -132,13 +173,7 @@ export async function request<T>(
 
       const bodyMessage = getStringField(body, "message");
 
-      // HTTP 响应时优先使用状态描述
-      const fallbackMessage =
-        status !== undefined
-          ? error.response?.statusText?.trim() || `HTTP ${status}`
-          : error.message || "网络请求失败";
-
-      throw new ApiError(bodyMessage?.trim() ? bodyMessage : fallbackMessage, {
+      throw new ApiError(localizeErrorMessage(bodyMessage, status), {
         code: getStringField(body, "code"),
         request_id: getStringField(body, "request_id"),
         status,
@@ -146,10 +181,10 @@ export async function request<T>(
     }
 
     if (error instanceof Error) {
-      throw new ApiError(error.message);
+      throw new ApiError(localizeErrorMessage(error.message));
     }
 
-    throw new ApiError("未知请求错误");
+    throw new ApiError("请求失败，请稍后重试");
   }
 }
 

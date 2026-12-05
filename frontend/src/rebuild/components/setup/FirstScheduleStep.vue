@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {describeError} from "../../../api/http";
 import {computed, onMounted, ref} from "vue";
 
 import {fetchTasks, type TaskItem} from "../../../api/planning";
@@ -34,7 +35,7 @@ async function load(): Promise<void> {
     tasks.value = data.items;
     selectedTaskId.value = data.items[0]?.id ?? "";
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "读取学习任务失败";
+    error.value = describeError(cause);
   } finally {
     loading.value = false;
   }
@@ -67,7 +68,7 @@ async function createSchedule(): Promise<void> {
     savedAt.value = new Date().toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"});
     emit("next");
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "创建学习安排失败";
+    error.value = describeError(cause);
   } finally {
     saving.value = false;
   }

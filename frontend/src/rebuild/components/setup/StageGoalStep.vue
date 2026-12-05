@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {describeError} from "../../../api/http";
 import {computed, onMounted, ref} from "vue";
 
 import {
@@ -76,7 +77,7 @@ async function load(): Promise<void> {
     const milestoneData = await fetchMilestones(props.projectId, {page: 1, page_size: 100});
     milestones.value = milestoneData.items;
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "读取阶段目标失败";
+    error.value = describeError(cause);
   } finally {
     loading.value = false;
   }
@@ -128,7 +129,7 @@ async function addMilestone(): Promise<void> {
     const data = await fetchMilestones(props.projectId, {page: 1, page_size: 100});
     milestones.value = data.items;
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "创建里程碑失败";
+    error.value = describeError(cause);
   } finally {
     milestoneSaving.value = false;
   }
@@ -181,7 +182,7 @@ async function saveGoal(): Promise<void> {
     const goalData = await fetchGoals(props.projectId, 1, 100);
     goals.value = goalData.items;
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "保存阶段目标失败";
+    error.value = describeError(cause);
   } finally {
     saving.value = false;
   }

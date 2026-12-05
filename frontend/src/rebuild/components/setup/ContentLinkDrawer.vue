@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {describeError} from "../../../api/http";
 import {computed, ref, watch} from "vue";
 
 import {
@@ -104,7 +105,7 @@ async function search(): Promise<void> {
     const data = await fetchContents({q: query.value.trim() || undefined, page_size: 30});
     contents.value = data.items;
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "搜索学习内容失败";
+    error.value = describeError(cause);
   } finally {
     loading.value = false;
   }
@@ -169,7 +170,7 @@ async function createNewContent(): Promise<void> {
     const item = contents.value.find((content) => content.id === created.item.id);
     if (item) selectedIds.value.push(item.id);
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "创建学习内容失败";
+    error.value = describeError(cause);
   } finally {
     saving.value = false;
   }
@@ -187,7 +188,7 @@ async function removeLinked(item: LinkedDisplay): Promise<void> {
       await loadTaskContents();
     }
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "解除关联失败";
+    error.value = describeError(cause);
   }
 }
 
@@ -222,7 +223,7 @@ async function confirm(): Promise<void> {
     await loadTaskContents();
     emit("close");
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "关联学习内容失败";
+    error.value = describeError(cause);
   } finally {
     saving.value = false;
   }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {describeError} from "../../../api/http";
 import {computed, onMounted, ref} from "vue";
 
 import {fetchProjectOutcomes, type ProjectOutcomeItem} from "../../../api/projects";
@@ -79,7 +80,7 @@ async function load(): Promise<void> {
     tasks.value = taskData.items;
     activities.value = activityData.items;
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "读取初始化结果失败";
+    error.value = describeError(cause);
   } finally {
     loading.value = false;
   }

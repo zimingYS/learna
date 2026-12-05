@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {describeError} from "../../../api/http";
 import {computed, onMounted, ref} from "vue";
 
 import {
@@ -103,7 +104,7 @@ async function load(): Promise<void> {
     milestones.value = milestoneData.items;
     tasks.value = taskData.items;
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "读取任务拆解数据失败";
+    error.value = describeError(cause);
   } finally {
     loading.value = false;
   }
@@ -134,7 +135,7 @@ async function addTask(): Promise<void> {
     tasks.value = taskData.items;
     savedAt.value = new Date().toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"});
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "创建任务失败";
+    error.value = describeError(cause);
   } finally {
     saving.value = false;
   }
@@ -161,7 +162,7 @@ async function addMilestone(): Promise<void> {
     const data = await fetchMilestones(props.projectId, {page: 1, page_size: 100});
     milestones.value = data.items;
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "创建里程碑失败";
+    error.value = describeError(cause);
   } finally {
     saving.value = false;
   }
@@ -188,7 +189,7 @@ async function openAiBreakdown(): Promise<void> {
     });
     aiDrafts.value = data.tasks.map((task) => ({...task, selected: true}));
   } catch (cause: unknown) {
-    aiError.value = cause instanceof Error ? cause.message : "AI 任务拆解失败";
+    aiError.value = describeError(cause);
   } finally {
     aiLoading.value = false;
   }
@@ -219,7 +220,7 @@ async function createAiTasks(): Promise<void> {
     aiOpen.value = false;
     savedAt.value = new Date().toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"});
   } catch (cause: unknown) {
-    aiError.value = cause instanceof Error ? cause.message : "创建 AI 任务失败";
+    aiError.value = describeError(cause);
   } finally {
     saving.value = false;
   }
@@ -261,7 +262,7 @@ async function saveTaskEditor(): Promise<void> {
     const data = await fetchTasks(props.projectId, {page: 1, page_size: 100});
     tasks.value = data.items;
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "保存任务失败";
+    error.value = describeError(cause);
   } finally {
     saving.value = false;
   }

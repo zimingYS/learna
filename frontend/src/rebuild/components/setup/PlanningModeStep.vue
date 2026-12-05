@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {describeError} from "../../../api/http";
 import {computed, onMounted, ref} from "vue";
 
 import {generateAiRoadmap, fetchAiStatus, type AiStatus} from "../../../api/ai";
@@ -110,7 +111,7 @@ async function handleNext(): Promise<void> {
     savedAt.value = new Date().toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"});
     emit("next");
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "生成阶段规划失败，请重试或切换手动规划";
+    error.value = describeError(cause);
   } finally {
     loading.value = false;
   }

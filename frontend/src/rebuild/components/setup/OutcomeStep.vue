@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {describeError} from "../../../api/http";
 import {onMounted, ref} from "vue";
 
 import {
@@ -117,7 +118,7 @@ async function load(): Promise<void> {
     const data = await fetchProjectOutcomes(props.projectId);
     forms.value = data.items.map(toForm);
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "读取项目最终成果失败";
+    error.value = describeError(cause);
   } finally {
     loading.value = false;
   }
@@ -138,7 +139,7 @@ function confirmRemove(): void {
         savedAt.value = new Date().toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"});
       })
       .catch((cause: unknown) => {
-        error.value = cause instanceof Error ? cause.message : "删除成果失败";
+        error.value = describeError(cause);
       })
       .finally(() => {
         removeIndex.value = null;
@@ -185,7 +186,7 @@ async function save(): Promise<boolean> {
     savedAt.value = new Date().toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"});
     return true;
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "保存项目最终成果失败";
+    error.value = describeError(cause);
     return false;
   } finally {
     saving.value = false;

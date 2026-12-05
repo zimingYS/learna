@@ -1,4 +1,4 @@
-import {ApiError, request, TOKEN_KEY} from "./http";
+import {ApiError, localizeErrorMessage, request, TOKEN_KEY} from "./http";
 
 // ==================== 类型 ====================
 
@@ -116,12 +116,12 @@ export async function streamMessage(
   });
 
   if (!response.ok || !response.body) {
-    let message = `HTTP ${response.status}`;
+    let message = localizeErrorMessage(undefined, response.status);
     try {
       const body = (await response.json()) as {message?: string};
-      if (body?.message?.trim()) message = body.message;
+      message = localizeErrorMessage(body?.message, response.status);
     } catch {
-      // 保留状态码文案
+      // 保留状态码中文文案
     }
     throw new ApiError(message, {status: response.status});
   }

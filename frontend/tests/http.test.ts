@@ -65,12 +65,32 @@ describe("request 统一响应处理", () => {
     vi.spyOn(http, "request").mockRejectedValue(withoutBody)
 
     await expect(request({url: "/ping", method: "get"})).rejects.toMatchObject({
-      message: "HTTP 502",
+      message: "上游服务暂时不可用，请稍后重试",
       status: 502,
     })
   })
 
-  it("非 Axios 异常统一包装为 ApiError", async () => {
+  it("英文后端消息按状态码转换为中文", async () => {
+    const englishBody = new AxiosError(
+      "Request failed with status code 500",
+      "ERR_BAD_RESPONSE",
+      undefined,
+      undefined,
+      {
+        status: 500,
+        statusText: "Internal Server Error",
+        data: {code: "500", message: "internal database error"},
+      } as AxiosResponse,
+    )
+    vi.spyOn(http, "request").mockRejectedValue(englishBody)
+
+    await expect(request({url: "/ping", method: "get"})).rejects.toMatchObject({
+      message: "服务器内部错误，请稍后重试",
+      status: 500,
+    })
+  })
+
+  it("非 Axios 异常统一包装为中文 ApiError", async () => {
     vi.spyOn(http, "request").mockRejectedValue(new Error("boom"))
 
     const error = await request({url: "/ping", method: "get"}).catch(
@@ -78,6 +98,6 @@ describe("request 统一响应处理", () => {
     )
 
     expect(error).toBeInstanceOf(ApiError)
-    expect(error).toMatchObject({message: "boom"})
+    expect(error).toMatchObject({message: "请求失败，请稍后重试"})
   })
 })

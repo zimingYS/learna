@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {describeError} from "../../api/http";
 import {computed, onMounted, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 
@@ -59,7 +60,7 @@ async function loadProject(): Promise<void> {
     const [projectData] = await Promise.all([fetchProject(projectId), setup.load()]);
     project.value = projectData;
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "读取项目失败";
+    error.value = describeError(cause);
   } finally {
     loading.value = false;
   }
@@ -103,7 +104,7 @@ async function enterProject(): Promise<void> {
     setup.clear();
     await router.push(`/projects/${projectId}`);
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "进入项目工作空间失败";
+    error.value = describeError(cause);
   }
 }
 

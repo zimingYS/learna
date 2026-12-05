@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {describeError} from "../../../api/http";
 import {computed, onMounted, ref} from "vue";
 
 import {
@@ -108,7 +109,7 @@ async function load(): Promise<void> {
     }
     await loadStages();
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "读取阶段规划失败";
+    error.value = describeError(cause);
   } finally {
     loading.value = false;
   }
@@ -155,7 +156,7 @@ async function addStage(): Promise<void> {
     });
     await loadStages();
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "添加阶段失败";
+    error.value = describeError(cause);
   } finally {
     saving.value = false;
   }
@@ -173,7 +174,7 @@ async function moveStage(index: number, delta: number): Promise<void> {
     await updateStage(props.projectId, roadmap.value.id, target.id, {sequence_no: current.sequence_no});
     await loadStages();
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "调整阶段顺序失败";
+    error.value = describeError(cause);
   }
 }
 
@@ -194,7 +195,7 @@ async function dropStage(targetIndex: number): Promise<void> {
     }
     await loadStages();
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "调整阶段顺序失败";
+    error.value = describeError(cause);
   }
 }
 
@@ -206,7 +207,7 @@ async function confirmDelete(): Promise<void> {
     deleteImpact.value = "";
     await loadStages();
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "删除阶段失败";
+    error.value = describeError(cause);
   }
 }
 
@@ -252,7 +253,7 @@ async function saveStageEditor(): Promise<void> {
     savedAt.value = new Date().toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"});
     await loadStages();
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "保存阶段失败";
+    error.value = describeError(cause);
   } finally {
     saving.value = false;
   }
@@ -315,7 +316,7 @@ async function handleNext(): Promise<void> {
     savedAt.value = new Date().toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"});
     emit("next");
   } catch (cause: unknown) {
-    error.value = cause instanceof Error ? cause.message : "确认阶段规划失败，请重试";
+    error.value = describeError(cause);
   } finally {
     saving.value = false;
   }
