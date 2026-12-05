@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, onMounted, ref} from "vue";
+import {useRoute, useRouter} from "vue-router";
 import {
   fetchContent,
   fetchContents,
@@ -53,6 +54,9 @@ import LrSelect from "../components/LrSelect.vue";
 import LrSkeleton from "../components/LrSkeleton.vue";
 import LrTabs from "../components/LrTabs.vue";
 import {showLrToast} from "../components/lrToast";
+
+const route = useRoute();
+const router = useRouter();
 
 const tab = ref("collections");
 const keyword = ref("");
@@ -712,6 +716,14 @@ async function submitContent(): Promise<void> {
   }
 }
 
+function openReader(): void {
+  if (!selectedCollectionId.value || !selectedNodeId.value) return;
+  void router.push({
+    name: "learning-asset-reader",
+    params: {collectionId: selectedCollectionId.value, nodeId: selectedNodeId.value},
+  });
+}
+
 function openUsage(): void {
   if (!contentDetail.value) return;
   usageContentId.value = contentDetail.value.id;
@@ -953,6 +965,19 @@ async function removeProjectLink(link: ProjectLinkItem): Promise<void> {
 
 onMounted(async () => {
   await Promise.all([loadCollections(), loadAssets()]);
+  const targetCollection = typeof route.query.collection === "string" ? route.query.collection : "";
+  const targetNode = typeof route.query.node === "string" ? route.query.node : "";
+  if (!targetCollection) return;
+  try {
+    const collection = await fetchCollection(targetCollection);
+    await openCollection(collection);
+    if (targetNode) {
+      const target = flatNodes.value.find((entry) => entry.node.id === targetNode);
+      if (target) await selectNode(target.node);
+    }
+  } catch (cause: unknown) {
+    error.value = describeError(cause);
+  }
 });
 </script>
 
@@ -989,6 +1014,7 @@ onMounted(async () => {
             >
               + 新建小节
             </LrButton>
+            <LrButton v-if="selectedNode.content" variant="primary" @click="openReader">开始阅读</LrButton>
             <LrButton variant="secondary" @click="selectedNode.content ? openEditContent() : openCreateContent()">
               {{ selectedNode.content ? "编辑文档" : "新建文档" }}
             </LrButton>
@@ -1125,6 +1151,7 @@ onMounted(async () => {
             @edit-content="openEditContent"
             @detach-content="detachContent"
             @open-usage="openUsage"
+            @read-content="openReader"
             @create-content="openCreateContent"
             @attach-content="openAttachDialog"
             @open-side="mobileSideOpen = true"

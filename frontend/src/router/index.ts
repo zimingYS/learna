@@ -158,6 +158,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import("../rebuild/pages/RebuildAssetsPage.vue"),
       },
       {
+        path: "learning-assets/:collectionId/read/:nodeId",
+        name: "learning-asset-reader",
+        meta: {title: "学习资产阅读"},
+        component: () => import("../rebuild/pages/RebuildAssetReaderPage.vue"),
+      },
+      {
         path: "sessions",
         name: "sessions",
         meta: {title: "学习记录"},

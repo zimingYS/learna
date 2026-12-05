@@ -36,6 +36,7 @@ defineEmits<{
   "edit-content": [];
   "detach-content": [];
   "open-usage": [];
+  "read-content": [];
   "create-content": [];
   "attach-content": [];
   "open-side": [];
@@ -182,9 +183,10 @@ function formatDate(value: string): string {
           </div>
           <div class="content-actions">
             <LrButton v-if="body.length > 700" variant="ghost" size="sm" @click="expanded = !expanded">
-              {{ expanded ? "收起预览" : "打开完整文档" }}
+              {{ expanded ? "收起预览" : "展开预览" }}
             </LrButton>
-            <LrButton variant="primary" size="sm" @click="$emit('edit-content')">编辑文档</LrButton>
+            <LrButton variant="primary" size="sm" @click="$emit('read-content')">开始阅读</LrButton>
+            <LrButton variant="secondary" size="sm" @click="$emit('edit-content')">编辑文档</LrButton>
             <LrButton variant="ghost" size="sm" @click="$emit('open-usage')">学习去向</LrButton>
             <LrButton variant="ghost" size="sm" @click="$emit('detach-content')">解除挂载</LrButton>
           </div>
