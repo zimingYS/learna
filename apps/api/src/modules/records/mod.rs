@@ -1,0 +1,4 @@
+//! Records module: daily archives, multi-project records, and revisions.
+//!
+//! Tables: `daily_archives`, `record_sessions`, `record_entries`,
+//! `record_revisions`. Implemented in PoC stage P2.
