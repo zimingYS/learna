@@ -11,6 +11,10 @@ pub struct PlanItem {
     pub planned_for: NaiveDate,
     pub status: String,
     pub completed_at: Option<DateTime<Utc>>,
+    /// True when the item is still planned for a date before the current learning date.
+    pub overdue: bool,
+    /// Whether all task dependencies are completed; completion of the item is blocked otherwise.
+    pub dependencies_met: bool,
     pub task: Task,
     pub project: ProjectRef,
     pub created_at: DateTime<Utc>,
@@ -19,9 +23,23 @@ pub struct PlanItem {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct PlanCapacity {
+    /// False until the account has configured weekly availability.
+    pub configured: bool,
+    pub available_minutes: i32,
+    /// Estimated minutes plus buffers of non-cancelled items planned for the date.
+    pub planned_minutes: i64,
+    pub remaining_minutes: i64,
+    pub overloaded: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PlanResponse {
     pub date: NaiveDate,
     pub items: Vec<PlanItem>,
+    pub capacity: PlanCapacity,
+    pub overdue_items: Vec<PlanItem>,
 }
 
 #[derive(Debug, Default, Deserialize)]

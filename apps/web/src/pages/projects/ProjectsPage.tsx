@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 
 import { useAuth } from "../../features/auth/AuthProvider";
-import { createProject, listProjects, type Project } from "../../features/projects/api";
+import { ProjectCreateDialog } from "../../features/projects/ProjectCreateDialog";
+import { listProjects, type Project } from "../../features/projects/api";
+import { projectTypeLabels } from "../../features/projects/labels";
 import { formatDateTime } from "../../shared/lib/date";
 import { errorMessage } from "../../shared/lib/errors";
-import { FormModal } from "../../shared/ui/Modal";
 import { PageHeader } from "../../shared/ui/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../../shared/ui/states";
 import type { ProjectStatus } from "../../shared/ui/StatusBadge";
@@ -16,10 +17,9 @@ import {
   projectStatusLabel,
 } from "../../shared/ui/StatusBadge";
 import {
-  inputClass,
+  badgeClass,
   primaryButtonClass,
   smallButtonClass,
-  textareaClass,
 } from "../../shared/ui/styles";
 
 type Filter = "all" | ProjectStatus;
@@ -34,53 +34,13 @@ const filters: Array<{ value: Filter; label: string }> = [
 
 export function ProjectsPage() {
   const { user } = useAuth();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const [filter, setFilter] = useState<Filter>("all");
   const [createOpen, setCreateOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [error, setError] = useState<string | null>(null);
 
   const projectsQuery = useQuery({
     queryKey: filter === "all" ? ["projects"] : ["projects", "filter", filter],
     queryFn: () => listProjects(filter === "all" ? undefined : filter),
   });
-
-  const createMutation = useMutation({
-    mutationFn: () =>
-      createProject({
-        name: name.trim(),
-        description: description.trim(),
-      }),
-    onSuccess: async (project) => {
-      await queryClient.invalidateQueries({ queryKey: ["projects"] });
-      setCreateOpen(false);
-      setName("");
-      setDescription("");
-      navigate(`/projects/${project.id}`);
-    },
-    onError: (caught) => setError(errorMessage(caught)),
-  });
-
-  function openCreate() {
-    setError(null);
-    createMutation.reset();
-    setCreateOpen(true);
-  }
-
-  function handleCreate() {
-    if (!name.trim()) {
-      setError("项目名称不能为空。");
-      return;
-    }
-    if (name.trim().length > 120) {
-      setError("项目名称最多 120 个字符。");
-      return;
-    }
-    setError(null);
-    createMutation.mutate();
-  }
 
   const projects = projectsQuery.data ?? [];
   const timezone = user?.timezone ?? "UTC";
@@ -105,12 +65,12 @@ export function ProjectsPage() {
           title={filter === "all" ? "还没有项目" : "没有符合筛选条件的项目"}
           description={
             filter === "all"
-              ? "创建第一个项目，把学习目标拆成可以每天推进的任务。"
+              ? "从模板、规则引导或空白项目开始。阶段、目标和任务都可以在创建后继续调整。"
               : "切换状态筛选，或者创建一个新项目。"
           }
           action={
             filter === "all" ? (
-              <button type="button" onClick={openCreate} className={primaryButtonClass}>
+              <button type="button" onClick={() => setCreateOpen(true)} className={primaryButtonClass}>
                 新建项目
               </button>
             ) : (
@@ -142,9 +102,9 @@ export function ProjectsPage() {
     <div className="space-y-6">
       <PageHeader
         title="项目"
-        description="用项目承载一段学习：目标、任务、记录与知识库都属于项目。"
+        description="用项目承载一段学习：项目可以有阶段、目标、任务、记录与知识库。子项目用于拆开较大的学习主题。"
         actions={
-          <button type="button" onClick={openCreate} className={primaryButtonClass}>
+          <button type="button" onClick={() => setCreateOpen(true)} className={primaryButtonClass}>
             新建项目
           </button>
         }
@@ -170,45 +130,7 @@ export function ProjectsPage() {
 
       {renderContent()}
 
-      <FormModal
-        open={createOpen}
-        title="新建项目"
-        description="创建后可以继续添加目标、任务，并开始记录学习。"
-        onClose={() => setCreateOpen(false)}
-        onSubmit={handleCreate}
-        submitLabel="创建项目"
-        pending={createMutation.isPending}
-        error={error}
-      >
-        <div>
-          <label htmlFor="project-name" className="mb-1.5 block text-sm font-medium text-slate-700">
-            项目名称
-          </label>
-          <input
-            id="project-name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            maxLength={120}
-            placeholder="例如：考研数学 · 基础阶段"
-            required
-            className={inputClass}
-          />
-          <p className="mt-1 text-xs text-slate-500">1–120 个字符</p>
-        </div>
-        <div>
-          <label htmlFor="project-description" className="mb-1.5 block text-sm font-medium text-slate-700">
-            描述（可选）
-          </label>
-          <textarea
-            id="project-description"
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            rows={3}
-            placeholder="这段学习要解决什么问题？"
-            className={textareaClass}
-          />
-        </div>
-      </FormModal>
+      <ProjectCreateDialog open={createOpen} onClose={() => setCreateOpen(false)} />
     </div>
   );
 }
@@ -224,6 +146,19 @@ function ProjectCard({ project, timezone }: { project: Project; timezone: string
           {project.name}
         </h2>
         <ProjectStatusBadge status={project.status} />
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <span className={`${badgeClass} bg-sky-100 text-sky-800`}>
+          {projectTypeLabels[project.projectType]}
+        </span>
+        {project.templateId ? (
+          <span className={`${badgeClass} bg-violet-100 text-violet-800`}>
+            来自模板 v{project.templateVersion ?? 1}
+          </span>
+        ) : null}
+        {project.parentProjectId ? (
+          <span className={`${badgeClass} bg-slate-100 text-slate-600`}>子项目</span>
+        ) : null}
       </div>
       <p className="mt-2 line-clamp-2 min-h-10 text-sm leading-6 text-slate-600">
         {project.description || "暂无描述"}

@@ -62,6 +62,38 @@ assert(project.response.status === 201, `POST /projects status ${project.respons
 const projectId = JSON.parse(project.text).id;
 assert(typeof projectId === "string", "project id returned");
 
+const authHeaders = { "content-type": "application/json", cookie, "x-csrf-token": csrfToken };
+
+const templates = await request("/api/v1/templates", { headers: { cookie } });
+const templatePayload = JSON.parse(templates.text);
+assert(templates.response.status === 200, `GET /templates status ${templates.response.status}: ${templates.text}`);
+assert(
+  Array.isArray(templatePayload.items) && templatePayload.items.filter((item) => item.isBuiltin).length >= 3,
+  "GET /templates returns the three built-in templates",
+);
+
+const availability = await request("/api/v1/account/availability", {
+  method: "PUT",
+  headers: authHeaders,
+  body: JSON.stringify({
+    days: Array.from({ length: 7 }, (_, weekday) => ({ weekday, minutes: 120 })),
+  }),
+});
+assert(
+  availability.response.status === 200,
+  `PUT /account/availability status ${availability.response.status}: ${availability.text}`,
+);
+assert(JSON.parse(availability.text).configured === true, "availability becomes configured");
+
+const searchQuery = encodeURIComponent("部署验收");
+const search = await request(`/api/v1/search?q=${searchQuery}`, { headers: { cookie } });
+const searchPayload = JSON.parse(search.text);
+assert(search.response.status === 200, `GET /search status ${search.response.status}: ${search.text}`);
+assert(
+  searchPayload.items.some((item) => item.entityType === "project" && item.id === projectId),
+  "GET /search finds the created project",
+);
+
 const chat = await fetch(`${base}/api/v1/projects/${projectId}/ai/chat`, {
   method: "POST",
   headers: {
@@ -86,7 +118,20 @@ assert(logout.response.status === 204, `POST /auth/logout status ${logout.respon
 
 console.log(JSON.stringify({
   base,
-  checks: ["web-root", "spa-fallback", "healthz", "unauthenticated-401", "register", "auth/me", "project-create", "ai-sse", "logout"],
+  checks: [
+    "web-root",
+    "spa-fallback",
+    "healthz",
+    "unauthenticated-401",
+    "register",
+    "auth/me",
+    "project-create",
+    "templates",
+    "availability",
+    "search",
+    "ai-sse",
+    "logout",
+  ],
   projectId,
   sseEvents: [...sse.matchAll(/^event: (.+)$/gm)].map((match) => match[1]),
   account: email,

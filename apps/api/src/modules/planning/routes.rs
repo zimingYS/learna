@@ -68,9 +68,14 @@ async fn create_plan_item(
     current_user: CurrentUser,
     ApiJson(request): ApiJson<CreatePlanItemRequest>,
 ) -> Result<(StatusCode, Json<PlanItem>), ApiError> {
-    let item = service::create_plan_item(state.pool(), current_user.user.id, request)
-        .await
-        .map_err(|error| error.into_api_error(request_id.as_str()))?;
+    let item = service::create_plan_item(
+        state.pool(),
+        current_user.user.id,
+        &current_user.user.timezone,
+        request,
+    )
+    .await
+    .map_err(|error| error.into_api_error(request_id.as_str()))?;
     Ok((StatusCode::CREATED, Json(item)))
 }
 
@@ -83,9 +88,15 @@ async fn update_plan_item(
 ) -> Result<Json<PlanItem>, ApiError> {
     let plan_item_id = parse_uuid(&plan_item_id, "planItemId")
         .map_err(|error| error.into_api_error(request_id.as_str()))?;
-    let item = service::update_plan_item(state.pool(), current_user.user.id, plan_item_id, request)
-        .await
-        .map_err(|error| error.into_api_error(request_id.as_str()))?;
+    let item = service::update_plan_item(
+        state.pool(),
+        current_user.user.id,
+        &current_user.user.timezone,
+        plan_item_id,
+        request,
+    )
+    .await
+    .map_err(|error| error.into_api_error(request_id.as_str()))?;
     Ok(Json(item))
 }
 
@@ -97,9 +108,14 @@ async fn complete_plan_item(
 ) -> Result<Json<PlanItem>, ApiError> {
     let plan_item_id = parse_uuid(&plan_item_id, "planItemId")
         .map_err(|error| error.into_api_error(request_id.as_str()))?;
-    let item = service::complete_plan_item(state.pool(), current_user.user.id, plan_item_id)
-        .await
-        .map_err(|error| error.into_api_error(request_id.as_str()))?;
+    let item = service::complete_plan_item(
+        state.pool(),
+        current_user.user.id,
+        &current_user.user.timezone,
+        plan_item_id,
+    )
+    .await
+    .map_err(|error| error.into_api_error(request_id.as_str()))?;
     Ok(Json(item))
 }
 

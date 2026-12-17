@@ -324,7 +324,7 @@ export function RecordEditorPage() {
         description={
           isEdit && record
             ? `这条记录属于 ${record.learnedOn} 学习日。修改会整体替换本次记录的所有条目，原学习日不变。`
-            : "一次记录可以同时推进多个项目；学习日由服务端在保存时按账户时区 04:00 计算，V0.1 不支持补记。"
+            : "一次记录可以同时推进多个项目；学习日由服务端在保存时按账户时区 04:00 计算，当前版本不支持补记。"
         }
         actions={
           <button type="button" onClick={handleBack} className={secondaryButtonClass}>

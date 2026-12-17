@@ -1,8 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../../features/auth/AuthProvider";
 import { COMMON_TIMEZONES } from "../../features/auth/timezone";
+import { AvailabilitySection } from "../../features/availability/AvailabilitySection";
+import { TagManager } from "../../features/tags/TagManager";
 import { errorMessage } from "../../shared/lib/errors";
 import { PageHeader } from "../../shared/ui/PageHeader";
 import { Alert } from "../../shared/ui/states";
@@ -17,6 +19,7 @@ import {
 export function SettingsPage() {
   const { user, currentLearningDate, updateAccount, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [displayName, setDisplayName] = useState(user?.displayName ?? "");
   const [timezone, setTimezone] = useState(user?.timezone ?? "Asia/Shanghai");
   const [pending, setPending] = useState(false);
@@ -29,6 +32,16 @@ export function SettingsPage() {
       setTimezone(user.timezone);
     }
   }, [user]);
+
+  useEffect(() => {
+    if (location.hash !== "#tags") {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      document.getElementById("tags")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [location.hash]);
 
   if (!user) {
     return null;
@@ -87,7 +100,7 @@ export function SettingsPage() {
               邮箱
             </label>
             <input value={user.email} readOnly disabled className={inputClass} />
-            <p className="mt-1.5 text-xs text-slate-500">V0.1 不支持修改邮箱。</p>
+            <p className="mt-1.5 text-xs text-slate-500">当前版本不支持修改邮箱。</p>
           </div>
 
           <div>
@@ -130,6 +143,10 @@ export function SettingsPage() {
           </button>
         </form>
       </section>
+
+      <AvailabilitySection />
+
+      <TagManager />
 
       <section className="max-w-2xl rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="text-base font-semibold text-slate-950">登录会话</h2>

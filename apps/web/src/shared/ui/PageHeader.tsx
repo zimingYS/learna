@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 export function PageHeader({
-  eyebrow = "Learna V0.1",
+  eyebrow = "Learna V0.2",
   title,
   description,
   actions,

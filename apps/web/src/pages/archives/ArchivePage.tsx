@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { useAuth } from "../../features/auth/AuthProvider";
 import { getArchive } from "../../features/records/api";
+import { EntityTags } from "../../features/tags/EntityTags";
 import { addDays, formatMinutes, formatTime } from "../../shared/lib/date";
 import { errorMessage } from "../../shared/lib/errors";
 import { PageHeader } from "../../shared/ui/PageHeader";
@@ -184,6 +185,14 @@ export function ArchivePage() {
                             <span aria-hidden="true">·</span>
                             <span>{entry.minutes} 分钟</span>
                             {entry.aiExcluded ? <AiExcludedBadge /> : null}
+                          </div>
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-medium text-slate-500">标签</span>
+                            <EntityTags
+                              entityType="record_entry"
+                              entityId={entry.id}
+                              projectId={section.project.id}
+                            />
                           </div>
                         </div>
                         <Link

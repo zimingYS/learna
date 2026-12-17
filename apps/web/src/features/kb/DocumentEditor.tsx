@@ -14,6 +14,7 @@ import {
   selectClass,
   textareaClass,
 } from "../../shared/ui/styles";
+import { EntityTags } from "../tags/EntityTags";
 import type { KbDocument, KbFolder } from "./api";
 import { folderOptions } from "./tree";
 
@@ -138,6 +139,15 @@ export function DocumentEditor({
       />
 
       {localError || saveError ? <Alert tone="error">{localError ?? saveError}</Alert> : null}
+
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+        <span className="text-xs font-medium text-slate-500">文档标签</span>
+        <EntityTags
+          entityType="kb_document"
+          entityId={document.id}
+          projectId={document.projectId}
+        />
+      </div>
 
       <section className={`${cardClass} space-y-4`}>
         <div>

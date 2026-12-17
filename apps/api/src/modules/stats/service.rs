@@ -2,15 +2,15 @@ use chrono::{Duration, NaiveDate, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::modules::projects::{self, GoalProgress};
+use crate::modules::projects;
 use crate::shared::clock::{learning_date_in_timezone, week_start_monday};
 use crate::shared::error::ServiceError;
 
 use super::model::{
-    GoalSummary, OverviewStats, PeriodStats, PlanCompletion, ProjectMinutes, ProjectPeriodStats,
-    ProjectStats,
+    EstimateVariance, GoalSummary, OverviewStats, PeriodStats, PlanAdjustment, PlanCompletion,
+    ProjectMinutes, ProjectPeriodStats, ProjectStats,
 };
-use super::repo::{self, PlanCountsRow};
+use super::repo::{self, EstimateVarianceRow, PlanAdjustmentRow, PlanCountsRow};
 
 fn completion_from_counts(counts: PlanCountsRow) -> PlanCompletion {
     let percent = if counts.planned == 0 {
@@ -25,9 +25,33 @@ fn completion_from_counts(counts: PlanCountsRow) -> PlanCompletion {
     }
 }
 
+fn plan_adjustment_from_counts(counts: PlanAdjustmentRow) -> PlanAdjustment {
+    let percent = if counts.planned == 0 {
+        None
+    } else {
+        Some(((counts.adjusted as f64 * 100.0 / counts.planned as f64) * 10.0).round() / 10.0)
+    };
+    PlanAdjustment {
+        adjusted: counts.adjusted,
+        planned: counts.planned,
+        percent,
+    }
+}
+
+fn estimate_variance_from_row(row: EstimateVarianceRow) -> EstimateVariance {
+    EstimateVariance {
+        sample_count: row.sample_count,
+        median_ratio: row
+            .median_ratio
+            .filter(|_| row.sample_count > 0)
+            .map(|ratio| (ratio * 100.0).round() / 100.0),
+    }
+}
+
 async fn overview_period(
     pool: &PgPool,
     user_id: Uuid,
+    timezone: &str,
     from: NaiveDate,
     to: NaiveDate,
 ) -> Result<PeriodStats, ServiceError> {
@@ -43,6 +67,11 @@ async fn overview_period(
         .collect();
     let plan_completion =
         completion_from_counts(repo::plan_completion(pool, user_id, from, to).await?);
+    let plan_adjustment =
+        plan_adjustment_from_counts(repo::plan_adjustment(pool, user_id, from, to).await?);
+    let estimate_variance = estimate_variance_from_row(
+        repo::estimate_variance(pool, user_id, timezone, from, to).await?,
+    );
 
     Ok(PeriodStats {
         from,
@@ -50,6 +79,8 @@ async fn overview_period(
         total_minutes,
         by_project,
         plan_completion,
+        plan_adjustment,
+        estimate_variance,
     })
 }
 
@@ -57,6 +88,7 @@ async fn project_period(
     pool: &PgPool,
     user_id: Uuid,
     project_id: Uuid,
+    timezone: &str,
     from: NaiveDate,
     to: NaiveDate,
 ) -> Result<ProjectPeriodStats, ServiceError> {
@@ -64,12 +96,20 @@ async fn project_period(
     let plan_completion = completion_from_counts(
         repo::project_plan_completion(pool, user_id, project_id, from, to).await?,
     );
+    let plan_adjustment = plan_adjustment_from_counts(
+        repo::project_plan_adjustment(pool, user_id, project_id, from, to).await?,
+    );
+    let estimate_variance = estimate_variance_from_row(
+        repo::project_estimate_variance(pool, user_id, project_id, timezone, from, to).await?,
+    );
 
     Ok(ProjectPeriodStats {
         from,
         to,
         total_minutes,
         plan_completion,
+        plan_adjustment,
+        estimate_variance,
     })
 }
 
@@ -85,11 +125,11 @@ pub async fn overview(
     let last30_from = current_date - Duration::days(29);
     let active7_from = current_date - Duration::days(6);
 
-    let week = overview_period(pool, user_id, week_from, current_date).await?;
-    let last30_days = overview_period(pool, user_id, last30_from, current_date).await?;
+    let week = overview_period(pool, user_id, timezone, week_from, current_date).await?;
+    let last30_days = overview_period(pool, user_id, timezone, last30_from, current_date).await?;
     let active_days7 = repo::active_days(pool, user_id, active7_from, current_date).await?;
 
-    let goals = repo::goals_overview(pool, user_id)
+    let goals = projects::list_goal_overviews(pool, user_id)
         .await?
         .into_iter()
         .map(|row| GoalSummary {
@@ -97,11 +137,7 @@ pub async fn overview(
             project_name: row.project_name,
             goal_id: row.goal_id,
             title: row.title,
-            progress: GoalProgress {
-                percent: row.percent,
-                done: row.done,
-                total: row.total,
-            },
+            progress: row.progress,
         })
         .collect();
 
@@ -135,8 +171,16 @@ pub async fn project_stats(
     let last30_from = current_date - Duration::days(29);
     let active7_from = current_date - Duration::days(6);
 
-    let week = project_period(pool, user_id, project_id, week_from, current_date).await?;
-    let last30_days = project_period(pool, user_id, project_id, last30_from, current_date).await?;
+    let week = project_period(pool, user_id, project_id, timezone, week_from, current_date).await?;
+    let last30_days = project_period(
+        pool,
+        user_id,
+        project_id,
+        timezone,
+        last30_from,
+        current_date,
+    )
+    .await?;
     let active_days7 =
         repo::project_active_days(pool, user_id, project_id, active7_from, current_date).await?;
 
@@ -173,5 +217,40 @@ mod tests {
             planned: 3,
         });
         assert_eq!(rounded.percent, Some(67));
+    }
+
+    #[test]
+    fn computes_plan_adjustment_rates() {
+        assert_eq!(
+            plan_adjustment_from_counts(PlanAdjustmentRow {
+                adjusted: 0,
+                planned: 0
+            })
+            .percent,
+            None
+        );
+        let third = plan_adjustment_from_counts(PlanAdjustmentRow {
+            adjusted: 1,
+            planned: 3,
+        });
+        assert_eq!(third.percent, Some(33.3));
+        assert_eq!(third.adjusted, 1);
+        assert_eq!(third.planned, 3);
+    }
+
+    #[test]
+    fn computes_estimate_variance_from_median() {
+        let variance = estimate_variance_from_row(EstimateVarianceRow {
+            sample_count: 2,
+            median_ratio: Some(1.234),
+        });
+        assert_eq!(variance.median_ratio, Some(1.23));
+        assert_eq!(variance.sample_count, 2);
+
+        let empty = estimate_variance_from_row(EstimateVarianceRow {
+            sample_count: 0,
+            median_ratio: Some(1.0),
+        });
+        assert_eq!(empty.median_ratio, None);
     }
 }

@@ -11,6 +11,8 @@ interface NavigationItem {
 const navigationItems: NavigationItem[] = [
   { to: "/", label: "首页", end: true },
   { to: "/projects", label: "项目" },
+  { to: "/templates", label: "模板" },
+  { to: "/search", label: "搜索" },
   { to: "/stats", label: "统计" },
   { to: "/settings", label: "设置" },
 ];
@@ -43,7 +45,7 @@ export function AppLayout() {
             <span className="block text-base font-semibold tracking-tight">
               Learna
             </span>
-            <span className="block text-xs text-slate-500">V0.1 · 个人学习闭环</span>
+            <span className="block text-xs text-slate-500">V0.2 · 规划与组织</span>
           </span>
         </Link>
 
@@ -91,7 +93,7 @@ export function AppLayout() {
       </div>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 gap-1 border-t border-slate-200 bg-white px-2 py-2 md:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-6 gap-0.5 border-t border-slate-200 bg-white px-1 py-2 md:hidden"
         aria-label="主导航"
       >
         {navigationItems.map((item) => (
@@ -100,7 +102,7 @@ export function AppLayout() {
             to={item.to}
             end={item.end}
             className={({ isActive }) =>
-              `${navItemClass(isActive)} justify-center px-2 py-2 text-center`
+              `${navItemClass(isActive)} justify-center px-1 py-2 text-center text-[11px]`
             }
           >
             {item.label}

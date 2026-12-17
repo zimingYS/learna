@@ -162,6 +162,10 @@ impl ApiError {
         )
     }
 
+    pub fn forbidden(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::FORBIDDEN, "forbidden", message)
+    }
+
     pub fn with_details(mut self, details: Vec<FieldError>) -> Self {
         self.details = Some(details);
         self
@@ -243,6 +247,10 @@ pub enum ServiceError {
     AiProviderError(String),
     #[error("AI parse failed: {0}")]
     AiParseFailed(String),
+    #[error("forbidden: {0}")]
+    Forbidden(String),
+    #[error("conflict ({code}): {message}")]
+    Conflict { code: &'static str, message: String },
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
     #[error("internal error: {message}")]
@@ -256,6 +264,17 @@ impl ServiceError {
 
     pub fn internal(message: impl Into<String>) -> Self {
         Self::Internal {
+            message: message.into(),
+        }
+    }
+
+    pub fn forbidden(message: impl Into<String>) -> Self {
+        Self::Forbidden(message.into())
+    }
+
+    pub fn conflict(code: &'static str, message: impl Into<String>) -> Self {
+        Self::Conflict {
+            code,
             message: message.into(),
         }
     }
@@ -283,6 +302,10 @@ impl ServiceError {
             Self::AiParseFailed(message) => {
                 tracing::error!(%message, "AI parse response was invalid");
                 ApiError::ai_parse_failed().with_request_id(request_id)
+            }
+            Self::Forbidden(message) => ApiError::forbidden(message).with_request_id(request_id),
+            Self::Conflict { code, message } => {
+                ApiError::new(StatusCode::CONFLICT, code, message).with_request_id(request_id)
             }
             Self::Database(error) => {
                 tracing::error!(%error, "database error in service");

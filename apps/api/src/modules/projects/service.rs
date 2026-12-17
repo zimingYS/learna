@@ -1,385 +1,283 @@
+use std::collections::{HashMap, HashSet};
+
 use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::shared::error::ServiceError;
-use crate::shared::id::new_id;
 
-use super::model::{
-    CreateGoalRequest, CreateProjectRequest, CreateTaskRequest, Goal, GoalProgress, Project,
-    ProjectDetail, ProjectRef, Task, UpdateGoalRequest, UpdateProjectRequest, UpdateTaskRequest,
+use super::model::{GoalOverview, ProjectRef, Task};
+use super::repo;
+use super::validation as v;
+
+mod build;
+mod goal;
+mod project;
+mod stage;
+mod task;
+
+pub use goal::{
+    complete_goal, create_checklist_item, create_checkpoint, create_exam_attempt, create_goal,
+    delete_checklist_item, delete_checkpoint, delete_exam_attempt, reopen_goal,
+    update_checklist_item, update_checkpoint, update_goal,
 };
-use super::repo::{self, GoalWithProgressRow};
+pub use project::{create_project, get_project_detail, list_projects, update_project};
+pub use stage::{create_stage, update_stage};
+pub use task::{create_task, split_task, update_task};
 
-const PROJECT_STATUSES: [&str; 4] = ["active", "paused", "completed", "archived"];
-const GOAL_MODES: [&str; 2] = ["task_count", "manual_percent"];
-
-fn required_text(
-    raw: Option<&str>,
-    field: &str,
-    label: &str,
-    max_chars: usize,
-) -> Result<String, ServiceError> {
-    let value = raw.map(str::trim).unwrap_or("");
-    if value.is_empty() {
-        return Err(ServiceError::validation(field, format!("{label}不能为空")));
-    }
-    if value.chars().count() > max_chars {
+pub(super) fn validate_project_parent(
+    snapshot: &build::Snapshot,
+    project_id: Option<Uuid>,
+    parent_project_id: Option<Uuid>,
+) -> Result<(), ServiceError> {
+    let Some(parent_id) = parent_project_id else {
+        return Ok(());
+    };
+    if let Some(project_id) = project_id
+        && parent_id == project_id
+    {
         return Err(ServiceError::validation(
-            field,
-            format!("{label}不能超过 {max_chars} 个字符"),
+            "parentProjectId",
+            "项目不能作为自己的父项目",
         ));
     }
-    Ok(value.to_owned())
-}
-
-fn validate_project_status(raw: &str) -> Result<&'static str, ServiceError> {
-    let value = raw.trim();
-    PROJECT_STATUSES
-        .into_iter()
-        .find(|candidate| *candidate == value)
-        .ok_or_else(|| {
-            ServiceError::validation(
-                "status",
-                "项目状态必须为 active、paused、completed 或 archived",
-            )
-        })
-}
-
-fn validate_goal_mode(raw: &str) -> Result<&'static str, ServiceError> {
-    let value = raw.trim();
-    GOAL_MODES
-        .into_iter()
-        .find(|candidate| *candidate == value)
-        .ok_or_else(|| {
-            ServiceError::validation(
-                "progressMode",
-                "目标进度模式必须为 task_count 或 manual_percent",
-            )
-        })
-}
-
-fn validate_manual_percent(value: i16) -> Result<i16, ServiceError> {
-    if (0..=100).contains(&value) {
-        Ok(value)
-    } else {
-        Err(ServiceError::validation(
-            "manualPercent",
-            "manualPercent 需为 0–100 的整数",
-        ))
+    if !snapshot
+        .projects
+        .iter()
+        .any(|project| project.id == parent_id)
+    {
+        return Err(ServiceError::validation("parentProjectId", "父项目不存在"));
     }
-}
-
-fn goal_from_row(row: GoalWithProgressRow) -> Goal {
-    Goal {
-        id: row.id,
-        project_id: row.project_id,
-        title: row.title,
-        description: row.description,
-        progress_mode: row.progress_mode,
-        manual_percent: row.manual_percent,
-        progress: GoalProgress {
-            percent: row.percent,
-            done: row.done,
-            total: row.total,
-        },
-        created_at: row.created_at,
-        updated_at: row.updated_at,
-    }
-}
-
-async fn ensure_goal_in_project(
-    pool: &PgPool,
-    user_id: Uuid,
-    goal_id: Uuid,
-    project_id: Uuid,
-) -> Result<(), ServiceError> {
-    let goal = repo::find_goal_base(pool, user_id, goal_id)
-        .await?
-        .ok_or(ServiceError::NotFound)?;
-    if goal.project_id != project_id {
-        return Err(ServiceError::validation("goalId", "目标不属于该项目"));
+    let mut seen = HashSet::new();
+    let mut cursor = Some(parent_id);
+    while let Some(id) = cursor {
+        if Some(id) == project_id {
+            return Err(ServiceError::validation(
+                "parentProjectId",
+                "父项目不能是当前项目的子项目",
+            ));
+        }
+        if !seen.insert(id) {
+            return Err(ServiceError::validation(
+                "parentProjectId",
+                "项目层级存在循环",
+            ));
+        }
+        cursor = snapshot
+            .projects
+            .iter()
+            .find(|project| project.id == id)
+            .and_then(|project| project.parent_project_id);
     }
     Ok(())
 }
 
-pub async fn list_projects(
-    pool: &PgPool,
-    user_id: Uuid,
-    status: Option<&str>,
-) -> Result<Vec<Project>, ServiceError> {
-    let status = match status {
-        Some(raw) => Some(validate_project_status(raw)?),
-        None => None,
-    };
-    Ok(repo::list_projects(pool, user_id, status).await?)
-}
-
-pub async fn create_project(
-    pool: &PgPool,
-    user_id: Uuid,
-    request: CreateProjectRequest,
-) -> Result<Project, ServiceError> {
-    let name = required_text(request.name.as_deref(), "name", "项目名称", 120)?;
-    let description = request.description.unwrap_or_default();
-    let now = Utc::now();
-    let id = new_id();
-
-    Ok(repo::insert_project(pool, user_id, id, &name, &description, now).await?)
-}
-
-pub async fn get_project_detail(
-    pool: &PgPool,
-    user_id: Uuid,
+pub(super) fn validate_goal_position(
+    snapshot: &build::Snapshot,
+    goal_id: Option<Uuid>,
     project_id: Uuid,
-) -> Result<ProjectDetail, ServiceError> {
-    let project = repo::find_project(pool, user_id, project_id)
-        .await?
-        .ok_or(ServiceError::NotFound)?;
-    let goals = repo::list_goals_with_progress(pool, user_id, project_id)
-        .await?
-        .into_iter()
-        .map(goal_from_row)
-        .collect();
-    let tasks = repo::list_tasks(pool, user_id, project_id).await?;
-
-    Ok(ProjectDetail {
-        project,
-        goals,
-        tasks,
-    })
-}
-
-pub async fn update_project(
-    pool: &PgPool,
-    user_id: Uuid,
-    project_id: Uuid,
-    request: UpdateProjectRequest,
-) -> Result<Project, ServiceError> {
-    let current = repo::find_project(pool, user_id, project_id)
-        .await?
-        .ok_or(ServiceError::NotFound)?;
-    let name = match request.name {
-        Some(raw) => required_text(Some(&raw), "name", "项目名称", 120)?,
-        None => current.name,
-    };
-    let description = request.description.unwrap_or(current.description);
-    let status = match request.status.as_deref() {
-        Some(raw) => validate_project_status(raw)?.to_owned(),
-        None => current.status,
-    };
-    let ai_excluded = request.ai_excluded.unwrap_or(current.ai_excluded);
-
-    let updated = repo::update_project(
-        pool,
-        user_id,
-        project_id,
-        &name,
-        &description,
-        &status,
-        ai_excluded,
-        Utc::now(),
-    )
-    .await?
-    .ok_or(ServiceError::NotFound)?;
-
-    Ok(updated)
-}
-
-pub async fn create_goal(
-    pool: &PgPool,
-    user_id: Uuid,
-    project_id: Uuid,
-    request: CreateGoalRequest,
-) -> Result<Goal, ServiceError> {
-    repo::find_project(pool, user_id, project_id)
-        .await?
-        .ok_or(ServiceError::NotFound)?;
-
-    let title = required_text(request.title.as_deref(), "title", "目标标题", 200)?;
-    let description = request.description.unwrap_or_default();
-    let progress_mode = match request.progress_mode.as_deref() {
-        Some(raw) => validate_goal_mode(raw)?,
-        None => "task_count",
-    };
-    let manual_percent = if progress_mode == "manual_percent" {
-        let value = request.manual_percent.ok_or_else(|| {
-            ServiceError::validation("manualPercent", "手动进度模式需要提供 manualPercent")
-        })?;
-        Some(validate_manual_percent(value)?)
-    } else {
-        if request.manual_percent.is_some() {
+    parent_goal_id: Option<Uuid>,
+    stage_id: Option<Uuid>,
+) -> Result<(), ServiceError> {
+    if parent_goal_id.is_some() && stage_id.is_some() {
+        return Err(ServiceError::validation(
+            "parentGoalId",
+            "目标不能同时属于父目标和阶段",
+        ));
+    }
+    if let Some(parent_id) = parent_goal_id {
+        if Some(parent_id) == goal_id {
             return Err(ServiceError::validation(
-                "manualPercent",
-                "任务计数进度模式下不能设置 manualPercent",
+                "parentGoalId",
+                "目标不能作为自己的父目标",
             ));
         }
-        None
-    };
-
-    let now = Utc::now();
-    let id = new_id();
-    repo::insert_goal(
-        pool,
-        user_id,
-        id,
-        project_id,
-        &title,
-        &description,
-        progress_mode,
-        manual_percent,
-        now,
-    )
-    .await?;
-
-    let row = repo::find_goal_with_progress(pool, user_id, id)
-        .await?
-        .ok_or_else(|| ServiceError::internal("goal was not persisted"))?;
-    Ok(goal_from_row(row))
+        let parent = snapshot
+            .goals
+            .iter()
+            .find(|goal| goal.id == parent_id)
+            .ok_or_else(|| ServiceError::validation("parentGoalId", "父目标不存在"))?;
+        if parent.project_id != project_id {
+            return Err(ServiceError::validation(
+                "parentGoalId",
+                "父目标必须属于同一项目",
+            ));
+        }
+        let mut seen = HashSet::new();
+        let mut cursor = Some(parent_id);
+        while let Some(id) = cursor {
+            if Some(id) == goal_id {
+                return Err(ServiceError::validation(
+                    "parentGoalId",
+                    "父目标不能是当前目标的子目标",
+                ));
+            }
+            if !seen.insert(id) {
+                return Err(ServiceError::validation("parentGoalId", "目标层级存在循环"));
+            }
+            cursor = snapshot
+                .goals
+                .iter()
+                .find(|goal| goal.id == id)
+                .and_then(|goal| goal.parent_goal_id);
+        }
+    }
+    if let Some(stage_id) = stage_id {
+        let stage = snapshot
+            .stages
+            .iter()
+            .find(|stage| stage.id == stage_id)
+            .ok_or_else(|| ServiceError::validation("stageId", "阶段不存在"))?;
+        if stage.project_id != project_id {
+            return Err(ServiceError::validation("stageId", "阶段必须属于同一项目"));
+        }
+    }
+    Ok(())
 }
 
-pub async fn update_goal(
+pub(super) fn validate_task_dependencies(
+    snapshot: &build::Snapshot,
+    task_id: Option<Uuid>,
+    project_id: Uuid,
+    requested: &[Uuid],
+) -> Result<Vec<Uuid>, ServiceError> {
+    let mut seen = HashSet::new();
+    for depends_on_id in requested {
+        if Some(*depends_on_id) == task_id {
+            return Err(ServiceError::validation(
+                "dependsOnTaskIds",
+                "任务不能依赖自己",
+            ));
+        }
+        if !seen.insert(*depends_on_id) {
+            return Err(ServiceError::validation(
+                "dependsOnTaskIds",
+                "依赖任务不能重复",
+            ));
+        }
+        let dependency = snapshot
+            .tasks
+            .iter()
+            .find(|task| task.id == *depends_on_id)
+            .ok_or_else(|| ServiceError::validation("dependsOnTaskIds", "依赖任务不存在"))?;
+        if dependency.project_id != project_id {
+            return Err(ServiceError::validation(
+                "dependsOnTaskIds",
+                "任务只能依赖同一项目中的任务",
+            ));
+        }
+    }
+
+    let Some(task_id) = task_id else {
+        return Ok(requested.to_vec());
+    };
+
+    let mut adjacency: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+    for dependency in &snapshot.dependencies {
+        if dependency.task_id == task_id {
+            continue;
+        }
+        adjacency
+            .entry(dependency.task_id)
+            .or_default()
+            .push(dependency.depends_on_task_id);
+    }
+    adjacency.insert(task_id, requested.to_vec());
+
+    let mut status: HashMap<Uuid, u8> = HashMap::new();
+    for start in snapshot
+        .tasks
+        .iter()
+        .map(|task| task.id)
+        .chain(std::iter::once(task_id))
+    {
+        if contains_cycle(start, &adjacency, &mut status) {
+            return Err(ServiceError::validation(
+                "dependsOnTaskIds",
+                "任务依赖不能形成循环",
+            ));
+        }
+    }
+
+    Ok(requested.to_vec())
+}
+
+fn contains_cycle(
+    node: Uuid,
+    adjacency: &HashMap<Uuid, Vec<Uuid>>,
+    status: &mut HashMap<Uuid, u8>,
+) -> bool {
+    match status.get(&node).copied() {
+        Some(1) => return true,
+        Some(2) => return false,
+        _ => {}
+    }
+    status.insert(node, 1);
+    if let Some(next) = adjacency.get(&node) {
+        for dependency in next {
+            if contains_cycle(*dependency, adjacency, status) {
+                return true;
+            }
+        }
+    }
+    status.insert(node, 2);
+    false
+}
+
+pub(super) async fn require_project(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<repo::ProjectRow, ServiceError> {
+    repo::find_project(pool, user_id, project_id)
+        .await?
+        .ok_or(ServiceError::NotFound)
+}
+
+pub(super) async fn require_goal(
     pool: &PgPool,
     user_id: Uuid,
     goal_id: Uuid,
-    request: UpdateGoalRequest,
-) -> Result<Goal, ServiceError> {
-    let current = repo::find_goal_base(pool, user_id, goal_id)
+) -> Result<repo::GoalRow, ServiceError> {
+    repo::find_goal(pool, user_id, goal_id)
         .await?
-        .ok_or(ServiceError::NotFound)?;
-
-    let title = match request.title {
-        Some(raw) => required_text(Some(&raw), "title", "目标标题", 200)?,
-        None => current.title,
-    };
-    let description = request.description.unwrap_or(current.description);
-    let progress_mode = match request.progress_mode.as_deref() {
-        Some(raw) => validate_goal_mode(raw)?,
-        None => validate_goal_mode(&current.progress_mode)?,
-    };
-
-    let manual_percent = if progress_mode == "task_count" {
-        if request.manual_percent.is_some() {
-            return Err(ServiceError::validation(
-                "manualPercent",
-                "任务计数进度模式下不能设置 manualPercent",
-            ));
-        }
-        None
-    } else {
-        match request.manual_percent {
-            Some(value) => Some(validate_manual_percent(value)?),
-            None if current.progress_mode == "manual_percent" => {
-                Some(current.manual_percent.ok_or_else(|| {
-                    ServiceError::internal("manual goal is missing manual_percent")
-                })?)
-            }
-            None => {
-                return Err(ServiceError::validation(
-                    "manualPercent",
-                    "手动进度模式需要提供 manualPercent",
-                ));
-            }
-        }
-    };
-
-    let updated = repo::update_goal(
-        pool,
-        user_id,
-        goal_id,
-        &title,
-        &description,
-        progress_mode,
-        manual_percent,
-        Utc::now(),
-    )
-    .await?;
-    if !updated {
-        return Err(ServiceError::NotFound);
-    }
-
-    let row = repo::find_goal_with_progress(pool, user_id, goal_id)
-        .await?
-        .ok_or(ServiceError::NotFound)?;
-    Ok(goal_from_row(row))
+        .ok_or(ServiceError::NotFound)
 }
 
-pub async fn create_task(
-    pool: &PgPool,
-    user_id: Uuid,
-    project_id: Uuid,
-    request: CreateTaskRequest,
-) -> Result<Task, ServiceError> {
-    repo::find_project(pool, user_id, project_id)
-        .await?
-        .ok_or(ServiceError::NotFound)?;
-
-    let title = required_text(request.title.as_deref(), "title", "任务标题", 200)?;
-    let notes = request.notes.unwrap_or_default();
-    if let Some(goal_id) = request.goal_id {
-        ensure_goal_in_project(pool, user_id, goal_id, project_id).await?;
-    }
-
-    let now = Utc::now();
-    let id = new_id();
-    Ok(repo::insert_task(
-        pool,
-        user_id,
-        id,
-        project_id,
-        request.goal_id,
-        &title,
-        &notes,
-        now,
-    )
-    .await?)
+pub(super) fn validate_project_name(raw: Option<&str>) -> Result<String, ServiceError> {
+    v::required_text(raw, "name", "项目名称", 120)
 }
 
-pub async fn update_task(
-    pool: &PgPool,
-    user_id: Uuid,
-    task_id: Uuid,
-    request: UpdateTaskRequest,
-) -> Result<Task, ServiceError> {
-    let current = repo::find_task(pool, user_id, task_id)
-        .await?
-        .ok_or(ServiceError::NotFound)?;
-
-    let title = match request.title {
-        Some(raw) => required_text(Some(&raw), "title", "任务标题", 200)?,
-        None => current.title,
-    };
-    let notes = request.notes.unwrap_or(current.notes);
-    let goal_id = match request.goal_id {
-        Some(Some(goal_id)) => {
-            ensure_goal_in_project(pool, user_id, goal_id, current.project_id).await?;
-            Some(goal_id)
-        }
-        Some(None) => None,
-        None => current.goal_id,
-    };
-
-    let updated = repo::update_task(pool, user_id, task_id, goal_id, &title, &notes, Utc::now())
-        .await?
-        .ok_or(ServiceError::NotFound)?;
-
-    Ok(updated)
+pub(super) fn validate_project_description(raw: Option<&str>) -> Result<String, ServiceError> {
+    v::optional_text(raw, "description", "项目描述", 5000)
 }
 
+/// Build a public task by id, enriching it with dependencies, focus minutes and
+/// inherited priority. Returns `None` when the task does not exist for this user.
 pub async fn fetch_task(
     pool: &PgPool,
     user_id: Uuid,
     task_id: Uuid,
-) -> Result<Option<Task>, sqlx::Error> {
-    repo::find_task(pool, user_id, task_id).await
+) -> Result<Option<Task>, ServiceError> {
+    let snapshot = build::Snapshot::load(pool, user_id).await?;
+    Ok(build::build_task(&snapshot, task_id))
+}
+
+pub async fn list_goal_overviews(
+    pool: &PgPool,
+    user_id: Uuid,
+) -> Result<Vec<GoalOverview>, ServiceError> {
+    let snapshot = build::Snapshot::load(pool, user_id).await?;
+    Ok(build::build_goal_overviews(&snapshot))
 }
 
 pub async fn fetch_project_ref(
     pool: &PgPool,
     user_id: Uuid,
     project_id: Uuid,
-) -> Result<Option<ProjectRef>, sqlx::Error> {
-    repo::find_project_ref(pool, user_id, project_id).await
+) -> Result<Option<ProjectRef>, ServiceError> {
+    let snapshot = build::Snapshot::load(pool, user_id).await?;
+    Ok(build::build_project_ref(&snapshot, project_id))
 }
 
 pub async fn complete_task_in_tx(
@@ -389,30 +287,4 @@ pub async fn complete_task_in_tx(
     completed_at: DateTime<Utc>,
 ) -> Result<bool, sqlx::Error> {
     repo::complete_task_in_tx(connection, user_id, task_id, completed_at).await
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn validates_project_status_and_goal_mode() {
-        assert_eq!(validate_project_status("active").unwrap(), "active");
-        assert_eq!(validate_project_status("paused").unwrap(), "paused");
-        assert!(validate_project_status("deleted").is_err());
-        assert_eq!(validate_goal_mode("task_count").unwrap(), "task_count");
-        assert!(validate_goal_mode("automatic").is_err());
-    }
-
-    #[test]
-    fn validates_required_text_and_manual_percent() {
-        assert_eq!(
-            required_text(Some("  项目  "), "name", "项目名称", 120).unwrap(),
-            "项目"
-        );
-        assert!(required_text(Some("   "), "name", "项目名称", 120).is_err());
-        assert_eq!(validate_manual_percent(0).unwrap(), 0);
-        assert_eq!(validate_manual_percent(100).unwrap(), 100);
-        assert!(validate_manual_percent(101).is_err());
-    }
 }

@@ -1,20 +1,30 @@
-use chrono::{NaiveDate, Utc};
+use chrono::{Datelike, NaiveDate, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::modules::availability;
 use crate::modules::projects::{self, ProjectRef, Task};
 use crate::shared::clock::current_learning_date;
 use crate::shared::error::{ServiceError, is_unique_violation};
 use crate::shared::id::new_id;
 use crate::shared::parse::parse_learning_date;
 
-use super::model::{CreatePlanItemRequest, PlanItem, PlanResponse, UpdatePlanItemRequest};
+use super::model::{
+    CreatePlanItemRequest, PlanCapacity, PlanItem, PlanResponse, UpdatePlanItemRequest,
+};
 use super::repo::{self, PlanItemRow};
+
+fn current_date(timezone: &str) -> Result<NaiveDate, ServiceError> {
+    let current = current_learning_date(timezone, Utc::now())
+        .map_err(|error| ServiceError::internal(error.to_string()))?;
+    parse_learning_date(&current, "date")
+}
 
 async fn expand_plan_item(
     pool: &PgPool,
     user_id: Uuid,
     row: PlanItemRow,
+    current_date: NaiveDate,
 ) -> Result<PlanItem, ServiceError> {
     let task: Task = projects::fetch_task(pool, user_id, row.task_id)
         .await?
@@ -22,12 +32,15 @@ async fn expand_plan_item(
     let project: ProjectRef = projects::fetch_project_ref(pool, user_id, task.project_id)
         .await?
         .ok_or_else(|| ServiceError::internal("task references a missing project"))?;
+    let dependencies_met = repo::task_dependencies_met(pool, user_id, row.task_id).await?;
 
     Ok(PlanItem {
         id: row.id,
         planned_for: row.planned_for,
-        status: row.status,
+        status: row.status.clone(),
         completed_at: row.completed_at,
+        overdue: row.status == "planned" && row.planned_for < current_date,
+        dependencies_met,
         task,
         project,
         created_at: row.created_at,
@@ -42,13 +55,10 @@ pub async fn get_plan(
     date: Option<&str>,
     project_id: Option<Uuid>,
 ) -> Result<PlanResponse, ServiceError> {
+    let today = current_date(timezone)?;
     let date: NaiveDate = match date {
         Some(raw) => parse_learning_date(raw, "date")?,
-        None => {
-            let current = current_learning_date(timezone, Utc::now())
-                .map_err(|error| ServiceError::internal(error.to_string()))?;
-            parse_learning_date(&current, "date")?
-        }
+        None => today,
     };
 
     if let Some(project_id) = project_id
@@ -62,18 +72,47 @@ pub async fn get_plan(
     let rows = repo::list_plan_items_for_date(pool, user_id, date).await?;
     let mut items = Vec::with_capacity(rows.len());
     for row in rows {
-        let item = expand_plan_item(pool, user_id, row).await?;
+        let item = expand_plan_item(pool, user_id, row, today).await?;
         if project_id.is_none_or(|wanted| item.project.id == wanted) {
             items.push(item);
         }
     }
 
-    Ok(PlanResponse { date, items })
+    let overdue_rows = repo::list_overdue_planned(pool, user_id, today).await?;
+    let mut overdue_items = Vec::with_capacity(overdue_rows.len());
+    for row in overdue_rows {
+        let item = expand_plan_item(pool, user_id, row, today).await?;
+        if project_id.is_none_or(|wanted| item.project.id == wanted) {
+            overdue_items.push(item);
+        }
+    }
+
+    let weekday = date.weekday().num_days_from_monday() as i16;
+    let available = availability::capacity_minutes(pool, user_id, weekday).await?;
+    let configured = available.is_some();
+    let available_minutes = i32::from(available.unwrap_or(0));
+    let planned_minutes = repo::planned_minutes_for_date(pool, user_id, date).await?;
+    let remaining_minutes = i64::from(available_minutes) - planned_minutes;
+    let capacity = PlanCapacity {
+        configured,
+        available_minutes,
+        planned_minutes,
+        remaining_minutes,
+        overloaded: configured && planned_minutes > i64::from(available_minutes),
+    };
+
+    Ok(PlanResponse {
+        date,
+        items,
+        capacity,
+        overdue_items,
+    })
 }
 
 pub async fn create_plan_item(
     pool: &PgPool,
     user_id: Uuid,
+    timezone: &str,
     request: CreatePlanItemRequest,
 ) -> Result<PlanItem, ServiceError> {
     let task_id = request
@@ -104,20 +143,38 @@ pub async fn create_plan_item(
 
     let now = Utc::now();
     let id = new_id();
-    let row = match repo::insert_plan_item(pool, user_id, id, task_id, planned_for, now).await {
-        Ok(row) => row,
-        Err(error) if is_unique_violation(&error) => {
-            return Err(ServiceError::TaskAlreadyPlanned);
-        }
-        Err(error) => return Err(ServiceError::Database(error)),
-    };
+    let mut transaction = pool.begin().await?;
+    let row =
+        match repo::insert_plan_item_tx(&mut transaction, user_id, id, task_id, planned_for, now)
+            .await
+        {
+            Ok(row) => row,
+            Err(error) if is_unique_violation(&error) => {
+                return Err(ServiceError::TaskAlreadyPlanned);
+            }
+            Err(error) => return Err(ServiceError::Database(error)),
+        };
+    repo::insert_event_tx(
+        &mut transaction,
+        new_id(),
+        user_id,
+        row.id,
+        row.task_id,
+        "created",
+        None,
+        Some(row.planned_for),
+        now,
+    )
+    .await?;
+    transaction.commit().await?;
 
-    expand_plan_item(pool, user_id, row).await
+    expand_plan_item(pool, user_id, row, current_date(timezone)?).await
 }
 
 pub async fn update_plan_item(
     pool: &PgPool,
     user_id: Uuid,
+    timezone: &str,
     plan_item_id: Uuid,
     request: UpdatePlanItemRequest,
 ) -> Result<PlanItem, ServiceError> {
@@ -133,15 +190,36 @@ pub async fn update_plan_item(
         .ok_or_else(|| ServiceError::validation("plannedFor", "plannedFor 不能为空"))
         .and_then(|raw| parse_learning_date(raw, "plannedFor"))?;
 
-    let row = repo::update_planned_for(pool, user_id, plan_item_id, planned_for, Utc::now())
-        .await?
-        .ok_or(ServiceError::PlanItemNotEditable)?;
-    expand_plan_item(pool, user_id, row).await
+    let now = Utc::now();
+    let changed = current.planned_for != planned_for;
+    let mut transaction = pool.begin().await?;
+    let row =
+        repo::update_planned_for_tx(&mut transaction, user_id, plan_item_id, planned_for, now)
+            .await?
+            .ok_or(ServiceError::PlanItemNotEditable)?;
+    if changed {
+        repo::insert_event_tx(
+            &mut transaction,
+            new_id(),
+            user_id,
+            plan_item_id,
+            row.task_id,
+            "rescheduled",
+            Some(current.planned_for),
+            Some(planned_for),
+            now,
+        )
+        .await?;
+    }
+    transaction.commit().await?;
+
+    expand_plan_item(pool, user_id, row, current_date(timezone)?).await
 }
 
 pub async fn complete_plan_item(
     pool: &PgPool,
     user_id: Uuid,
+    timezone: &str,
     plan_item_id: Uuid,
 ) -> Result<PlanItem, ServiceError> {
     let current = repo::find_plan_item(pool, user_id, plan_item_id)
@@ -149,6 +227,12 @@ pub async fn complete_plan_item(
         .ok_or(ServiceError::NotFound)?;
     if current.status != "planned" {
         return Err(ServiceError::PlanItemNotEditable);
+    }
+    if !repo::task_dependencies_met(pool, user_id, current.task_id).await? {
+        return Err(ServiceError::conflict(
+            "task_dependencies_incomplete",
+            "前置任务尚未完成，无法完成该计划项",
+        ));
     }
 
     let now = Utc::now();
@@ -163,9 +247,21 @@ pub async fn complete_plan_item(
             "task disappeared while completing a plan item",
         ));
     }
+    repo::insert_event_tx(
+        &mut transaction,
+        new_id(),
+        user_id,
+        plan_item_id,
+        row.task_id,
+        "completed",
+        Some(row.planned_for),
+        None,
+        now,
+    )
+    .await?;
     transaction.commit().await?;
 
-    expand_plan_item(pool, user_id, row).await
+    expand_plan_item(pool, user_id, row, current_date(timezone)?).await
 }
 
 pub async fn cancel_plan_item(
@@ -179,9 +275,25 @@ pub async fn cancel_plan_item(
     if current.status != "planned" {
         return Err(ServiceError::PlanItemNotEditable);
     }
-    let cancelled = repo::cancel_planned(pool, user_id, plan_item_id, Utc::now()).await?;
+
+    let now = Utc::now();
+    let mut transaction = pool.begin().await?;
+    let cancelled = repo::cancel_planned_tx(&mut transaction, user_id, plan_item_id, now).await?;
     if !cancelled {
         return Err(ServiceError::PlanItemNotEditable);
     }
+    repo::insert_event_tx(
+        &mut transaction,
+        new_id(),
+        user_id,
+        plan_item_id,
+        current.task_id,
+        "cancelled",
+        Some(current.planned_for),
+        None,
+        now,
+    )
+    .await?;
+    transaction.commit().await?;
     Ok(())
 }

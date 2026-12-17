@@ -12,6 +12,23 @@ pub struct PlanCompletion {
     pub percent: Option<i64>,
 }
 
+/// Share of the period's original plan items that were rescheduled or cancelled.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanAdjustment {
+    pub adjusted: i64,
+    pub planned: i64,
+    pub percent: Option<f64>,
+}
+
+/// Median actual/estimated ratio for completed tasks with focus time.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EstimateVariance {
+    pub sample_count: i64,
+    pub median_ratio: Option<f64>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectMinutes {
@@ -28,6 +45,8 @@ pub struct PeriodStats {
     pub total_minutes: i64,
     pub by_project: Vec<ProjectMinutes>,
     pub plan_completion: PlanCompletion,
+    pub plan_adjustment: PlanAdjustment,
+    pub estimate_variance: EstimateVariance,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -58,6 +77,8 @@ pub struct ProjectPeriodStats {
     pub to: NaiveDate,
     pub total_minutes: i64,
     pub plan_completion: PlanCompletion,
+    pub plan_adjustment: PlanAdjustment,
+    pub estimate_variance: EstimateVariance,
 }
 
 #[derive(Debug, Clone, Serialize)]
