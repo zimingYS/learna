@@ -415,7 +415,7 @@ learna/
 ├─ Cargo.lock
 ├─ .gitignore                       # target/、node_modules/、.env 等
 ├─ .env.example                     # 配置示例，不含真实密钥
-├─ compose.yaml                     # 完整部署栈（Nginx + API + PostgreSQL）；也可只启动 postgres 本地开发
+├─ docker-compose.yml               # 完整部署栈（Nginx + API + PostgreSQL）；也可只启动 postgres 本地开发
 ├─ docs/
 │  ├─ design.md
 │  ├─ mvp.md
@@ -476,7 +476,7 @@ learna/
 - **OpenAPI 产物**：`apps/api/openapi.json` 为后端生成的 3.1 规格；Web 通过 `openapi-typescript` 生成类型到 `apps/web/src/shared/api/generated/`。生成工具与脚本在 PoC H6 固化。
 - **迁移**：`apps/api/migrations/` 由 SQLx 管理，一个迁移目录；表结构与 `data-model.md` 对应，不手工在数据库里建表。
 - **种子数据**：`apps/api/seeds/` 只用于 PoC 与本地验证，不进入生产迁移；具体命令在 PoC 中固定。
-- **部署**：`compose.yaml` 在 PoC 阶段只负责启动 PostgreSQL；V0.1 收尾阶段已扩展为完整单机栈（Nginx Web + API + PostgreSQL，见根 README 的 Docker 部署章节），部署编排不阻塞 PoC。
+- **部署**：`docker-compose.yml` 在 PoC 阶段只负责启动 PostgreSQL；V0.1 收尾阶段已扩展为完整单机栈（Nginx Web + API + PostgreSQL，见根 README 的 Docker 部署章节），部署编排不阻塞 PoC。
 - **根目录不建多语言 monorepo 工具链**：前端包管理器使用 `npm`（PoC 暂定）；后端使用 Cargo；两者通过生成的 OpenAPI 类型衔接，不需要额外的包管理/任务编排框架。
 
 ### 7.2 模块内部模板
@@ -500,7 +500,7 @@ modules/<name>/
 
 | PoC 假设/阶段 | 架构落点 | 主要产出 |
 |---|---|---|
-| P0 骨架 / H1 | `Cargo.toml`、`apps/api` 基础结构、`infra/db`、迁移、`compose.yaml`、`apps/web` 骨架、`/healthz` | 空库可迁移；API/Web 可启动；测试入口可运行 |
+| P0 骨架 / H1 | `Cargo.toml`、`apps/api` 基础结构、`infra/db`、迁移、`docker-compose.yml`、`apps/web` 骨架、`/healthz` | 空库可迁移；API/Web 可启动；测试入口可运行 |
 | P1 认证 / H2 | `modules/accounts` 的路由、service、repo、auth/CSRF；`CurrentUser` | Cookie 会话、CSRF 403、退出后旧会话失效 |
 | P2 核心规则 / H3、H4 | `shared/clock`、`projects`、`planning`、`records`、`stats` | 学习日/统计单测、记录事务与修订、隔离测试 |
 | P3 最小 Web / H6 | `apps/web` 的 `app/pages/features/shared`、OpenAPI 生成类型、Vite 代理 | 浏览器主路径走通、类型可编译 |
