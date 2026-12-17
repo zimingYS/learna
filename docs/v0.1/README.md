@@ -143,7 +143,7 @@ learna/
 ├─ Cargo.lock
 ├─ .gitignore
 ├─ .env.example                # 不含真实密钥
-├─ compose.yaml                # 完整部署栈（Nginx + API + PostgreSQL）；也可只启动 postgres 本地开发
+├─ docker-compose.yml          # 完整部署栈（Nginx + API + PostgreSQL）；也可只启动 postgres 本地开发
 ├─ apps/
 │  ├─ api/                     # Rust + Axum + SQLx；模块结构与迁移见 architecture.md
 │  └─ web/                     # React + TypeScript + Vite；目录见 architecture.md §6.2
