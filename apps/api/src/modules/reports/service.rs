@@ -1,0 +1,412 @@
+use chrono::{NaiveDate, Utc};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::modules::projects::GoalProgress;
+use crate::modules::stats::ProjectPeriodStats;
+use crate::modules::stats::service as stats_service;
+use crate::shared::clock::learning_date_in_timezone;
+use crate::shared::error::ServiceError;
+
+use super::model::{
+    AnalysisReport, CreateReportRequest, ReportList, ReportSettings, UpdateReportSettingsRequest,
+    WeeklyRunSummary,
+};
+use super::repo;
+
+pub async fn list_reports(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<ReportList, ServiceError> {
+    require_project(pool, user_id, project_id).await?;
+    let items = repo::list_reports(pool, user_id, project_id).await?;
+    Ok(ReportList { items })
+}
+
+pub async fn get_report(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    report_id: Uuid,
+) -> Result<AnalysisReport, ServiceError> {
+    require_project(pool, user_id, project_id).await?;
+    repo::find_report(pool, user_id, project_id, report_id)
+        .await?
+        .ok_or(ServiceError::NotFound)
+}
+
+pub async fn get_settings(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<ReportSettings, ServiceError> {
+    require_project(pool, user_id, project_id).await?;
+    Ok(repo::get_settings(pool, user_id, project_id)
+        .await?
+        .unwrap_or(ReportSettings {
+            project_id,
+            weekly_enabled: false,
+        }))
+}
+
+pub async fn update_settings(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    request: UpdateReportSettingsRequest,
+) -> Result<ReportSettings, ServiceError> {
+    require_project(pool, user_id, project_id).await?;
+    Ok(repo::upsert_settings(
+        pool,
+        user_id,
+        project_id,
+        request.weekly_enabled,
+        Utc::now(),
+    )
+    .await?)
+}
+
+pub async fn generate_report(
+    pool: &PgPool,
+    user_id: Uuid,
+    timezone: &str,
+    project_id: Uuid,
+    request: CreateReportRequest,
+) -> Result<AnalysisReport, ServiceError> {
+    let project = require_project(pool, user_id, project_id).await?;
+    let now = Utc::now();
+    let today = learning_date_in_timezone(timezone, now)
+        .map_err(|error| ServiceError::internal(format!("account timezone invalid: {error}")))?;
+
+    let detail = crate::modules::projects::get_project_detail(pool, user_id, project_id).await?;
+    let stats = stats_service::project_stats(pool, user_id, timezone, project_id).await?;
+
+    let (report_type, period, title_label, stage_name) = match request.report_type.as_str() {
+        "weekly" => ("weekly", stats.week.clone(), "周报", None),
+        "monthly" => ("monthly", stats.last30_days.clone(), "月度回顾", None),
+        "project" => ("project", stats.last30_days.clone(), "项目回顾", None),
+        "stage" => {
+            let stage_id = request.stage_id.ok_or_else(|| {
+                ServiceError::validation("stageId", "stage report requires stageId")
+            })?;
+            let stage = detail
+                .stages
+                .iter()
+                .find(|stage| stage.id == stage_id)
+                .ok_or_else(|| {
+                    ServiceError::validation("stageId", "stage does not belong to project")
+                })?;
+            (
+                "stage",
+                stats.last30_days.clone(),
+                "阶段回顾",
+                Some(stage.name.clone()),
+            )
+        }
+        _ => {
+            return Err(ServiceError::validation(
+                "reportType",
+                "reportType must be weekly, monthly, stage or project",
+            ));
+        }
+    };
+    let period_start = period.from;
+    let period_end = period.to;
+    if let Some(existing) = repo::find_report_period(
+        pool,
+        user_id,
+        project_id,
+        report_type,
+        request.stage_id,
+        period_start,
+        period_end,
+    )
+    .await?
+    {
+        return Ok(existing);
+    }
+
+    let title = match &stage_name {
+        Some(stage) => format!(
+            "{} · {}（{} 至 {}）",
+            project.name, stage, period_start, period_end
+        ),
+        None => format!(
+            "{} · {}（{} 至 {}）",
+            project.name, title_label, period_start, period_end
+        ),
+    };
+    let risks = collect_risks(&period, &detail.goals, today);
+    let content_md = render_markdown(
+        &title,
+        &period,
+        &stats.week,
+        &detail.goals,
+        &risks,
+        today,
+        stats.active_days7,
+        stats.active_days7.min(7),
+    );
+    let inserted = repo::insert_report(
+        pool,
+        Uuid::now_v7(),
+        user_id,
+        project_id,
+        report_type,
+        request.stage_id,
+        period_start,
+        period_end,
+        &title,
+        &content_md,
+        &serde_json::json!([]),
+        &serde_json::Value::Array(risks),
+        false,
+        None,
+        now,
+    )
+    .await?;
+    match inserted {
+        Some(report) => Ok(report),
+        None => repo::find_report_period(
+            pool,
+            user_id,
+            project_id,
+            report_type,
+            request.stage_id,
+            period_start,
+            period_end,
+        )
+        .await?
+        .ok_or(ServiceError::NotFound),
+    }
+}
+
+pub async fn run_weekly_reports(
+    pool: &PgPool,
+    user_id: Uuid,
+    _today: NaiveDate,
+) -> Result<WeeklyRunSummary, ServiceError> {
+    let timezone: Option<String> = sqlx::query_scalar("SELECT timezone FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await?;
+    let Some(timezone) = timezone else {
+        return Ok(WeeklyRunSummary { generated: 0 });
+    };
+    let projects = repo::weekly_enabled_projects(pool, user_id).await?;
+    let mut generated = 0;
+    for project_id in projects {
+        let before: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM analysis_reports \
+             WHERE user_id = $1 AND project_id = $2 AND report_type = 'weekly'",
+        )
+        .bind(user_id)
+        .bind(project_id)
+        .fetch_one(pool)
+        .await?;
+        generate_report(
+            pool,
+            user_id,
+            &timezone,
+            project_id,
+            CreateReportRequest {
+                report_type: "weekly".to_owned(),
+                stage_id: None,
+            },
+        )
+        .await?;
+        let after: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM analysis_reports \
+             WHERE user_id = $1 AND project_id = $2 AND report_type = 'weekly'",
+        )
+        .bind(user_id)
+        .bind(project_id)
+        .fetch_one(pool)
+        .await?;
+        if after > before {
+            generated += 1;
+        }
+    }
+    Ok(WeeklyRunSummary { generated })
+}
+
+async fn require_project(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<crate::modules::projects::ProjectRef, ServiceError> {
+    crate::modules::projects::fetch_project_ref(pool, user_id, project_id)
+        .await?
+        .ok_or(ServiceError::NotFound)
+}
+
+fn collect_risks(
+    period: &ProjectPeriodStats,
+    goals: &[crate::modules::projects::Goal],
+    today: NaiveDate,
+) -> Vec<serde_json::Value> {
+    let mut risks = Vec::new();
+    for goal in goals {
+        if goal.completed_at.is_none()
+            && goal.due_date.map(|due| due <= today).unwrap_or(false)
+            && goal.progress.percent != Some(100)
+        {
+            risks.push(serde_json::json!({
+                "code": "goal_deadline_passed",
+                "goalId": goal.id,
+                "message": format!("目标「{}」已过截止日期且尚未达成", goal.title),
+            }));
+        }
+        if goal.completed_at.is_none() && goal.due_date.is_none() && goal.progress.percent.is_none()
+        {
+            risks.push(serde_json::json!({
+                "code": "goal_progress_unknown",
+                "goalId": goal.id,
+                "message": format!("目标「{}」当前进度未知，建议补充证据或调整标准", goal.title),
+            }));
+        }
+    }
+    if let Some(percent) = period.plan_completion.percent
+        && percent < 50
+        && period.plan_completion.planned > 0
+    {
+        risks.push(serde_json::json!({
+            "code": "plan_completion_low",
+            "message": format!("计划完成率偏低（{percent}%），可检查任务粒度与安排"),
+        }));
+    }
+    if let Some(percent) = period.plan_adjustment.percent
+        && percent > 20.0
+    {
+        risks.push(serde_json::json!({
+            "code": "plan_adjustment_high",
+            "message": format!("计划调整率偏高（{percent:.1}%），建议减少同日排期或拆分任务"),
+        }));
+    }
+    if let Some(ratio) = period.estimate_variance.median_ratio
+        && ratio > 1.5
+    {
+        risks.push(serde_json::json!({
+            "code": "estimate_variance_high",
+            "message": format!("实际用时中位数为估时的 {ratio:.2} 倍，建议提高估时"),
+        }));
+    }
+    risks
+}
+
+fn progress_text(progress: &GoalProgress) -> String {
+    let Some(percent) = progress.percent else {
+        return "未知/待评估".to_owned();
+    };
+    match (progress.done, progress.total) {
+        (Some(done), Some(total)) => format!("{percent}%（{done}/{total}）"),
+        _ => format!("{percent}%"),
+    }
+}
+
+fn percent_text(percent: Option<i64>) -> String {
+    percent
+        .map(|value| format!("{value}%"))
+        .unwrap_or_else(|| "暂无样本".to_owned())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_markdown(
+    title: &str,
+    period: &ProjectPeriodStats,
+    week: &ProjectPeriodStats,
+    goals: &[crate::modules::projects::Goal],
+    risks: &[serde_json::Value],
+    today: NaiveDate,
+    active_days7: i64,
+    active_days_in_period: i64,
+) -> String {
+    let mut lines = Vec::new();
+    lines.push(format!("# {title}"));
+    lines.push(String::new());
+    lines.push(format!(
+        "- 周期：{} 至 {}\n- 生成日期：{today}\n- 数据来源：Learna 学习档案与计划记录",
+        period.from, period.to
+    ));
+    lines.push(String::new());
+    lines.push("## 学习投入".to_owned());
+    lines.push(format!(
+        "- 项目学习时长：{} 分钟（约 {:.1} 小时）",
+        period.total_minutes,
+        period.total_minutes as f64 / 60.0
+    ));
+    lines.push(format!(
+        "- 近 7 天活跃天数：{active_days7} 天内 {active_days_in_period} 天"
+    ));
+    lines.push(format!(
+        "- 本周（{} 至 {}）学习时长：{} 分钟",
+        week.from, week.to, week.total_minutes
+    ));
+    lines.push(String::new());
+    lines.push("## 计划执行".to_owned());
+    lines.push(format!(
+        "- 计划完成：{}/{}（完成率 {}）",
+        period.plan_completion.done,
+        period.plan_completion.planned,
+        percent_text(period.plan_completion.percent)
+    ));
+    lines.push(format!(
+        "- 计划调整：{}/{}（调整率 {}）",
+        period.plan_adjustment.adjusted,
+        period.plan_adjustment.planned,
+        period
+            .plan_adjustment
+            .percent
+            .map(|value| format!("{value:.1}%"))
+            .unwrap_or_else(|| "暂无样本".to_owned())
+    ));
+    lines.push(String::new());
+    lines.push("## 估时校准".to_owned());
+    lines.push(format!(
+        "- 估时偏差：{}（样本 {}）",
+        period
+            .estimate_variance
+            .median_ratio
+            .map(|ratio| format!("实际用时约为估时的 {ratio:.2} 倍"))
+            .unwrap_or_else(|| "暂无样本".to_owned()),
+        period.estimate_variance.sample_count
+    ));
+    lines.push(String::new());
+    lines.push("## 目标进度".to_owned());
+    if goals.is_empty() {
+        lines.push("- 暂无目标数据".to_owned());
+    } else {
+        for goal in goals {
+            let due = goal
+                .due_date
+                .map(|date| format!("，截止 {date}"))
+                .unwrap_or_default();
+            let status = if goal.completed_at.is_some() {
+                "已完成"
+            } else {
+                "进行中"
+            };
+            lines.push(format!(
+                "- {}：{}（{status}{due}）",
+                goal.title,
+                progress_text(&goal.progress)
+            ));
+        }
+    }
+    lines.push(String::new());
+    lines.push("## 风险与建议".to_owned());
+    if risks.is_empty() {
+        lines.push("- 暂无显著风险，保持当前节奏。".to_owned());
+    } else {
+        for risk in risks {
+            lines.push(format!(
+                "- {}",
+                risk["message"].as_str().unwrap_or("发现需要关注的事项")
+            ));
+        }
+    }
+    lines.push(String::new());
+    lines.push("> 本报告由 Learna 基于档案与计划数据生成；风险提示仅供参考。".to_owned());
+    lines.join("\n")
+}

@@ -5,12 +5,15 @@
 
 pub mod accounts;
 pub mod ai;
+pub mod automation;
 pub mod availability;
 pub mod focus;
 pub mod kb;
 pub mod planning;
+pub mod privacy;
 pub mod projects;
 pub mod records;
+pub mod reports;
 pub mod search;
 pub mod stats;
 pub mod tags;

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 
+import { ProjectAiControls } from "../../features/ai/ProjectAiControls";
 import { useAuth } from "../../features/auth/AuthProvider";
 import { createPlanItem, getPlan } from "../../features/planning/api";
 import {
@@ -18,7 +19,9 @@ import { ProjectCreateDialog } from "../../features/projects/ProjectCreateDialog
 import { ProjectEditDialog } from "../../features/projects/ProjectEditDialog";
 import { ProjectGoalCard } from "../../features/projects/ProjectGoalCard";
 import { ProjectHeader } from "../../features/projects/ProjectHeader";
+import { ProjectPrivacySection } from "../../features/privacy/ProjectPrivacySection";
 import { ProjectTaskRow } from "../../features/projects/ProjectTaskRow";
+import { ProjectReportsSection } from "../../features/reports/ProjectReportsSection";
 import { StageCard } from "../../features/projects/StageCard";
 import { StageDialog } from "../../features/projects/StageDialog";
 import { TaskDialog } from "../../features/projects/TaskDialog";
@@ -493,6 +496,13 @@ export function ProjectDetailPage() {
           </ul>
         )}
       </section>
+
+      <div className="grid gap-6 xl:grid-cols-2">
+        <ProjectPrivacySection projectId={projectId} />
+        <ProjectReportsSection projectId={projectId} />
+      </div>
+
+      <ProjectAiControls projectId={projectId} />
 
       <ProjectEditDialog
         open={editOpen}

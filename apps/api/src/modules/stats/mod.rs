@@ -5,4 +5,6 @@
 mod model;
 mod repo;
 pub mod routes;
-mod service;
+pub mod service;
+
+pub use model::ProjectPeriodStats;

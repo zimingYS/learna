@@ -8,7 +8,8 @@
 ## 项目状态
 
 - 阶段：V0.2「规划与组织」**已完成**（2026-12-17）：在 V0.1 个人学习闭环之上，实现完整项目结构与目标标准、规划约束与时间管理、模板与冷启动、搜索与标签、规划类指标。V0.1 PoC 仍为有条件通过（真实 AI provider 因无凭证未验证，见 [PoC 执行报告](docs/v0.1/poc-report.md)）；V0.2 明确不扩展 AI。
-- 当前基线： [V0.2 范围与实现](docs/v0.2/README.md) + V0.1 MVP 主路径 + V0.2 后端/前端/迁移/测试/OpenAPI 契约。
+- 当前开发：V0.3「AI 共决与反馈闭环」**开发中**（2026-12-18）：隐私分级、AI 变更集与预授权、提醒/假期/通知、规则分析报告等核心后端与部分前端已落地；剩余项见 [V0.3 范围与进度](docs/v0.3/README.md)。
+- 当前基线： [V0.3 范围与进度](docs/v0.3/README.md) + [V0.2 范围与实现](docs/v0.2/README.md) + V0.1 MVP 主路径 + V0.2/V0.3 后端/前端/迁移/测试。
 - 技术栈：Rust（Axum + Tokio + SQLx）· PostgreSQL · React + TypeScript + Vite。
 - 当前实现：V0.1 主路径（账户、会话/CSRF 认证、每日计划、多项目学习记录与每日档案、知识库、AI 对话与解析候选、基础统计）保持可用；V0.2 新增项目类型/子项目/阶段、目标与子目标、六类目标标准（清单/数量/考试/产出物计算进度，掌握度/AI 判定为后续版本占位）、优先级继承、每周可用时间与容量超载提示、任务依赖/估时/缓冲、番茄钟专注并写入记录、逾期/顺延/拆分、项目模板与三入口冷启动、搜索与标签、计划调整率与估时偏差统计。OpenAPI 3.1（0.2.0）与前端生成类型已同步。
 - 验证：48 个后端测试通过（32 单元 + 4 认证 + 1 健康检查 + 4 P2 + 3 P4 + 4 V0.2，使用真实 PostgreSQL）；`cargo fmt --check`、`cargo clippy --workspace --all-targets --offline -- -D warnings`、`npm run build` 通过；Docker Compose 重建后健康，扩展部署冒烟（模板/可用时间/搜索）通过。V0.1 曾有 Chrome E2E 29 项检查通过；V0.2 未执行自动化浏览器 E2E。
@@ -108,6 +109,7 @@ npm run openapi:types
 
 - [总体系统设计](docs/design.md)
 - [V0.2 规划与组织：范围、实现与验证](docs/v0.2/README.md)
+- [V0.3 AI 共决与反馈闭环：范围、进度与待办](docs/v0.3/README.md)
 - [V0.1 MVP 冻结范围](docs/mvp.md)
 - [版本路线](docs/versions.md)
 - [V0.1 实施设计索引](docs/v0.1/README.md)
@@ -124,7 +126,7 @@ npm run openapi:types
 apps/
   api/    Rust API（模块化单体，Axum + SQLx）
   web/    React + TypeScript + Vite SPA
-docs/     产品设计、版本路线与 V0.1/V0.2 实施设计
+docs/     产品设计、版本路线与 V0.1/V0.2/V0.3 实施设计
 scripts/  PoC 种子、性能采集、部署冒烟与 OpenAPI 规格生成脚本
 ```
 

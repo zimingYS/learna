@@ -46,6 +46,17 @@ fn test_app(pool: PgPool) -> Router {
     build_app(AppState::new(pool, Arc::new(config)))
 }
 
+fn test_app_with_mock_ai(pool: PgPool) -> Router {
+    let config = AppConfig {
+        database_url: "postgres://example.invalid/test".to_owned(),
+        api_bind: "127.0.0.1:0".parse().unwrap(),
+        cookie_secure: false,
+        ai: AiProviderConfig::Mock,
+    };
+
+    build_app(AppState::new(pool, Arc::new(config)))
+}
+
 struct Session {
     cookie: String,
     csrf: String,
@@ -1791,4 +1802,390 @@ async fn v02_tags_search_and_account_isolation() {
     assert!(!project_id.is_empty());
     assert!(!category_id.is_empty());
     assert!(!task_id.is_empty());
+}
+
+#[tokio::test]
+async fn v03_reminders_vacations_reports_and_privacy_endpoints() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app(pool);
+    let session = register(&app, "v03-endpoints").await;
+    let project = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V03 endpoints {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+
+    let settings = expect_status(
+        send_json(
+            &app,
+            "GET",
+            "/api/v1/account/reminder-settings",
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(settings["dailyBriefEnabled"], true);
+    assert_eq!(settings["dailyBriefTime"], "08:00");
+    assert_eq!(settings["taskRemindersEnabled"], false);
+    assert_eq!(settings["quietStart"], "22:00");
+
+    let updated = expect_status(
+        send_json(
+            &app,
+            "PUT",
+            "/api/v1/account/reminder-settings",
+            Some(&session),
+            Some(json!({
+                "taskRemindersEnabled": true,
+                "dailyBriefTime": "09:30",
+                "taskReminderLeadMinutes": 30
+            })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(updated["taskRemindersEnabled"], true);
+    assert_eq!(updated["dailyBriefTime"], "09:30");
+    assert_eq!(updated["taskReminderLeadMinutes"], 30);
+
+    let invalid = send_json(
+        &app,
+        "PUT",
+        "/api/v1/account/reminder-settings",
+        Some(&session),
+        Some(json!({ "dailyBriefTime": "25:00" })),
+    )
+    .await;
+    expect_error(invalid, StatusCode::BAD_REQUEST, "validation_error").await;
+
+    let start = session.today;
+    let end = start + Duration::days(2);
+    let vacation = expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/vacations",
+            Some(&session),
+            Some(json!({ "startDate": start.to_string(), "note": "trip" })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let vacation_id = vacation["id"].as_str().unwrap().to_owned();
+    assert_eq!(vacation["endDate"], Value::Null);
+
+    let vacation = expect_status(
+        send_json(
+            &app,
+            "PATCH",
+            &format!("/api/v1/vacations/{vacation_id}"),
+            Some(&session),
+            Some(json!({ "endDate": end.to_string() })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(vacation["endDate"], end.to_string());
+
+    let delete = send_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/vacations/{vacation_id}"),
+        Some(&session),
+        None,
+    )
+    .await;
+    assert_eq!(delete.status(), StatusCode::NO_CONTENT);
+
+    let report = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_id}/reports"),
+            Some(&session),
+            Some(json!({ "reportType": "weekly" })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let report_id = report["id"].as_str().unwrap().to_owned();
+    assert_eq!(report["reportType"], "weekly");
+    assert!(report["contentMd"].as_str().unwrap().contains("计划执行"));
+
+    let duplicate = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_id}/reports"),
+            Some(&session),
+            Some(json!({ "reportType": "weekly" })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(duplicate["id"], report_id);
+
+    let list = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/projects/{project_id}/reports"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(list["items"].as_array().unwrap().len(), 1);
+    assert_eq!(list["items"][0]["id"], report_id);
+
+    let report_settings = expect_status(
+        send_json(
+            &app,
+            "PUT",
+            &format!("/api/v1/projects/{project_id}/report-settings"),
+            Some(&session),
+            Some(json!({ "weeklyEnabled": true })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(report_settings["weeklyEnabled"], true);
+
+    let privacy = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/projects/{project_id}/privacy"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(privacy["level"], "p2");
+
+    let ai_settings = expect_status(
+        send_json(
+            &app,
+            "GET",
+            "/api/v1/account/ai-settings",
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(ai_settings["allowInternalAi"], true);
+    assert_eq!(ai_settings["allowExternalAi"], true);
+    let ai_settings = expect_status(
+        send_json(
+            &app,
+            "PUT",
+            "/api/v1/account/ai-settings",
+            Some(&session),
+            Some(json!({ "allowExternalAi": false })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(ai_settings["allowExternalAi"], false);
+}
+
+#[tokio::test]
+async fn v03_ai_privacy_gate_memories_and_preauthorizations() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app_with_mock_ai(pool);
+    let session = register(&app, "v03-ai").await;
+    let project = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V03 AI {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+
+    let response = send_json(
+        &app,
+        "PUT",
+        &format!("/api/v1/projects/{project_id}/privacy"),
+        Some(&session),
+        Some(json!({ "level": "p0" })),
+    )
+    .await;
+    expect_status(response, StatusCode::OK).await;
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{project_id}/ai/chat"),
+        Some(&session),
+        Some(json!({ "message": "hello" })),
+    )
+    .await;
+    expect_error(response, StatusCode::CONFLICT, "ai_privacy_blocked").await;
+
+    let response = send_json(
+        &app,
+        "PUT",
+        &format!("/api/v1/projects/{project_id}/privacy"),
+        Some(&session),
+        Some(json!({ "level": "p1" })),
+    )
+    .await;
+    expect_status(response, StatusCode::OK).await;
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{project_id}/ai/chat"),
+        Some(&session),
+        Some(json!({ "message": "hello" })),
+    )
+    .await;
+    expect_error(response, StatusCode::CONFLICT, "ai_privacy_required").await;
+
+    let grant = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{project_id}/privacy/grants"),
+        Some(&session),
+        Some(json!({ "purpose": "internal_ai" })),
+    )
+    .await;
+    expect_status(grant, StatusCode::CREATED).await;
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{project_id}/ai/chat"),
+        Some(&session),
+        Some(json!({ "message": "hello" })),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let memory = expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/ai/memories",
+            Some(&session),
+            Some(json!({ "content": "Morning study works best", "projectId": project_id })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let memory_id = memory["id"].as_str().unwrap().to_owned();
+
+    let memory = expect_status(
+        send_json(
+            &app,
+            "PATCH",
+            &format!("/api/v1/ai/memories/{memory_id}"),
+            Some(&session),
+            Some(json!({ "content": "Morning study works best after breakfast" })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(
+        memory["content"]
+            .as_str()
+            .unwrap()
+            .contains("after breakfast")
+    );
+
+    let memories = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/ai/memories?projectId={project_id}"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(memories["items"].as_array().unwrap().len(), 1);
+
+    let delete = send_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/ai/memories/{memory_id}"),
+        Some(&session),
+        None,
+    )
+    .await;
+    assert_eq!(delete.status(), StatusCode::NO_CONTENT);
+
+    let preauths = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/projects/{project_id}/ai/preauthorizations"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(preauths["items"].as_array().unwrap().len(), 3);
+
+    let preauth = expect_status(
+        send_json(
+            &app,
+            "PUT",
+            &format!("/api/v1/projects/{project_id}/ai/preauthorizations/b1_planning"),
+            Some(&session),
+            Some(json!({ "enabled": true, "config": {} })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(preauth["enabled"], true);
+
+    let paused = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_id}/ai/preauthorizations/pause"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(
+        paused["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["enabled"] == false)
+    );
 }

@@ -7,12 +7,13 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::config::AiProviderConfig;
-use crate::modules::{kb, planning, projects, records};
+use crate::modules::{kb, planning, privacy, projects, records};
 use crate::shared::clock::current_learning_date;
 use crate::shared::error::ServiceError;
 use crate::shared::id::new_id;
 use crate::shared::parse::parse_learning_date;
 
+use super::actions;
 use super::context::build_context;
 use super::model::{
     ChatMessage, ChatRequest, ChatSessionDetail, ChatSessionList, Citation, ParseRecordRequest,
@@ -178,6 +179,8 @@ pub async fn prepare_chat(
     if !provider::is_configured(config) {
         return Err(ServiceError::AiNotConfigured);
     }
+    let external_provider = matches!(config, AiProviderConfig::OpenAi { .. });
+    privacy::ensure_ai_allowed(pool, user_id, project_id, external_provider).await?;
 
     let ChatRequest {
         session_id: requested_session_id,
@@ -219,6 +222,9 @@ pub async fn prepare_chat(
     .await?;
     repo::touch_session_tx(&mut transaction, session_id, now).await?;
     transaction.commit().await?;
+    if let Err(error) = actions::compact_history(pool, config, session_id).await {
+        tracing::warn!(%error, "chat history compaction skipped");
+    }
 
     let today_text = current_learning_date(timezone, Utc::now())
         .map_err(|error| ServiceError::internal(error.to_string()))?;
@@ -230,11 +236,30 @@ pub async fn prepare_chat(
 
     let mut categories: Vec<&'static str> = Vec::new();
     p0::merge_categories(&mut categories, &context.redactions);
+    let mut system_prompt = build_system_prompt(&context.prompt);
+    let summary = actions::session_summary(pool, session_id).await?;
+    if let Some(summary) = summary {
+        let redaction = p0::redact(&summary);
+        p0::merge_categories(&mut categories, &redaction.categories);
+        system_prompt.push_str("\n\n[更早对话的非事实摘要（仅供理解话题，不得当作事实依据）]\n");
+        system_prompt.push_str(&redaction.text);
+    }
+    let memories = actions::prompt_memories(pool, user_id, project_id).await?;
+    if !memories.is_empty() {
+        system_prompt.push_str("\n\n[用户偏好记忆（用户显式保存，仅供参考）]\n");
+        for memory in memories {
+            let redaction = p0::redact(&memory);
+            p0::merge_categories(&mut categories, &redaction.categories);
+            system_prompt.push_str("- ");
+            system_prompt.push_str(&redaction.text);
+            system_prompt.push('\n');
+        }
+    }
 
     let mut model_messages = Vec::with_capacity(CHAT_RECENT_MESSAGE_LIMIT as usize + 1);
     model_messages.push(ProviderMessage {
         role: "system".to_owned(),
-        content: build_system_prompt(&context.prompt),
+        content: system_prompt,
     });
     let history = repo::recent_messages(pool, session_id, CHAT_RECENT_MESSAGE_LIMIT).await?;
     for history_message in history {

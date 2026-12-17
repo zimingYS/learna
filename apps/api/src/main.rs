@@ -21,6 +21,19 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let listener = tokio::net::TcpListener::bind(config.api_bind).await?;
 
     tracing::info!(address = %config.api_bind, "learna-api listening");
+    let scheduler_pool = pool.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(300));
+        loop {
+            interval.tick().await;
+            if let Err(error) =
+                learna_api::modules::automation::service::tick(&scheduler_pool, chrono::Utc::now())
+                    .await
+            {
+                tracing::warn!(%error, "automation scheduler tick failed");
+            }
+        }
+    });
     let app = build_app(AppState::new(pool, Arc::new(config)));
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())

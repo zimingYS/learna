@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet } from "react-router-dom";
 
 import { UserMenu } from "../../features/auth/UserMenu";
+import { NotificationCenter } from "../../features/automation/NotificationCenter";
 
 interface NavigationItem {
   to: string;
@@ -45,7 +46,7 @@ export function AppLayout() {
             <span className="block text-base font-semibold tracking-tight">
               Learna
             </span>
-            <span className="block text-xs text-slate-500">V0.2 · 规划与组织</span>
+            <span className="block text-xs text-slate-500">V0.3 · AI 共决与反馈闭环</span>
           </span>
         </Link>
 
@@ -65,6 +66,10 @@ export function AppLayout() {
         <Link to="/records/new" className={primaryActionClass}>
           记一笔
         </Link>
+        <div className="mt-2 flex items-center justify-between rounded-xl px-1">
+          <span className="text-xs text-slate-500">站内通知</span>
+          <NotificationCenter />
+        </div>
         <UserMenu variant="sidebar" />
       </aside>
 
@@ -77,6 +82,7 @@ export function AppLayout() {
             <span className="text-base font-semibold tracking-tight">Learna</span>
           </Link>
           <div className="flex items-center gap-2">
+            <NotificationCenter />
             <Link
               to="/records/new"
               className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
