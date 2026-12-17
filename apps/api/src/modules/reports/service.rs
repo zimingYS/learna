@@ -2,6 +2,8 @@ use chrono::{NaiveDate, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::config::AiProviderConfig;
+use crate::modules::kb;
 use crate::modules::projects::GoalProgress;
 use crate::modules::stats::ProjectPeriodStats;
 use crate::modules::stats::service as stats_service;
@@ -69,6 +71,7 @@ pub async fn update_settings(
 
 pub async fn generate_report(
     pool: &PgPool,
+    config: &AiProviderConfig,
     user_id: Uuid,
     timezone: &str,
     project_id: Uuid,
@@ -138,7 +141,7 @@ pub async fn generate_report(
         ),
     };
     let risks = collect_risks(&period, &detail.goals, today);
-    let content_md = render_markdown(
+    let base_content_md = render_markdown(
         &title,
         &period,
         &stats.week,
@@ -148,6 +151,31 @@ pub async fn generate_report(
         stats.active_days7,
         stats.active_days7.min(7),
     );
+    let mut content_md = base_content_md.clone();
+    let mut citations = serde_json::json!([]);
+    let mut ai_generated = false;
+    let mut model = None;
+    match crate::modules::ai::generate_report_analysis(
+        pool,
+        config,
+        user_id,
+        project_id,
+        &base_content_md,
+    )
+    .await
+    {
+        Ok(Some(analysis)) => {
+            content_md.push_str("\n\n## AI 分析（由 AI 生成）\n\n");
+            content_md.push_str(analysis.content.trim());
+            citations = serde_json::json!(analysis.citations);
+            ai_generated = true;
+            model = Some(analysis.model);
+        }
+        Ok(None) => {}
+        Err(error) => {
+            tracing::warn!(%error, %user_id, %project_id, "report AI analysis failed");
+        }
+    }
     let inserted = repo::insert_report(
         pool,
         Uuid::now_v7(),
@@ -159,15 +187,29 @@ pub async fn generate_report(
         period_end,
         &title,
         &content_md,
-        &serde_json::json!([]),
+        &citations,
         &serde_json::Value::Array(risks),
-        false,
-        None,
+        ai_generated,
+        model.as_deref(),
         now,
     )
     .await?;
     match inserted {
-        Some(report) => Ok(report),
+        Some(report) => {
+            if let Err(error) = store_report_in_kb(pool, user_id, project_id, &report).await {
+                tracing::warn!(
+                    %error,
+                    %user_id,
+                    %project_id,
+                    report_id = %report.id,
+                    "failed to store report in knowledge base"
+                );
+                return Ok(report);
+            }
+            repo::find_report(pool, user_id, project_id, report.id)
+                .await?
+                .ok_or(ServiceError::NotFound)
+        }
         None => repo::find_report_period(
             pool,
             user_id,
@@ -184,6 +226,7 @@ pub async fn generate_report(
 
 pub async fn run_weekly_reports(
     pool: &PgPool,
+    config: &AiProviderConfig,
     user_id: Uuid,
     _today: NaiveDate,
 ) -> Result<WeeklyRunSummary, ServiceError> {
@@ -207,6 +250,7 @@ pub async fn run_weekly_reports(
         .await?;
         generate_report(
             pool,
+            config,
             user_id,
             &timezone,
             project_id,
@@ -231,6 +275,56 @@ pub async fn run_weekly_reports(
     Ok(WeeklyRunSummary { generated })
 }
 
+pub async fn run_monthly_reports(
+    pool: &PgPool,
+    config: &AiProviderConfig,
+    user_id: Uuid,
+) -> Result<WeeklyRunSummary, ServiceError> {
+    let timezone: Option<String> = sqlx::query_scalar("SELECT timezone FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await?;
+    let Some(timezone) = timezone else {
+        return Ok(WeeklyRunSummary { generated: 0 });
+    };
+    let projects = crate::modules::projects::list_projects(pool, user_id, Some("active")).await?;
+    let mut generated = 0;
+    for project in projects {
+        let before: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM analysis_reports \
+             WHERE user_id = $1 AND project_id = $2 AND report_type = 'monthly'",
+        )
+        .bind(user_id)
+        .bind(project.id)
+        .fetch_one(pool)
+        .await?;
+        generate_report(
+            pool,
+            config,
+            user_id,
+            &timezone,
+            project.id,
+            CreateReportRequest {
+                report_type: "monthly".to_owned(),
+                stage_id: None,
+            },
+        )
+        .await?;
+        let after: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM analysis_reports \
+             WHERE user_id = $1 AND project_id = $2 AND report_type = 'monthly'",
+        )
+        .bind(user_id)
+        .bind(project.id)
+        .fetch_one(pool)
+        .await?;
+        if after > before {
+            generated += 1;
+        }
+    }
+    Ok(WeeklyRunSummary { generated })
+}
+
 async fn require_project(
     pool: &PgPool,
     user_id: Uuid,
@@ -239,6 +333,49 @@ async fn require_project(
     crate::modules::projects::fetch_project_ref(pool, user_id, project_id)
         .await?
         .ok_or(ServiceError::NotFound)
+}
+
+async fn store_report_in_kb(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    report: &AnalysisReport,
+) -> Result<(), ServiceError> {
+    let tree = kb::service::get_tree(pool, user_id, project_id).await?;
+    let folder_id = match tree
+        .folders
+        .into_iter()
+        .find(|folder| folder.parent_id.is_none() && folder.name == "分析报告")
+    {
+        Some(folder) => folder.id,
+        None => {
+            let folder = kb::service::create_folder(
+                pool,
+                user_id,
+                project_id,
+                kb::CreateFolderRequest {
+                    name: Some("分析报告".to_owned()),
+                    parent_id: None,
+                },
+            )
+            .await?;
+            folder.id
+        }
+    };
+    let document = kb::service::create_document(
+        pool,
+        user_id,
+        project_id,
+        kb::CreateDocumentRequest {
+            title: Some(report.title.clone()),
+            folder_id: Some(folder_id),
+            content_md: Some(report.content_md.clone()),
+            ai_excluded: Some(false),
+        },
+    )
+    .await?;
+    repo::set_report_kb_document(pool, user_id, report.id, document.id, Utc::now()).await?;
+    Ok(())
 }
 
 fn collect_risks(

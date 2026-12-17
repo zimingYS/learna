@@ -2310,3 +2310,231 @@ async fn v03_ai_goal_evaluation_only_counts_after_user_acceptance() {
     assert!(completed["goal"]["completedAt"].is_string());
     assert_eq!(completed["goal"]["progress"]["achieved"], false);
 }
+
+#[tokio::test]
+async fn v03_ai_template_draft_respects_account_switch_and_redacts() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app_with_mock_ai(pool);
+    let session = register(&app, "v03-template-draft").await;
+
+    let created = expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/ai/template-draft",
+            Some(&session),
+            Some(json!({
+                "prompt": "我想用 8 周学习 Python，我的邮箱 learner@example.com"
+            })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(created["model"], "mock/learna-mock");
+    assert_eq!(created["projectType"], "skill");
+    assert!(!created["snapshot"]["stages"].as_array().unwrap().is_empty());
+    assert!(
+        created["redactions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item == "email")
+    );
+
+    expect_status(
+        send_json(
+            &app,
+            "PUT",
+            "/api/v1/account/ai-settings",
+            Some(&session),
+            Some(json!({ "allowInternalAi": false, "allowExternalAi": false })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    expect_error(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/ai/template-draft",
+            Some(&session),
+            Some(json!({ "prompt": "再帮我制定一个计划" })),
+        )
+        .await,
+        StatusCode::FORBIDDEN,
+        "forbidden",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn v03_account_chat_lists_and_reuses_null_project_sessions() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app_with_mock_ai(pool);
+    let session = register(&app, "v03-account-chat").await;
+
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/ai/chat",
+        Some(&session),
+        Some(json!({ "message": "帮我回顾本周的学习安排" })),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .expect("chat SSE readable");
+    assert!(String::from_utf8_lossy(&body).contains("event: done"));
+
+    let sessions = expect_status(
+        send_json(
+            &app,
+            "GET",
+            "/api/v1/ai/chat/sessions",
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    let items = sessions["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["projectId"], Value::Null);
+    let session_id = items[0]["id"].as_str().unwrap().to_owned();
+
+    let detail = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/ai/chat/sessions/{session_id}"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(detail["messages"].as_array().unwrap().len(), 2);
+
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/ai/chat",
+        Some(&session),
+        Some(json!({ "sessionId": session_id, "message": "再给我一个建议" })),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let _ = to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .expect("chat SSE readable");
+    let sessions = expect_status(
+        send_json(
+            &app,
+            "GET",
+            "/api/v1/ai/chat/sessions",
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(sessions["items"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn v03_report_ai_section_and_kb_document() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app_with_mock_ai(pool);
+    let session = register(&app, "v03-report-ai").await;
+    let project = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V03 Report AI {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+
+    let report = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_id}/reports"),
+            Some(&session),
+            Some(json!({ "reportType": "weekly" })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(report["aiGenerated"], true);
+    assert_eq!(report["model"], "mock/learna-mock");
+    assert!(report["contentMd"].as_str().unwrap().contains("AI 分析"));
+    assert!(!report["citations"].as_array().unwrap().is_empty());
+    let kb_document_id = report["kbDocumentId"]
+        .as_str()
+        .expect("AI report is stored in the project knowledge base")
+        .to_owned();
+
+    let document = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/kb/documents/{kb_document_id}"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(document["title"], report["title"]);
+    assert!(document["contentMd"].as_str().unwrap().contains("AI 分析"));
+
+    expect_status(
+        send_json(
+            &app,
+            "PUT",
+            "/api/v1/account/ai-settings",
+            Some(&session),
+            Some(json!({ "allowInternalAi": false })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    let second_project = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V03 Report No AI {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let second_project_id = second_project["id"].as_str().unwrap().to_owned();
+    let fallback = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{second_project_id}/reports"),
+            Some(&session),
+            Some(json!({ "reportType": "weekly" })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(fallback["aiGenerated"], false);
+    assert_eq!(fallback["model"], Value::Null);
+    assert!(fallback["citations"].as_array().unwrap().is_empty());
+    assert!(fallback["kbDocumentId"].as_str().is_some());
+}

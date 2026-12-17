@@ -22,13 +22,17 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     tracing::info!(address = %config.api_bind, "learna-api listening");
     let scheduler_pool = pool.clone();
+    let scheduler_ai = config.ai.clone();
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(300));
         loop {
             interval.tick().await;
-            if let Err(error) =
-                learna_api::modules::automation::service::tick(&scheduler_pool, chrono::Utc::now())
-                    .await
+            if let Err(error) = learna_api::modules::automation::service::tick(
+                &scheduler_pool,
+                &scheduler_ai,
+                chrono::Utc::now(),
+            )
+            .await
             {
                 tracing::warn!(%error, "automation scheduler tick failed");
             }

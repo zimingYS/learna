@@ -5,9 +5,13 @@ type Schemas = components["schemas"];
 
 export type CitationType = Schemas["CitationType"];
 export type Citation = Schemas["Citation"];
-export type ChatSession = Schemas["ChatSession"];
+export type ChatSession = Omit<Schemas["ChatSession"], "projectId"> & {
+  projectId: string | null;
+};
 export type ChatMessage = Schemas["ChatMessage"];
-export type ChatSessionDetail = Schemas["ChatSessionDetail"];
+export type ChatSessionDetail = Omit<Schemas["ChatSessionDetail"], "session"> & {
+  session: ChatSession;
+};
 export type ChatSessionListResponse = Schemas["ChatSessionListResponse"];
 export type ChatRequest = Schemas["ChatRequest"];
 export type ParseEntry = Schemas["ParseEntry"];
@@ -19,6 +23,12 @@ export function listChatSessions(projectId: string): Promise<ChatSession[]> {
   return apiRequest<ChatSessionListResponse>(
     `/projects/${encodeURIComponent(projectId)}/ai/chat/sessions`,
   ).then((response) => response.items);
+}
+
+export function listAccountChatSessions(): Promise<ChatSession[]> {
+  return apiRequest<ChatSessionListResponse>("/ai/chat/sessions").then(
+    (response) => response.items,
+  );
 }
 
 export function getChatSession(sessionId: string): Promise<ChatSessionDetail> {
@@ -73,15 +83,37 @@ function parseFrame(frame: string): SseFrame | null {
   }
 }
 
-export async function streamChat(
+export function streamChat(
   projectId: string,
+  input: ChatRequest,
+  callbacks: ChatStreamCallbacks,
+  signal?: AbortSignal,
+): Promise<void> {
+  return streamChatAt(
+    `/api/v1/projects/${encodeURIComponent(projectId)}/ai/chat`,
+    input,
+    callbacks,
+    signal,
+  );
+}
+
+export function streamAccountChat(
+  input: ChatRequest,
+  callbacks: ChatStreamCallbacks,
+  signal?: AbortSignal,
+): Promise<void> {
+  return streamChatAt("/api/v1/ai/chat", input, callbacks, signal);
+}
+
+async function streamChatAt(
+  url: string,
   input: ChatRequest,
   callbacks: ChatStreamCallbacks,
   signal?: AbortSignal,
 ): Promise<void> {
   const csrfToken = getCsrfToken();
   const response = await fetch(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/ai/chat`,
+    url,
     {
       method: "POST",
       credentials: "include",

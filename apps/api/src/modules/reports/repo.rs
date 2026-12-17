@@ -79,6 +79,27 @@ pub async fn find_report_period(
     .await
 }
 
+pub async fn set_report_kb_document(
+    pool: &PgPool,
+    user_id: Uuid,
+    report_id: Uuid,
+    document_id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE analysis_reports \
+         SET kb_document_id = $3, updated_at = $4 \
+         WHERE id = $1 AND user_id = $2",
+    )
+    .bind(report_id)
+    .bind(user_id)
+    .bind(document_id)
+    .bind(now)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 pub async fn list_reports(
     pool: &PgPool,
     user_id: Uuid,

@@ -8,5 +8,6 @@ pub mod routes;
 pub(crate) mod service;
 
 pub use model::{
-    KbDocument, KbDocumentSummary, KbFolder, KbSearchItem, KbSearchResponse, KbTreeResponse,
+    CreateDocumentRequest, CreateFolderRequest, KbDocument, KbDocumentSummary, KbFolder,
+    KbSearchItem, KbSearchResponse, KbTreeResponse,
 };

@@ -36,6 +36,7 @@ use super::model::{
 use super::provider::{self, ProviderMessage, ProviderReply};
 use super::service::{self, PreparedChat};
 use super::sse;
+use super::template_draft::{self, TemplateDraftRequest};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -48,6 +49,8 @@ pub fn router() -> Router<AppState> {
             get(get_session).delete(delete_session),
         )
         .route("/projects/{project_id}/ai/chat", post(chat))
+        .route("/ai/chat/sessions", get(list_account_sessions))
+        .route("/ai/chat", post(account_chat))
         .route("/ai/parse-record", post(parse_record))
         .route("/ai/memories", get(list_memories).post(create_memory))
         .route(
@@ -99,6 +102,24 @@ pub fn router() -> Router<AppState> {
             "/projects/{project_id}/ai/goal-evaluations/{evaluation_id}",
             axum::routing::patch(decide_goal_evaluation),
         )
+        .route("/ai/template-draft", post(create_template_draft))
+}
+
+async fn create_template_draft(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    current_user: CurrentUser,
+    ApiJson(request): ApiJson<TemplateDraftRequest>,
+) -> Result<(StatusCode, Json<template_draft::TemplateDraftResponse>), ApiError> {
+    let draft = template_draft::create_template_draft(
+        state.pool(),
+        &state.config().ai,
+        current_user.user.id,
+        request,
+    )
+    .await
+    .map_err(|error| error.into_api_error(request_id.as_str()))?;
+    Ok((StatusCode::CREATED, Json(draft)))
 }
 
 async fn list_sessions(
@@ -158,6 +179,64 @@ async fn chat(
         current_user.user.id,
         &current_user.user.timezone,
         project_id,
+        request,
+    )
+    .await
+    .map_err(|error| error.into_api_error(request_id.as_str()))?;
+
+    let PreparedChat {
+        session_id,
+        user_message,
+        model_messages,
+        source_count,
+        redactions,
+        sources,
+    } = prepared;
+
+    let meta = sse::meta_event(session_id, &user_message, &redactions);
+    let meta_stream = stream::once(async move { Ok::<Event, Infallible>(meta) });
+    let rest = chat_event_stream(StreamPhase::CallProvider {
+        pool: state.pool().clone(),
+        config: state.config().ai.clone(),
+        session_id,
+        messages: model_messages,
+        source_count,
+        sources,
+    });
+
+    let mut response = Sse::new(meta_stream.chain(rest)).into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    response.headers_mut().insert(
+        HeaderName::from_static("x-accel-buffering"),
+        HeaderValue::from_static("no"),
+    );
+    Ok(response)
+}
+
+async fn list_account_sessions(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    current_user: CurrentUser,
+) -> Result<Json<ChatSessionList>, ApiError> {
+    let sessions = service::list_account_sessions(state.pool(), current_user.user.id)
+        .await
+        .map_err(|error| error.into_api_error(request_id.as_str()))?;
+    Ok(Json(sessions))
+}
+
+async fn account_chat(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    current_user: CurrentUser,
+    ApiJson(request): ApiJson<ChatRequest>,
+) -> Result<Response, ApiError> {
+    let prepared = service::prepare_account_chat(
+        state.pool(),
+        &state.config().ai,
+        current_user.user.id,
+        &current_user.user.timezone,
         request,
     )
     .await

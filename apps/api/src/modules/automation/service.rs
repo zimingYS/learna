@@ -502,7 +502,11 @@ pub async fn run_due(pool: &PgPool, now: DateTime<Utc>) -> Result<(), ServiceErr
     Ok(())
 }
 
-pub async fn tick(pool: &PgPool, now: DateTime<Utc>) -> Result<(), ServiceError> {
+pub async fn tick(
+    pool: &PgPool,
+    ai_config: &crate::config::AiProviderConfig,
+    now: DateTime<Utc>,
+) -> Result<(), ServiceError> {
     run_due(pool, now).await?;
     if let Err(error) = crate::modules::ai::run_due_preauthorizations(pool, now).await {
         tracing::warn!(%error, "preauthorization scheduler failed");
@@ -526,9 +530,17 @@ pub async fn tick(pool: &PgPool, now: DateTime<Utc>) -> Result<(), ServiceError>
             continue;
         };
         if let Err(error) =
-            crate::modules::reports::service::run_weekly_reports(pool, user_id, today).await
+            crate::modules::reports::service::run_weekly_reports(pool, ai_config, user_id, today)
+                .await
         {
             tracing::warn!(%error, %user_id, "weekly report generation failed");
+        }
+        if today.day() == 1
+            && let Err(error) =
+                crate::modules::reports::service::run_monthly_reports(pool, ai_config, user_id)
+                    .await
+        {
+            tracing::warn!(%error, %user_id, "monthly report generation failed");
         }
     }
     Ok(())

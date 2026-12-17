@@ -70,6 +70,7 @@ async fn generate_report(
         .map_err(|error| error.into_api_error(request_id.as_str()))?;
     let report = service::generate_report(
         state.pool(),
+        &state.config().ai,
         current_user.user.id,
         &current_user.user.timezone,
         project_id,

@@ -49,6 +49,8 @@ export const router = createBrowserRouter([
         path: "projects/:projectId/kb/documents/:documentId",
         element: <KnowledgeDocumentPage />,
       },
+      { path: "ai", element: <AiChatPage /> },
+      { path: "ai/sessions/:sessionId", element: <AiChatPage /> },
       { path: "projects/:projectId/ai", element: <AiChatPage /> },
       {
         path: "projects/:projectId/ai/sessions/:sessionId",

@@ -160,7 +160,6 @@ export function ProjectAiControls({ projectId }: { projectId: string }) {
               label: item.actionType,
               description: "",
             };
-            const isUnsupportedTagging = item.actionType === "b2_tagging";
             return (
               <li
                 key={item.actionType}
@@ -170,7 +169,6 @@ export function ProjectAiControls({ projectId }: { projectId: string }) {
                   <span className="block font-medium text-slate-800">{meta.label}</span>
                   <span className="block text-xs leading-5 text-slate-500">
                     {meta.description}
-                    {isUnsupportedTagging ? "（后端暂未启用自动打标执行）" : ""}
                   </span>
                 </span>
                 <button

@@ -14,8 +14,10 @@ mod repo;
 pub mod routes;
 mod service;
 mod sse;
+mod template_draft;
 
 pub use model::{
     ChatMessage, ChatRequest, ChatSession, ChatSessionDetail, ChatSessionList, Citation,
     ParseCandidate, ParseEntry, ParseRecordRequest, ParseRecordResponse,
 };
+pub use service::{ReportAnalysis, generate_report_analysis};

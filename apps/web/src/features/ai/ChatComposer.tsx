@@ -8,12 +8,16 @@ export function ChatComposer({
   onSubmit,
   disabled,
   streaming,
+  placeholder = "基于当前项目数据提问，例如：我这周的学习计划完成得怎么样？",
+  scopeHint = "回答只基于当前项目数据",
 }: {
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => void;
   disabled: boolean;
   streaming: boolean;
+  placeholder?: string;
+  scopeHint?: string;
 }) {
   const unavailable = disabled || streaming || value.trim().length === 0;
 
@@ -45,13 +49,13 @@ export function ChatComposer({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={handleKeyDown}
-        placeholder="基于当前项目数据提问，例如：我这周的学习计划完成得怎么样？"
+        placeholder={placeholder}
         disabled={disabled || streaming}
         rows={3}
       />
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs leading-5 text-slate-500">
-          Enter 发送 · Shift+Enter 换行 · 回答只基于当前项目数据
+          Enter 发送 · Shift+Enter 换行 · {scopeHint}
         </p>
         <button
           type="submit"

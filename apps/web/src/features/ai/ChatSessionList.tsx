@@ -8,6 +8,7 @@ export function ChatSessionList({
   timeZone,
   disabled,
   aiExcluded,
+  scopeLabel = "只看当前项目",
   onCreate,
   onSelect,
   onDelete,
@@ -17,6 +18,7 @@ export function ChatSessionList({
   timeZone: string;
   disabled: boolean;
   aiExcluded: boolean;
+  scopeLabel?: string;
   onCreate: () => void;
   onSelect: (sessionId: string) => void;
   onDelete: (session: ChatSession) => void;
@@ -26,7 +28,7 @@ export function ChatSessionList({
       <div className="flex items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-semibold text-slate-950">会话</h2>
-          <p className="mt-1 text-xs text-slate-500">只看当前项目</p>
+          <p className="mt-1 text-xs text-slate-500">{scopeLabel}</p>
         </div>
         <button
           type="button"

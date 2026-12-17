@@ -13,4 +13,4 @@ pub use model::{
     AccountAiSettings, AuditEntry, PrivacyGrant, ProjectPrivacy, UpdateAccountAiSettingsRequest,
     UpdateProjectPrivacyRequest,
 };
-pub use service::{ensure_ai_allowed, is_ai_allowed, log_audit};
+pub use service::{ensure_ai_allowed, get_account_ai_settings, is_ai_allowed, log_audit};
