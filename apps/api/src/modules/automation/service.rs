@@ -219,7 +219,65 @@ pub async fn create_vacation(
     .bind(now)
     .fetch_one(pool)
     .await?;
+    release_non_hard_plan_items(pool, user_id, start_date, request.end_date).await?;
     Ok(row)
+}
+
+/// Vacations pause learning obligations: planned items inside the period return
+/// to the backlog, except items tied to a hard deadline (goal/project due date).
+async fn release_non_hard_plan_items(
+    pool: &PgPool,
+    user_id: Uuid,
+    start_date: NaiveDate,
+    end_date: Option<NaiveDate>,
+) -> Result<u64, sqlx::Error> {
+    let rows: Vec<(Uuid, Uuid, NaiveDate)> = sqlx::query_as(
+        "SELECT p.id, p.task_id, p.planned_for \
+         FROM plan_items p \
+         JOIN tasks t ON t.id = p.task_id \
+         LEFT JOIN goals g ON g.id = t.goal_id \
+         JOIN projects pr ON pr.id = t.project_id \
+         WHERE p.user_id = $1 AND p.status = 'planned' \
+           AND p.planned_for >= $2 \
+           AND ($3::date IS NULL OR p.planned_for <= $3) \
+           AND g.due_date IS NULL AND pr.due_date IS NULL",
+    )
+    .bind(user_id)
+    .bind(start_date)
+    .bind(end_date)
+    .fetch_all(pool)
+    .await?;
+    if rows.is_empty() {
+        return Ok(0);
+    }
+    let now = Utc::now();
+    let mut transaction = pool.begin().await?;
+    for (plan_item_id, task_id, planned_for) in &rows {
+        sqlx::query(
+            "UPDATE plan_items SET status = 'cancelled', updated_at = $3 \
+             WHERE id = $1 AND user_id = $2 AND status = 'planned'",
+        )
+        .bind(plan_item_id)
+        .bind(user_id)
+        .bind(now)
+        .execute(&mut *transaction)
+        .await?;
+        sqlx::query(
+            "INSERT INTO plan_item_events \
+             (id, user_id, plan_item_id, task_id, event_type, from_date, to_date, created_at) \
+             VALUES ($1, $2, $3, $4, 'cancelled', $5, NULL, $6)",
+        )
+        .bind(new_id())
+        .bind(user_id)
+        .bind(plan_item_id)
+        .bind(task_id)
+        .bind(planned_for)
+        .bind(now)
+        .execute(&mut *transaction)
+        .await?;
+    }
+    transaction.commit().await?;
+    Ok(rows.len() as u64)
 }
 
 pub async fn update_vacation(
@@ -262,6 +320,7 @@ pub async fn update_vacation(
     .bind(Utc::now())
     .fetch_one(pool)
     .await?;
+    release_non_hard_plan_items(pool, user_id, current.start_date, end_date).await?;
     Ok(row)
 }
 
@@ -427,14 +486,24 @@ async fn create_daily_brief_notifications(
             .bind(date)
             .fetch_one(pool)
             .await?;
-            if planned > 0 || due_goals > 0 {
+            let overdue: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM plan_items \
+                 WHERE user_id = $1 AND planned_for < $2 AND status = 'planned'",
+            )
+            .bind(user_id)
+            .bind(date)
+            .fetch_one(pool)
+            .await?;
+            if planned > 0 || due_goals > 0 || overdue > 0 {
                 insert_notification(
                     pool,
                     user_id,
                     None,
                     "daily_brief",
                     "今日简报",
-                    &format!("今天有 {planned} 个待办计划项、{due_goals} 个目标今天截止。"),
+                    &format!(
+                        "今天有 {planned} 个待办计划项、{due_goals} 个目标今天截止；另有 {overdue} 个逾期计划项，请优先处理。"
+                    ),
                     None,
                     None,
                     &format!("daily_brief:{date}"),

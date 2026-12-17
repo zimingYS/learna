@@ -918,6 +918,9 @@ async fn build_plan_actions(
         if actions.len() >= max_items {
             break;
         }
+        if planning::date_in_vacation(pool, user_id, date).await? {
+            continue;
+        }
         let available = availability::capacity_minutes(
             pool,
             user_id,

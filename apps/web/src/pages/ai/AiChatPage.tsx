@@ -18,6 +18,7 @@ import {
 import { ChatComposer } from "../../features/ai/ChatComposer";
 import { ChatMessageBubble } from "../../features/ai/ChatMessageBubble";
 import { ChatSessionList } from "../../features/ai/ChatSessionList";
+import { PendingChangeSets } from "../../features/ai/PendingChangeSets";
 import { getProject } from "../../features/projects/api";
 import { errorMessage, notFoundMessage } from "../../shared/lib/errors";
 import { ConfirmDialog } from "../../shared/ui/Modal";
@@ -488,6 +489,10 @@ export function AiChatPage() {
               {streaming ? "生成中…" : activeSession ? "已自动保存" : "尚未发送"}
             </span>
           </div>
+
+          {!accountMode && projectParam ? (
+            <PendingChangeSets projectId={projectParam} />
+          ) : null}
 
           <div className="min-h-[280px] flex-1 overflow-y-auto px-5 py-5">
             {showDetailLoading ? (

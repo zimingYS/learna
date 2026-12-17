@@ -2756,3 +2756,106 @@ async fn v03_report_risks_notify_once_within_seven_days() {
         .count();
     assert_eq!(risk_count, risk_count_after);
 }
+
+#[tokio::test]
+async fn v03_vacation_releases_non_hard_plans_and_blocks_new_planning() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app(pool);
+    let session = register(&app, "v03-vacation-plans").await;
+    let project = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V03 vacation plans {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+
+    let soft = create_task(&app, &session, &project_id, json!({ "title": "柔性学习" })).await;
+    let soft_id = soft["id"].as_str().unwrap().to_owned();
+    let state = create_plan_item(&app, &session, &soft_id, session.today).await;
+    let state_id = state["id"].as_str().unwrap().to_owned();
+
+    let deadline_goal = create_goal(
+        &app,
+        &session,
+        &project_id,
+        json!({
+            "title": "有硬截止的目标",
+            "criterionType": "checklist",
+            "dueDate": (session.today + Duration::days(1)).to_string(),
+        }),
+    )
+    .await;
+    let deadline_goal_id = deadline_goal["id"].as_str().unwrap().to_owned();
+    let hard_plan = create_task(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "硬截止任务", "goalId": deadline_goal_id }),
+    )
+    .await;
+    let hard_task_id = hard_plan["id"].as_str().unwrap().to_owned();
+    let hard_plan = create_plan_item(&app, &session, &hard_task_id, session.today).await;
+    let hard_plan_id = hard_plan["id"].as_str().unwrap().to_owned();
+
+    let fresh = create_task(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "假期新任务" }),
+    )
+    .await;
+    let fresh_id = fresh["id"].as_str().unwrap().to_owned();
+
+    expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/vacations",
+            Some(&session),
+            Some(json!({
+                "startDate": session.today.to_string(),
+                "endDate": (session.today + Duration::days(2)).to_string(),
+            })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+
+    let plan = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/plan?date={}", session.today),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    let ids: Vec<&str> = plan["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["id"].as_str())
+        .collect();
+    assert!(!ids.contains(&state_id.as_str()));
+    assert!(ids.contains(&hard_plan_id.as_str()));
+
+    let blocked = send_json(
+        &app,
+        "POST",
+        "/api/v1/plan-items",
+        Some(&session),
+        Some(json!({
+            "taskId": fresh_id,
+            "plannedFor": session.today.to_string(),
+        })),
+    )
+    .await;
+    expect_error(blocked, StatusCode::CONFLICT, "vacation_day").await;
+}

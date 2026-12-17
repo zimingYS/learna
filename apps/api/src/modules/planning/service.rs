@@ -20,6 +20,36 @@ fn current_date(timezone: &str) -> Result<NaiveDate, ServiceError> {
     parse_learning_date(&current, "date")
 }
 
+/// A learning date inside any vacation period of the account.
+pub async fn date_in_vacation(
+    pool: &PgPool,
+    user_id: Uuid,
+    date: NaiveDate,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM vacations WHERE user_id = $1 \
+         AND start_date <= $2 AND (end_date IS NULL OR end_date >= $2))",
+    )
+    .bind(user_id)
+    .bind(date)
+    .fetch_one(pool)
+    .await
+}
+
+async fn ensure_planning_day_allowed(
+    pool: &PgPool,
+    user_id: Uuid,
+    date: NaiveDate,
+) -> Result<(), ServiceError> {
+    if date_in_vacation(pool, user_id, date).await? {
+        return Err(ServiceError::conflict(
+            "vacation_day",
+            "该学习日在假期内，假期不安排新的学习计划",
+        ));
+    }
+    Ok(())
+}
+
 async fn expand_plan_item(
     pool: &PgPool,
     user_id: Uuid,
@@ -128,6 +158,7 @@ pub async fn create_plan_item(
         }
     };
 
+    ensure_planning_day_allowed(pool, user_id, planned_for).await?;
     let task = projects::fetch_task(pool, user_id, task_id)
         .await?
         .ok_or(ServiceError::NotFound)?;
@@ -189,6 +220,7 @@ pub async fn update_plan_item(
         .as_deref()
         .ok_or_else(|| ServiceError::validation("plannedFor", "plannedFor 不能为空"))
         .and_then(|raw| parse_learning_date(raw, "plannedFor"))?;
+    ensure_planning_day_allowed(pool, user_id, planned_for).await?;
 
     let now = Utc::now();
     let changed = current.planned_for != planned_for;
