@@ -14,7 +14,7 @@ export function PlaceholderPage({
   return (
     <section className="space-y-3">
       <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
-        V0.1
+        后续版本
       </p>
       <h1 className="text-2xl font-semibold tracking-tight text-slate-950">
         {title}

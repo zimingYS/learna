@@ -2,10 +2,13 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 
+import { progressCountText } from "../../features/projects/labels";
 import {
   getOverviewStats,
+  type EstimateVariance,
   type OverviewGoal,
   type PeriodStats,
+  type PlanAdjustment,
 } from "../../features/stats/api";
 import { ProjectMinutesChart } from "../../features/stats/ProjectMinutesChart";
 import { formatMinutes } from "../../shared/lib/date";
@@ -91,6 +94,55 @@ function PlanCompletionRow({
   );
 }
 
+function PlanAdjustmentRow({
+  label,
+  adjustment,
+}: {
+  label: string;
+  adjustment: PlanAdjustment;
+}) {
+  const { adjusted, planned, percent } = adjustment;
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="text-sm text-slate-600">{label}</span>
+        <span className="text-sm font-semibold text-slate-900">
+          {planned === 0
+            ? "—"
+            : `${formatPercent(percent)} · ${adjusted}/${planned} 项`}
+        </span>
+      </div>
+      {planned > 0 ? (
+        <div className="mt-2">
+          <ProgressBar percent={percent ?? 0} tone="amber" />
+        </div>
+      ) : (
+        <p className="mt-1 text-xs text-slate-500">这个周期暂无可统计的初始计划。</p>
+      )}
+    </div>
+  );
+}
+
+function EstimateVarianceRow({
+  label,
+  variance,
+}: {
+  label: string;
+  variance: EstimateVariance;
+}) {
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <span className="text-sm text-slate-600">{label}</span>
+      <span className="text-sm font-semibold text-slate-900">
+        {variance.sampleCount === 0 || variance.medianRatio == null
+          ? "—"
+          : `${variance.medianRatio.toFixed(2)}× · ${variance.sampleCount} 个样本`}
+      </span>
+    </div>
+  );
+}
+
 export function StatsPage() {
   const [range, setRange] = useState<StatRange>("week");
   const statsQuery = useQuery({
@@ -126,7 +178,7 @@ export function StatsPage() {
         title="统计"
         description={
           <>
-            账户时区 {overview.timezone} · 4:00 切日，实时汇总学习时长、计划完成与目标进度。
+            账户时区 {overview.timezone} · 4:00 切日，实时汇总学习时长、计划完成与稳定性、目标进度。
           </>
         }
         actions={
@@ -225,6 +277,40 @@ export function StatsPage() {
           </div>
           <PlanCompletionRow label="本周" period={overview.week} />
           <PlanCompletionRow label="近 30 天" period={overview.last30Days} />
+
+          <div className="border-t border-slate-200 pt-4">
+            <h3 className="text-sm font-semibold text-slate-900">计划调整率</h3>
+            <p className="mt-1 text-xs leading-5 text-slate-500">
+              周期内初始计划中，发生顺延或取消的比例。
+            </p>
+            <div className="mt-3 space-y-3">
+              <PlanAdjustmentRow
+                label="本周"
+                adjustment={overview.week.planAdjustment}
+              />
+              <PlanAdjustmentRow
+                label="近 30 天"
+                adjustment={overview.last30Days.planAdjustment}
+              />
+            </div>
+          </div>
+
+          <div className="border-t border-slate-200 pt-4">
+            <h3 className="text-sm font-semibold text-slate-900">估时偏差</h3>
+            <p className="mt-1 text-xs leading-5 text-slate-500">
+              已完成任务的实际用时 ÷ 估时中位数；大于 1 表示估时偏短。
+            </p>
+            <div className="mt-3 space-y-1.5">
+              <EstimateVarianceRow
+                label="本周"
+                variance={overview.week.estimateVariance}
+              />
+              <EstimateVarianceRow
+                label="近 30 天"
+                variance={overview.last30Days.estimateVariance}
+              />
+            </div>
+          </div>
         </section>
       </div>
 
@@ -232,7 +318,7 @@ export function StatsPage() {
         <div>
           <h2 className="text-base font-semibold text-slate-950">目标进度</h2>
           <p className="mt-1 text-sm text-slate-500">
-            按项目分组展示；任务完成由每日计划项完成触发。
+            按项目分组展示；进度按目标的标准类型计算，未知标准不计入平均。
           </p>
         </div>
 
@@ -277,9 +363,10 @@ export function StatsPage() {
                         <ProgressBar percent={goal.progress.percent} tone="sky" />
                       </div>
                       <p className="mt-1 text-xs text-slate-500">
-                        {goal.progress.done !== null && goal.progress.total !== null
-                          ? `${goal.progress.done}/${goal.progress.total} 个任务`
-                          : "手动设定进度"}
+                        {progressCountText(goal.progress)}
+                        {goal.progress.totalCount > goal.progress.computableCount
+                          ? ` · ${goal.progress.totalCount - goal.progress.computableCount} 项标准待接入`
+                          : ""}
                       </p>
                     </li>
                   ))}
@@ -291,7 +378,7 @@ export function StatsPage() {
       </section>
 
       <p className="text-xs leading-5 text-slate-500">
-        统计只展示当前账户在对应学习日内的数据；修改记录后会实时反映。V0.1 不提供自定义时间范围与导出。
+        统计只展示当前账户在对应学习日内的数据；修改记录后会实时反映。V0.2 使用固定统计周期，不提供自定义时间范围与导出。
       </p>
     </div>
   );

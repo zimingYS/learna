@@ -1,0 +1,1794 @@
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::http::header::{COOKIE, SET_COOKIE};
+use axum::http::{Request, StatusCode};
+use axum::response::Response;
+use chrono::{Duration, NaiveDate};
+use learna_api::app::{AppState, build_app};
+use learna_api::config::{AiProviderConfig, AppConfig};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use sqlx::postgres::PgPoolOptions;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+const TEST_PASSWORD: &str = "correct horse battery staple";
+const TEST_TIMEZONE: &str = "Asia/Shanghai";
+
+/// V0.2 integration tests use the real API and PostgreSQL. Without
+/// TEST_DATABASE_URL the tests are skipped.
+async fn test_pool() -> Option<PgPool> {
+    let database_url = std::env::var("TEST_DATABASE_URL").ok()?;
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .connect(&database_url)
+        .await
+        .expect("connect to TEST_DATABASE_URL");
+
+    sqlx::migrate!("./migrations")
+        .run(&pool)
+        .await
+        .expect("apply migrations for the integration test database");
+
+    Some(pool)
+}
+
+fn test_app(pool: PgPool) -> Router {
+    let config = AppConfig {
+        database_url: "postgres://example.invalid/test".to_owned(),
+        api_bind: "127.0.0.1:0".parse().unwrap(),
+        cookie_secure: false,
+        ai: AiProviderConfig::Unconfigured,
+    };
+
+    build_app(AppState::new(pool, Arc::new(config)))
+}
+
+struct Session {
+    cookie: String,
+    csrf: String,
+    today: NaiveDate,
+}
+
+fn unique_email(tag: &str) -> String {
+    format!("v02-{tag}-{}@example.com", Uuid::now_v7().simple())
+}
+
+async fn send(app: &Router, request: Request<Body>) -> Response {
+    app.clone()
+        .oneshot(request)
+        .await
+        .expect("request completes")
+}
+
+async fn send_json(
+    app: &Router,
+    method: &str,
+    uri: &str,
+    session: Option<&Session>,
+    payload: Option<Value>,
+) -> Response {
+    let mut builder = Request::builder().method(method).uri(uri);
+
+    if let Some(session) = session {
+        builder = builder
+            .header(COOKIE, &session.cookie)
+            .header("x-csrf-token", &session.csrf);
+    }
+
+    let body = match payload {
+        Some(payload) => {
+            builder = builder.header("content-type", "application/json");
+            Body::from(payload.to_string())
+        }
+        None => Body::empty(),
+    };
+
+    send(app, builder.body(body).expect("valid JSON request")).await
+}
+
+async fn json_body(response: Response) -> Value {
+    let bytes = to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .expect("response body readable");
+    serde_json::from_slice(&bytes).expect("response is JSON")
+}
+
+async fn expect_status(response: Response, status: StatusCode) -> Value {
+    assert_eq!(response.status(), status, "unexpected response status");
+    json_body(response).await
+}
+
+async fn expect_error(response: Response, status: StatusCode, code: &str) -> Value {
+    assert_eq!(
+        response.status(),
+        status,
+        "expected status {status}, body follows"
+    );
+    let body = json_body(response).await;
+    assert_eq!(body["error"]["code"], code);
+    body
+}
+
+fn session_cookie(response: &Response) -> String {
+    let set_cookie = response
+        .headers()
+        .get_all(SET_COOKIE)
+        .iter()
+        .find_map(|value| value.to_str().ok())
+        .expect("session Set-Cookie header");
+
+    set_cookie
+        .split(';')
+        .next()
+        .expect("cookie pair before attributes")
+        .to_owned()
+}
+
+async fn register(app: &Router, tag: &str) -> Session {
+    let response = send_json(
+        app,
+        "POST",
+        "/api/v1/auth/register",
+        None,
+        Some(json!({
+            "email": unique_email(tag),
+            "password": TEST_PASSWORD,
+            "timezone": TEST_TIMEZONE,
+        })),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let cookie = session_cookie(&response);
+    let body = json_body(response).await;
+
+    Session {
+        cookie,
+        csrf: body["csrfToken"].as_str().expect("csrf token").to_owned(),
+        today: body["currentLearningDate"]
+            .as_str()
+            .expect("currentLearningDate")
+            .parse::<NaiveDate>()
+            .expect("currentLearningDate is a date"),
+    }
+}
+
+fn find_by_id<'a>(items: &'a Value, id: &str) -> &'a Value {
+    items
+        .as_array()
+        .expect("array")
+        .iter()
+        .find(|item| item["id"] == id)
+        .unwrap_or_else(|| panic!("item {id} not found in {items}"))
+}
+
+async fn create_project(app: &Router, session: &Session, payload: Value) -> Value {
+    let response = send_json(
+        app,
+        "POST",
+        "/api/v1/projects",
+        Some(session),
+        Some(payload),
+    )
+    .await;
+    expect_status(response, StatusCode::CREATED).await
+}
+
+async fn create_goal(app: &Router, session: &Session, project_id: &str, payload: Value) -> Value {
+    let response = send_json(
+        app,
+        "POST",
+        &format!("/api/v1/projects/{project_id}/goals"),
+        Some(session),
+        Some(payload),
+    )
+    .await;
+    expect_status(response, StatusCode::CREATED).await
+}
+
+async fn create_task(app: &Router, session: &Session, project_id: &str, payload: Value) -> Value {
+    let response = send_json(
+        app,
+        "POST",
+        &format!("/api/v1/projects/{project_id}/tasks"),
+        Some(session),
+        Some(payload),
+    )
+    .await;
+    expect_status(response, StatusCode::CREATED).await
+}
+
+async fn create_plan_item(
+    app: &Router,
+    session: &Session,
+    task_id: &str,
+    planned_for: NaiveDate,
+) -> Value {
+    let response = send_json(
+        app,
+        "POST",
+        "/api/v1/plan-items",
+        Some(session),
+        Some(json!({
+            "taskId": task_id,
+            "plannedFor": planned_for.to_string(),
+        })),
+    )
+    .await;
+    expect_status(response, StatusCode::CREATED).await
+}
+
+async fn project_detail(app: &Router, session: &Session, project_id: &str) -> Value {
+    let response = send_json(
+        app,
+        "GET",
+        &format!("/api/v1/projects/{project_id}"),
+        Some(session),
+        None,
+    )
+    .await;
+    expect_status(response, StatusCode::OK).await
+}
+
+#[tokio::test]
+async fn v02_goal_criteria_progress_completion_and_priority() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app(pool);
+    let session = register(&app, "goals").await;
+    let pid = Uuid::now_v7();
+
+    let project = create_project(
+        &app,
+        &session,
+        json!({
+            "name": format!("V02 goals {pid}"),
+            "priority": 2,
+        }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+    assert_eq!(project["effectivePriority"], 2);
+
+    // Child projects inherit priority from their parent.
+    let child = create_project(
+        &app,
+        &session,
+        json!({
+            "name": "Child project",
+            "parentProjectId": project_id,
+            "isRequired": false,
+        }),
+    )
+    .await;
+    let child_id = child["id"].as_str().unwrap().to_owned();
+    assert_eq!(child["effectivePriority"], 2);
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{project_id}/stages"),
+        Some(&session),
+        Some(json!({ "name": "Stage 1" })),
+    )
+    .await;
+    let stage = expect_status(response, StatusCode::CREATED).await;
+    let stage_id = stage["id"].as_str().unwrap().to_owned();
+    assert_eq!(stage["effectivePriority"], 2);
+
+    let checklist_goal = create_goal(
+        &app,
+        &session,
+        &project_id,
+        json!({
+            "title": "Checklist goal",
+            "criterionType": "checklist",
+            "stageId": stage_id,
+            "checklistItems": [
+                { "title": "Step 1" },
+                { "title": "Step 2" }
+            ],
+        }),
+    )
+    .await;
+    let checklist_goal_id = checklist_goal["id"].as_str().unwrap().to_owned();
+    assert_eq!(checklist_goal["effectivePriority"], 2);
+    assert_eq!(checklist_goal["progress"]["percent"], 0);
+    assert_eq!(checklist_goal["progress"]["total"], 2);
+    assert_eq!(checklist_goal["progress"]["done"], 0);
+    assert_eq!(checklist_goal["progress"]["achieved"], false);
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/goals/{checklist_goal_id}/complete"),
+        Some(&session),
+        None,
+    )
+    .await;
+    expect_error(response, StatusCode::CONFLICT, "goal_not_achieved").await;
+
+    // A task under the goal counts toward its checklist progress.
+    let task = create_task(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "Checklist task", "goalId": checklist_goal_id }),
+    )
+    .await;
+    let task_id = task["id"].as_str().unwrap().to_owned();
+    assert_eq!(task["effectivePriority"], 2);
+
+    let plan_item = create_plan_item(&app, &session, &task_id, session.today).await;
+    let plan_item_id = plan_item["id"].as_str().unwrap().to_owned();
+    assert_eq!(plan_item["overdue"], false);
+    assert_eq!(plan_item["dependenciesMet"], true);
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/plan-items/{plan_item_id}/complete"),
+        Some(&session),
+        None,
+    )
+    .await;
+    let completed_item = expect_status(response, StatusCode::OK).await;
+    assert_eq!(completed_item["status"], "done");
+    assert!(completed_item["task"]["completedAt"].is_string());
+
+    let detail = project_detail(&app, &session, &project_id).await;
+    let goal = find_by_id(&detail["goals"], &checklist_goal_id);
+    assert_eq!(goal["progress"]["percent"], 33);
+    assert_eq!(goal["progress"]["done"], 1);
+    assert_eq!(goal["progress"]["total"], 3);
+    assert_eq!(goal["progress"]["achieved"], false);
+
+    let first_item = goal["checklistItems"][0]["id"].as_str().unwrap().to_owned();
+    let second_item = goal["checklistItems"][1]["id"].as_str().unwrap().to_owned();
+
+    let response = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/checklist-items/{first_item}"),
+        Some(&session),
+        Some(json!({ "done": true })),
+    )
+    .await;
+    let goal = expect_status(response, StatusCode::OK).await;
+    assert_eq!(goal["progress"]["percent"], 67);
+    assert_eq!(goal["progress"]["done"], 2);
+
+    let response = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/checklist-items/{second_item}"),
+        Some(&session),
+        Some(json!({ "done": true })),
+    )
+    .await;
+    let goal = expect_status(response, StatusCode::OK).await;
+    assert_eq!(goal["progress"]["percent"], 100);
+    assert_eq!(goal["progress"]["achieved"], true);
+    assert_eq!(goal["progress"]["pendingConfirmation"], true);
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/goals/{checklist_goal_id}/complete"),
+        Some(&session),
+        None,
+    )
+    .await;
+    let completed_goal = expect_status(response, StatusCode::OK).await;
+    assert!(completed_goal["goal"]["completedAt"].is_string());
+    assert_eq!(
+        completed_goal["goal"]["progress"]["pendingConfirmation"],
+        false
+    );
+    assert!(completed_goal["goal"]["completionSnapshot"].is_object());
+
+    let response = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/goals/{checklist_goal_id}"),
+        Some(&session),
+        Some(json!({ "title": "Cannot edit" })),
+    )
+    .await;
+    expect_error(response, StatusCode::CONFLICT, "goal_completed").await;
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/goals/{checklist_goal_id}/reopen"),
+        Some(&session),
+        None,
+    )
+    .await;
+    let reopened = expect_status(response, StatusCode::OK).await;
+    assert!(reopened["goal"]["completedAt"].is_null());
+    assert!(reopened["goal"]["progress"]["pendingConfirmation"].is_boolean());
+
+    // Re-complete so the project roll-up can reach 100%.
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/goals/{checklist_goal_id}/complete"),
+        Some(&session),
+        None,
+    )
+    .await;
+    expect_status(response, StatusCode::OK).await;
+
+    let quantity = create_goal(
+        &app,
+        &session,
+        &project_id,
+        json!({
+            "title": "Read 100 pages",
+            "criterionType": "quantity",
+            "targetValue": 100,
+            "currentValue": 40,
+            "unit": "pages",
+        }),
+    )
+    .await;
+    let quantity_id = quantity["id"].as_str().unwrap().to_owned();
+    assert_eq!(quantity["progress"]["percent"], 40);
+    assert_eq!(quantity["progress"]["achieved"], false);
+
+    let response = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/goals/{quantity_id}"),
+        Some(&session),
+        Some(json!({ "currentValue": 100 })),
+    )
+    .await;
+    let quantity = expect_status(response, StatusCode::OK).await;
+    assert_eq!(quantity["progress"]["percent"], 100);
+    assert_eq!(quantity["progress"]["achieved"], true);
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/goals/{quantity_id}/complete"),
+        Some(&session),
+        None,
+    )
+    .await;
+    expect_status(response, StatusCode::OK).await;
+
+    let exam = create_goal(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "Pass the exam", "criterionType": "exam" }),
+    )
+    .await;
+    let exam_id = exam["id"].as_str().unwrap().to_owned();
+    assert!(exam["progress"]["percent"].is_null());
+    assert_eq!(exam["progress"]["computableCount"], 0);
+    assert_eq!(exam["progress"]["totalCount"], 1);
+
+    let yesterday = session.today - Duration::days(1);
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/goals/{exam_id}/exam-attempts"),
+        Some(&session),
+        Some(json!({
+            "title": "Mock exam",
+            "passed": false,
+            "takenOn": yesterday.to_string(),
+        })),
+    )
+    .await;
+    let exam = expect_status(response, StatusCode::CREATED).await;
+    assert_eq!(exam["progress"]["percent"], 0);
+    assert_eq!(exam["progress"]["achieved"], false);
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/goals/{exam_id}/exam-attempts"),
+        Some(&session),
+        Some(json!({
+            "title": "Final exam",
+            "passed": true,
+            "takenOn": session.today.to_string(),
+            "scorePercent": 88.5,
+        })),
+    )
+    .await;
+    let exam = expect_status(response, StatusCode::CREATED).await;
+    assert_eq!(exam["progress"]["percent"], 100);
+    assert_eq!(exam["progress"]["achieved"], true);
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/goals/{exam_id}/complete"),
+        Some(&session),
+        None,
+    )
+    .await;
+    expect_status(response, StatusCode::OK).await;
+
+    let artifact = create_goal(
+        &app,
+        &session,
+        &project_id,
+        json!({
+            "title": "Ship an artifact",
+            "criterionType": "artifact",
+            "checklistItems": [{ "title": "Publish report" }],
+        }),
+    )
+    .await;
+    let artifact_id = artifact["id"].as_str().unwrap().to_owned();
+    let artifact_item = artifact["checklistItems"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(artifact["progress"]["percent"], 0);
+
+    let response = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/checklist-items/{artifact_item}"),
+        Some(&session),
+        Some(json!({ "done": true })),
+    )
+    .await;
+    let artifact = expect_status(response, StatusCode::OK).await;
+    assert_eq!(artifact["progress"]["percent"], 100);
+    assert_eq!(artifact["progress"]["achieved"], true);
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/goals/{artifact_id}/complete"),
+        Some(&session),
+        None,
+    )
+    .await;
+    expect_status(response, StatusCode::OK).await;
+
+    let mastery = create_goal(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "Mastery goal", "criterionType": "mastery" }),
+    )
+    .await;
+    let mastery_id = mastery["id"].as_str().unwrap().to_owned();
+    assert!(mastery["progress"]["percent"].is_null());
+    assert_eq!(mastery["progress"]["totalCount"], 1);
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/goals/{mastery_id}/complete"),
+        Some(&session),
+        None,
+    )
+    .await;
+    expect_error(response, StatusCode::CONFLICT, "goal_criterion_unavailable").await;
+
+    let detail = project_detail(&app, &session, &project_id).await;
+    assert_eq!(detail["subprojects"].as_array().unwrap().len(), 1);
+    assert_eq!(detail["subprojects"][0]["id"], child_id);
+    let stage = find_by_id(&detail["stages"], &stage_id);
+    assert_eq!(stage["progress"]["percent"], 100);
+    assert_eq!(detail["projectProgress"]["percent"], 100);
+    // The unfinished mastery goal counts as a required item but stays unknown,
+    // so it increases totalCount without lowering the computable average.
+    assert_eq!(detail["projectProgress"]["computableCount"], 4);
+    assert_eq!(detail["projectProgress"]["totalCount"], 5);
+}
+
+#[tokio::test]
+async fn v02_planning_capacity_dependencies_overdue_focus_and_split() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app(pool);
+    let session = register(&app, "planning").await;
+    let project_id_tag = Uuid::now_v7();
+
+    let project = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V02 planning {project_id_tag}") }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+
+    let task_a = create_task(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "Task A", "estimatedMinutes": 40, "bufferMinutes": 5 }),
+    )
+    .await;
+    let task_a_id = task_a["id"].as_str().unwrap().to_owned();
+
+    let task_b = create_task(
+        &app,
+        &session,
+        &project_id,
+        json!({
+            "title": "Task B",
+            "estimatedMinutes": 30,
+            "bufferMinutes": 10,
+            "dependsOnTaskIds": [task_a_id],
+        }),
+    )
+    .await;
+    let task_b_id = task_b["id"].as_str().unwrap().to_owned();
+
+    let task_focus = create_task(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "Focus task", "estimatedMinutes": 30 }),
+    )
+    .await;
+    let task_focus_id = task_focus["id"].as_str().unwrap().to_owned();
+
+    let task_split = create_task(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "Split source", "estimatedMinutes": 60 }),
+    )
+    .await;
+    let task_split_id = task_split["id"].as_str().unwrap().to_owned();
+
+    let task_dependent = create_task(
+        &app,
+        &session,
+        &project_id,
+        json!({
+            "title": "Dependent task",
+            "dependsOnTaskIds": [task_split_id],
+        }),
+    )
+    .await;
+    let task_dependent_id = task_dependent["id"].as_str().unwrap().to_owned();
+
+    let task_default_focus = create_task(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "Default note task" }),
+    )
+    .await;
+    let task_default_focus_id = task_default_focus["id"].as_str().unwrap().to_owned();
+
+    // Availability is opt-in; capacity is not judged until configured.
+    let response = send_json(
+        &app,
+        "GET",
+        "/api/v1/account/availability",
+        Some(&session),
+        None,
+    )
+    .await;
+    let availability = expect_status(response, StatusCode::OK).await;
+    assert_eq!(availability["configured"], false);
+    assert_eq!(availability["days"].as_array().unwrap().len(), 7);
+
+    let response = send_json(
+        &app,
+        "PUT",
+        "/api/v1/account/availability",
+        Some(&session),
+        Some(json!({
+            "days": (0..7).map(|weekday| json!({ "weekday": weekday, "minutes": 60 })).collect::<Vec<_>>(),
+        })),
+    )
+    .await;
+    let availability = expect_status(response, StatusCode::OK).await;
+    assert_eq!(availability["configured"], true);
+    assert_eq!(availability["days"].as_array().unwrap().len(), 7);
+
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/plan?date={}", session.today),
+        Some(&session),
+        None,
+    )
+    .await;
+    let plan = expect_status(response, StatusCode::OK).await;
+    assert_eq!(plan["capacity"]["configured"], true);
+    assert_eq!(plan["capacity"]["availableMinutes"], 60);
+    assert_eq!(plan["capacity"]["plannedMinutes"], 0);
+    assert_eq!(plan["capacity"]["overloaded"], false);
+
+    let plan_a = create_plan_item(&app, &session, &task_a_id, session.today).await;
+    let plan_a_id = plan_a["id"].as_str().unwrap().to_owned();
+    let plan_b = create_plan_item(&app, &session, &task_b_id, session.today).await;
+    let plan_b_id = plan_b["id"].as_str().unwrap().to_owned();
+    assert_eq!(plan_b["dependenciesMet"], false);
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/plan-items/{plan_b_id}/complete"),
+        Some(&session),
+        None,
+    )
+    .await;
+    expect_error(
+        response,
+        StatusCode::CONFLICT,
+        "task_dependencies_incomplete",
+    )
+    .await;
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/plan-items/{plan_a_id}/complete"),
+        Some(&session),
+        None,
+    )
+    .await;
+    expect_status(response, StatusCode::OK).await;
+
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/plan?date={}", session.today),
+        Some(&session),
+        None,
+    )
+    .await;
+    let plan = expect_status(response, StatusCode::OK).await;
+    assert_eq!(plan["capacity"]["plannedMinutes"], 85);
+    assert_eq!(plan["capacity"]["remainingMinutes"], -25);
+    assert_eq!(plan["capacity"]["overloaded"], true);
+    let plan_b_now = find_by_id(&plan["items"], &plan_b_id);
+    assert_eq!(plan_b_now["dependenciesMet"], true);
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/plan-items/{plan_b_id}/complete"),
+        Some(&session),
+        None,
+    )
+    .await;
+    expect_status(response, StatusCode::OK).await;
+
+    // Overdue: planned for an earlier date, still planned.
+    let task_overdue = create_task(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "Overdue task", "estimatedMinutes": 10 }),
+    )
+    .await;
+    let task_overdue_id = task_overdue["id"].as_str().unwrap().to_owned();
+    let yesterday = session.today - Duration::days(1);
+    let overdue_item = create_plan_item(&app, &session, &task_overdue_id, yesterday).await;
+    let overdue_item_id = overdue_item["id"].as_str().unwrap().to_owned();
+    assert_eq!(overdue_item["overdue"], true);
+
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/plan?date={}", session.today),
+        Some(&session),
+        None,
+    )
+    .await;
+    let plan = expect_status(response, StatusCode::OK).await;
+    assert_eq!(plan["overdueItems"].as_array().unwrap().len(), 1);
+    assert_eq!(plan["overdueItems"][0]["id"], overdue_item_id);
+    assert!(
+        plan["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["id"] != overdue_item_id)
+    );
+
+    let response = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/plan-items/{overdue_item_id}"),
+        Some(&session),
+        Some(json!({ "plannedFor": session.today.to_string() })),
+    )
+    .await;
+    let rescheduled = expect_status(response, StatusCode::OK).await;
+    assert_eq!(rescheduled["overdue"], false);
+
+    let response = send_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/plan-items/{overdue_item_id}"),
+        Some(&session),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/plan?date={}", session.today),
+        Some(&session),
+        None,
+    )
+    .await;
+    let plan = expect_status(response, StatusCode::OK).await;
+    assert!(plan["overdueItems"].as_array().unwrap().is_empty());
+    assert!(
+        plan["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["task"]["id"] != task_overdue_id)
+    );
+    assert_eq!(plan["capacity"]["plannedMinutes"], 85);
+
+    // Focus session: runtime completion creates a record in the same transaction.
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/focus-sessions",
+        Some(&session),
+        Some(json!({ "taskId": task_focus_id, "mode": "pomodoro" })),
+    )
+    .await;
+    let focus = expect_status(response, StatusCode::CREATED).await;
+    let focus_id = focus["id"].as_str().unwrap().to_owned();
+    assert_eq!(focus["status"], "running");
+    assert_eq!(focus["mode"], "pomodoro");
+
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/focus-sessions",
+        Some(&session),
+        Some(json!({ "taskId": task_focus_id })),
+    )
+    .await;
+    expect_error(response, StatusCode::CONFLICT, "focus_session_running").await;
+
+    let response = send_json(
+        &app,
+        "GET",
+        "/api/v1/focus-sessions/current",
+        Some(&session),
+        None,
+    )
+    .await;
+    let current = expect_status(response, StatusCode::OK).await;
+    assert_eq!(current["session"]["id"], focus_id);
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/focus-sessions/{focus_id}/complete"),
+        Some(&session),
+        Some(json!({ "minutes": 25, "note": "Focused work" })),
+    )
+    .await;
+    let completed = expect_status(response, StatusCode::OK).await;
+    assert_eq!(completed["session"]["status"], "completed");
+    assert_eq!(completed["session"]["minutes"], 25);
+    assert_eq!(completed["record"]["totalMinutes"], 25);
+    assert_eq!(completed["record"]["entries"][0]["projectId"], project_id);
+    assert_eq!(completed["record"]["entries"][0]["content"], "Focused work");
+    assert_eq!(completed["record"]["entries"][0]["minutes"], 25);
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/focus-sessions/{focus_id}/complete"),
+        Some(&session),
+        Some(json!({})),
+    )
+    .await;
+    expect_error(response, StatusCode::CONFLICT, "focus_session_not_running").await;
+
+    let detail = project_detail(&app, &session, &project_id).await;
+    let focus_task_now = find_by_id(&detail["tasks"], &task_focus_id);
+    assert_eq!(focus_task_now["actualMinutes"], 25);
+
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/focus-sessions",
+        Some(&session),
+        Some(json!({ "taskId": task_default_focus_id })),
+    )
+    .await;
+    let default_focus = expect_status(response, StatusCode::CREATED).await;
+    let default_focus_id = default_focus["id"].as_str().unwrap().to_owned();
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/focus-sessions/{default_focus_id}/complete"),
+        Some(&session),
+        Some(json!({})),
+    )
+    .await;
+    let completed = expect_status(response, StatusCode::OK).await;
+    assert_eq!(
+        completed["record"]["entries"][0]["content"],
+        "专注学习：Default note task"
+    );
+    assert!(completed["record"]["totalMinutes"].as_i64().unwrap() >= 1);
+
+    // A cancelled focus session leaves no record and allows splitting.
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{project_id}/tasks"),
+        Some(&session),
+        Some(json!({ "title": "Planned for split", "estimatedMinutes": 15 })),
+    )
+    .await;
+    expect_status(response, StatusCode::CREATED).await;
+    let split_plan = create_plan_item(&app, &session, &task_split_id, session.today).await;
+    let split_plan_id = split_plan["id"].as_str().unwrap().to_owned();
+
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/focus-sessions",
+        Some(&session),
+        Some(json!({ "taskId": task_split_id })),
+    )
+    .await;
+    let cancelled_focus = expect_status(response, StatusCode::CREATED).await;
+    let cancelled_focus_id = cancelled_focus["id"].as_str().unwrap().to_owned();
+    let response = send_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/focus-sessions/{cancelled_focus_id}"),
+        Some(&session),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/tasks/{task_split_id}/split"),
+        Some(&session),
+        Some(json!({
+            "tasks": [
+                { "title": "Part 1", "estimatedMinutes": 30 },
+                { "title": "Part 2", "estimatedMinutes": 30 }
+            ],
+        })),
+    )
+    .await;
+    let split = expect_status(response, StatusCode::OK).await;
+    assert!(split["original"]["splitAt"].is_string());
+    let parts = split["tasks"].as_array().unwrap();
+    assert_eq!(parts.len(), 2);
+    let part_ids: Vec<&str> = parts
+        .iter()
+        .map(|part| part["id"].as_str().unwrap())
+        .collect();
+    for part in parts {
+        assert_eq!(part["splitFromTaskId"], task_split_id);
+    }
+
+    let detail = project_detail(&app, &session, &project_id).await;
+    let dependent_now = find_by_id(&detail["tasks"], &task_dependent_id);
+    let dependency_ids: Vec<&str> = dependent_now["dependsOnTaskIds"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|value| value.as_str().unwrap())
+        .collect();
+    assert_eq!(dependency_ids.len(), 2);
+    for part_id in &part_ids {
+        assert!(dependency_ids.contains(part_id));
+    }
+
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/plan?date={}", session.today),
+        Some(&session),
+        None,
+    )
+    .await;
+    let plan = expect_status(response, StatusCode::OK).await;
+    assert!(
+        plan["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["id"] != split_plan_id)
+    );
+    assert_eq!(plan["capacity"]["plannedMinutes"], 85);
+}
+
+#[tokio::test]
+async fn v02_templates_versions_and_from_template() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app(pool);
+    let session = register(&app, "templates").await;
+
+    // The three built-in templates are visible to every account.
+    let response = send_json(&app, "GET", "/api/v1/templates", Some(&session), None).await;
+    let list = expect_status(response, StatusCode::OK).await;
+    let items = list["items"].as_array().unwrap();
+    let builtin_ids = [
+        "0190b100-0000-7000-8000-000000000101",
+        "0190b100-0000-7000-8000-000000000102",
+        "0190b100-0000-7000-8000-000000000103",
+    ];
+    for id in builtin_ids {
+        let item = items
+            .iter()
+            .find(|item| item["id"] == id)
+            .unwrap_or_else(|| panic!("built-in template {id} not listed"));
+        assert_eq!(item["isBuiltin"], true);
+        assert_eq!(item["currentVersion"], 1);
+    }
+
+    let builtin_id = builtin_ids[0];
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/templates/{builtin_id}"),
+        Some(&session),
+        None,
+    )
+    .await;
+    let builtin = expect_status(response, StatusCode::OK).await;
+    assert_eq!(builtin["snapshot"]["schemaVersion"], 1);
+    assert_eq!(builtin["versions"].as_array().unwrap().len(), 1);
+
+    let response = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/templates/{builtin_id}"),
+        Some(&session),
+        Some(json!({ "name": "cannot edit builtin" })),
+    )
+    .await;
+    expect_error(response, StatusCode::FORBIDDEN, "forbidden").await;
+
+    let response = send_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/templates/{builtin_id}"),
+        Some(&session),
+        None,
+    )
+    .await;
+    expect_error(response, StatusCode::FORBIDDEN, "forbidden").await;
+
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/projects/from-template",
+        Some(&session),
+        Some(json!({
+            "templateId": builtin_id,
+            "name": "Built-in template project",
+            "projectType": "exam",
+            "startDate": session.today.to_string(),
+        })),
+    )
+    .await;
+    let builtin_project = expect_status(response, StatusCode::CREATED).await;
+    assert_eq!(builtin_project["project"]["templateId"], builtin_id);
+    assert_eq!(builtin_project["project"]["templateVersion"], 1);
+
+    let snapshot_v1 = json!({
+        "schemaVersion": 1,
+        "stages": [{
+            "ref": "s1",
+            "name": "Stage One",
+            "startOffsetDays": 0,
+            "dueOffsetDays": 10,
+            "priority": 1,
+        }],
+        "goals": [
+            {
+                "ref": "g1",
+                "stageRef": "s1",
+                "title": "Goal One",
+                "criterionType": "checklist",
+                "dueOffsetDays": 5,
+                "priority": 2,
+                "checklistItems": [
+                    { "title": "Item 1" },
+                    { "title": "Item 2", "isRequired": false }
+                ],
+            },
+            {
+                "ref": "g2",
+                "parentRef": "g1",
+                "title": "Child artifact goal",
+                "criterionType": "artifact",
+            }
+        ],
+        "tasks": [
+            {
+                "ref": "t1",
+                "goalRef": "g1",
+                "title": "Task One",
+                "estimatedMinutes": 30,
+                "bufferMinutes": 5,
+            },
+            {
+                "ref": "t2",
+                "title": "Task Two",
+                "dependsOnRefs": ["t1"],
+                "priority": 4,
+            }
+        ],
+    });
+
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/templates",
+        Some(&session),
+        Some(json!({
+            "name": "V02 template",
+            "description": "checklist structure",
+            "projectType": "skill",
+            "snapshot": snapshot_v1,
+        })),
+    )
+    .await;
+    let template = expect_status(response, StatusCode::CREATED).await;
+    let template_id = template["id"].as_str().unwrap().to_owned();
+    assert_eq!(template["name"], "V02 template");
+    assert_eq!(template["isBuiltin"], false);
+    assert_eq!(template["projectType"], "skill");
+    assert_eq!(template["currentVersion"], 1);
+    assert_eq!(template["versions"].as_array().unwrap().len(), 1);
+    assert_eq!(template["versions"][0]["version"], 1);
+    assert_eq!(template["snapshot"]["stages"][0]["name"], "Stage One");
+
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/projects/from-template",
+        Some(&session),
+        Some(json!({
+            "templateId": template_id,
+            "name": "Project from v1",
+            "projectType": "skill",
+            "startDate": session.today.to_string(),
+        })),
+    )
+    .await;
+    let project_v1 = expect_status(response, StatusCode::CREATED).await;
+    let project_v1_id = project_v1["project"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(project_v1["project"]["templateId"], template_id);
+    assert_eq!(project_v1["project"]["templateVersion"], 1);
+    assert_eq!(project_v1["project"]["projectType"], "skill");
+
+    let detail_v1 = project_detail(&app, &session, &project_v1_id).await;
+    assert_eq!(detail_v1["stages"].as_array().unwrap().len(), 1);
+    let stage = &detail_v1["stages"][0];
+    assert_eq!(stage["name"], "Stage One");
+    assert_eq!(stage["startDate"], session.today.to_string());
+    assert_eq!(
+        stage["dueDate"],
+        (session.today + Duration::days(10)).to_string()
+    );
+    assert_eq!(detail_v1["goals"].as_array().unwrap().len(), 2);
+    let goal_one = detail_v1["goals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|goal| goal["title"] == "Goal One")
+        .unwrap();
+    assert_eq!(
+        goal_one["dueDate"],
+        (session.today + Duration::days(5)).to_string()
+    );
+    assert_eq!(goal_one["checklistItems"].as_array().unwrap().len(), 2);
+    assert_eq!(detail_v1["tasks"].as_array().unwrap().len(), 2);
+    let task_two = detail_v1["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|task| task["title"] == "Task Two")
+        .unwrap();
+    assert_eq!(task_two["priority"], 4);
+    assert_eq!(task_two["dependsOnTaskIds"].as_array().unwrap().len(), 1);
+
+    // Editing the template creates a new version; existing projects keep v1 data.
+    let snapshot_v2 = json!({
+        "schemaVersion": 1,
+        "stages": [{
+            "ref": "s2",
+            "name": "Stage Two",
+            "startOffsetDays": 1,
+            "dueOffsetDays": 8,
+            "priority": 1,
+        }],
+        "goals": [],
+        "tasks": [],
+    });
+    let response = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/templates/{template_id}"),
+        Some(&session),
+        Some(json!({
+            "name": "V02 template v2",
+            "snapshot": snapshot_v2,
+        })),
+    )
+    .await;
+    let updated = expect_status(response, StatusCode::OK).await;
+    assert_eq!(updated["currentVersion"], 2);
+    assert_eq!(updated["name"], "V02 template v2");
+    assert_eq!(updated["snapshot"]["stages"][0]["name"], "Stage Two");
+    assert_eq!(updated["versions"].as_array().unwrap().len(), 2);
+    assert_eq!(updated["versions"][0]["version"], 2);
+
+    let detail_after_update = project_detail(&app, &session, &project_v1_id).await;
+    assert_eq!(detail_after_update["stages"].as_array().unwrap().len(), 1);
+    assert_eq!(detail_after_update["stages"][0]["name"], "Stage One");
+    assert_eq!(detail_after_update["project"]["templateVersion"], 1);
+
+    let start_v2 = session.today + Duration::days(1);
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/projects/from-template",
+        Some(&session),
+        Some(json!({
+            "templateId": template_id,
+            "name": "Project from v2",
+            "projectType": "skill",
+            "startDate": start_v2.to_string(),
+        })),
+    )
+    .await;
+    let project_v2 = expect_status(response, StatusCode::CREATED).await;
+    let project_v2_id = project_v2["project"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(project_v2["project"]["templateVersion"], 2);
+    let detail_v2 = project_detail(&app, &session, &project_v2_id).await;
+    assert_eq!(detail_v2["stages"].as_array().unwrap().len(), 1);
+    assert_eq!(detail_v2["stages"][0]["name"], "Stage Two");
+    assert_eq!(
+        detail_v2["stages"][0]["startDate"],
+        (start_v2 + Duration::days(1)).to_string()
+    );
+    assert_eq!(
+        detail_v2["stages"][0]["dueDate"],
+        (start_v2 + Duration::days(8)).to_string()
+    );
+
+    // A template version can be pinned explicitly.
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/projects/from-template",
+        Some(&session),
+        Some(json!({
+            "templateId": template_id,
+            "templateVersion": 1,
+            "name": "Project from pinned v1",
+            "projectType": "skill",
+            "startDate": session.today.to_string(),
+        })),
+    )
+    .await;
+    let project_pinned = expect_status(response, StatusCode::CREATED).await;
+    let project_pinned_id = project_pinned["project"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(project_pinned["project"]["templateVersion"], 1);
+    let detail_pinned = project_detail(&app, &session, &project_pinned_id).await;
+    assert_eq!(detail_pinned["stages"][0]["name"], "Stage One");
+
+    // A template can be created from an existing project's structure only.
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/templates",
+        Some(&session),
+        Some(json!({
+            "name": "Copied from project",
+            "sourceProjectId": project_v1_id,
+        })),
+    )
+    .await;
+    let copied = expect_status(response, StatusCode::CREATED).await;
+    assert_eq!(copied["projectType"], "skill");
+    assert_eq!(copied["snapshot"]["stages"][0]["name"], "Stage One");
+    assert_eq!(copied["snapshot"]["goals"].as_array().unwrap().len(), 2);
+    assert_eq!(copied["snapshot"]["tasks"].as_array().unwrap().len(), 2);
+
+    // Validation errors: missing and conflicting source/snapshot.
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/templates",
+        Some(&session),
+        Some(json!({ "name": "No source", "projectType": "skill" })),
+    )
+    .await;
+    expect_error(response, StatusCode::BAD_REQUEST, "validation_error").await;
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/templates",
+        Some(&session),
+        Some(json!({
+            "name": "Both sources",
+            "projectType": "skill",
+            "sourceProjectId": project_v1_id,
+            "snapshot": {
+                "schemaVersion": 1,
+                "stages": [{ "ref": "s1", "name": "Stage" }],
+                "goals": [],
+                "tasks": [],
+            },
+        })),
+    )
+    .await;
+    expect_error(response, StatusCode::BAD_REQUEST, "validation_error").await;
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/templates",
+        Some(&session),
+        Some(json!({
+            "name": "Invalid quantity",
+            "projectType": "skill",
+            "snapshot": {
+                "schemaVersion": 1,
+                "stages": [],
+                "goals": [{
+                    "ref": "g1",
+                    "title": "Missing target",
+                    "criterionType": "quantity",
+                }],
+                "tasks": [],
+            },
+        })),
+    )
+    .await;
+    expect_error(response, StatusCode::BAD_REQUEST, "validation_error").await;
+
+    // Deleting a custom template hides it but leaves created projects intact.
+    let response = send_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/templates/{template_id}"),
+        Some(&session),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/templates/{template_id}"),
+        Some(&session),
+        None,
+    )
+    .await;
+    expect_error(response, StatusCode::NOT_FOUND, "not_found").await;
+    let still_there = project_detail(&app, &session, &project_v1_id).await;
+    assert_eq!(still_there["project"]["name"], "Project from v1");
+}
+
+#[tokio::test]
+async fn v02_tags_search_and_account_isolation() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app(pool);
+    let session = register(&app, "tags-search").await;
+    let marker = format!("zqx{}", Uuid::now_v7().simple());
+
+    let project = create_project(
+        &app,
+        &session,
+        json!({
+            "name": format!("Project {marker}"),
+            "priority": 1,
+        }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{project_id}/stages"),
+        Some(&session),
+        Some(json!({ "name": format!("Stage {marker}") })),
+    )
+    .await;
+    let stage = expect_status(response, StatusCode::CREATED).await;
+    let _stage_id = stage["id"].as_str().unwrap().to_owned();
+
+    let goal = create_goal(
+        &app,
+        &session,
+        &project_id,
+        json!({
+            "title": format!("Goal {marker}"),
+            "criterionType": "checklist",
+        }),
+    )
+    .await;
+    let goal_id = goal["id"].as_str().unwrap().to_owned();
+
+    let task = create_task(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": format!("Task {marker}") }),
+    )
+    .await;
+    let task_id = task["id"].as_str().unwrap().to_owned();
+
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/records",
+        Some(&session),
+        Some(json!({
+            "totalMinutes": 10,
+            "entries": [{
+                "projectId": project_id,
+                "content": format!("Record {marker} content"),
+                "minutes": 10,
+            }],
+        })),
+    )
+    .await;
+    let record = expect_status(response, StatusCode::CREATED).await;
+    assert!(record["entries"][0]["id"].is_string());
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{project_id}/kb/documents"),
+        Some(&session),
+        Some(json!({
+            "title": format!("KB {marker}"),
+            "contentMd": "knowledge body",
+        })),
+    )
+    .await;
+    let kb_document = expect_status(response, StatusCode::CREATED).await;
+    assert!(kb_document["id"].is_string());
+
+    let other_project = create_project(
+        &app,
+        &session,
+        json!({ "name": "Other project for tag scope" }),
+    )
+    .await;
+    let other_project_id = other_project["id"].as_str().unwrap().to_owned();
+
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/tag-categories",
+        Some(&session),
+        Some(json!({ "name": "Topic" })),
+    )
+    .await;
+    let category = expect_status(response, StatusCode::CREATED).await;
+    let category_id = category["id"].as_str().unwrap().to_owned();
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/tag-categories",
+        Some(&session),
+        Some(json!({ "name": "Topic" })),
+    )
+    .await;
+    expect_error(response, StatusCode::CONFLICT, "tag_category_name_conflict").await;
+
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/tags",
+        Some(&session),
+        Some(json!({
+            "name": "Public Physics",
+            "scope": "public",
+            "categoryId": category_id,
+        })),
+    )
+    .await;
+    let public_tag = expect_status(response, StatusCode::CREATED).await;
+    let public_tag_id = public_tag["id"].as_str().unwrap().to_owned();
+    assert_eq!(public_tag["scope"], "public");
+    assert!(public_tag["projectId"].is_null());
+    assert_eq!(public_tag["categoryName"], "Topic");
+
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/tags",
+        Some(&session),
+        Some(json!({ "name": "Public Physics", "scope": "public" })),
+    )
+    .await;
+    expect_error(response, StatusCode::CONFLICT, "tag_name_conflict").await;
+
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/tags",
+        Some(&session),
+        Some(json!({
+            "name": "Project Only",
+            "scope": "project",
+            "projectId": other_project_id,
+        })),
+    )
+    .await;
+    let other_project_tag = expect_status(response, StatusCode::CREATED).await;
+    let other_project_tag_id = other_project_tag["id"].as_str().unwrap().to_owned();
+    assert_eq!(other_project_tag["projectId"], other_project_id);
+
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/tags",
+        Some(&session),
+        Some(json!({
+            "name": "Project Only",
+            "scope": "project",
+            "projectId": project_id,
+        })),
+    )
+    .await;
+    let project_tag = expect_status(response, StatusCode::CREATED).await;
+    let project_tag_id = project_tag["id"].as_str().unwrap().to_owned();
+    assert_eq!(project_tag["projectId"], project_id);
+
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/tags",
+        Some(&session),
+        Some(json!({
+            "name": "Public Physics",
+            "scope": "project",
+            "projectId": project_id,
+        })),
+    )
+    .await;
+    expect_error(response, StatusCode::CONFLICT, "tag_name_conflict").await;
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/entities/goal/{goal_id}/tags"),
+        Some(&session),
+        Some(json!({ "tagId": public_tag_id })),
+    )
+    .await;
+    let attached = expect_status(response, StatusCode::CREATED).await;
+    assert!(
+        attached["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tag| tag["id"] == public_tag_id)
+    );
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/entities/task/{task_id}/tags"),
+        Some(&session),
+        Some(json!({ "tagId": project_tag_id })),
+    )
+    .await;
+    expect_status(response, StatusCode::CREATED).await;
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/entities/task/{task_id}/tags"),
+        Some(&session),
+        Some(json!({ "tagId": other_project_tag_id })),
+    )
+    .await;
+    expect_error(response, StatusCode::CONFLICT, "tag_scope_mismatch").await;
+
+    let response = send_json(
+        &app,
+        "GET",
+        "/api/v1/tags?scope=public",
+        Some(&session),
+        None,
+    )
+    .await;
+    let tags = expect_status(response, StatusCode::OK).await;
+    let public_items = tags["items"].as_array().unwrap();
+    assert!(public_items.iter().any(|tag| tag["id"] == public_tag_id));
+    assert!(public_items.iter().all(|tag| tag["scope"] == "public"));
+
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/tags?scope=project&projectId={project_id}"),
+        Some(&session),
+        None,
+    )
+    .await;
+    let tags = expect_status(response, StatusCode::OK).await;
+    let project_items = tags["items"].as_array().unwrap();
+    assert!(project_items.iter().any(|tag| tag["id"] == project_tag_id));
+    assert!(project_items.iter().all(|tag| tag["scope"] == "project"));
+
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/search?q={marker}"),
+        Some(&session),
+        None,
+    )
+    .await;
+    let search = expect_status(response, StatusCode::OK).await;
+    let results = search["items"].as_array().unwrap();
+    let entity_types: Vec<&str> = results
+        .iter()
+        .map(|item| item["entityType"].as_str().unwrap())
+        .collect();
+    for expected in [
+        "project",
+        "stage",
+        "goal",
+        "task",
+        "record_entry",
+        "kb_document",
+    ] {
+        assert!(
+            entity_types.contains(&expected),
+            "search result missing {expected}: {results:?}"
+        );
+    }
+    assert_eq!(results.len(), 6);
+    assert_eq!(search["query"], marker);
+
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/search?q={marker}&types=record_entry,kb_document"),
+        Some(&session),
+        None,
+    )
+    .await;
+    let filtered = expect_status(response, StatusCode::OK).await;
+    let filtered_items = filtered["items"].as_array().unwrap();
+    assert_eq!(filtered_items.len(), 2);
+    assert!(filtered_items.iter().all(|item| matches!(
+        item["entityType"].as_str(),
+        Some("record_entry" | "kb_document")
+    )));
+
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/search?q={marker}&projectId={project_id}"),
+        Some(&session),
+        None,
+    )
+    .await;
+    let filtered = expect_status(response, StatusCode::OK).await;
+    let filtered_items = filtered["items"].as_array().unwrap();
+    assert_eq!(filtered_items.len(), 6);
+    assert!(
+        filtered_items
+            .iter()
+            .all(|item| item["projectId"] == project_id)
+    );
+
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/search?q={marker}&tagId={public_tag_id}"),
+        Some(&session),
+        None,
+    )
+    .await;
+    let tagged = expect_status(response, StatusCode::OK).await;
+    let tagged_items = tagged["items"].as_array().unwrap();
+    assert_eq!(tagged_items.len(), 1);
+    assert_eq!(tagged_items[0]["entityType"], "goal");
+    assert_eq!(tagged_items[0]["id"], goal_id);
+
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/search?q={marker}&types=bogus"),
+        Some(&session),
+        None,
+    )
+    .await;
+    expect_error(response, StatusCode::BAD_REQUEST, "validation_error").await;
+    let response = send_json(&app, "GET", "/api/v1/search?q=", Some(&session), None).await;
+    expect_error(response, StatusCode::BAD_REQUEST, "validation_error").await;
+
+    let response = send_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/entities/goal/{goal_id}/tags/{public_tag_id}"),
+        Some(&session),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/entities/goal/{goal_id}/tags"),
+        Some(&session),
+        None,
+    )
+    .await;
+    let entity_tags = expect_status(response, StatusCode::OK).await;
+    assert!(entity_tags["items"].as_array().unwrap().is_empty());
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/search?q={marker}&tagId={public_tag_id}"),
+        Some(&session),
+        None,
+    )
+    .await;
+    let untagged = expect_status(response, StatusCode::OK).await;
+    assert!(untagged["items"].as_array().unwrap().is_empty());
+
+    // Every account sees only its own data.
+    let other_session = register(&app, "tags-search-other").await;
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/search?q={marker}"),
+        Some(&other_session),
+        None,
+    )
+    .await;
+    let other_search = expect_status(response, StatusCode::OK).await;
+    assert!(other_search["items"].as_array().unwrap().is_empty());
+
+    let response = send_json(&app, "GET", "/api/v1/tags", Some(&other_session), None).await;
+    let other_tags = expect_status(response, StatusCode::OK).await;
+    assert!(other_tags["items"].as_array().unwrap().is_empty());
+
+    let response = send_json(
+        &app,
+        "GET",
+        "/api/v1/tag-categories",
+        Some(&other_session),
+        None,
+    )
+    .await;
+    let other_categories = expect_status(response, StatusCode::OK).await;
+    assert!(other_categories["items"].as_array().unwrap().is_empty());
+
+    assert!(!project_id.is_empty());
+    assert!(!category_id.is_empty());
+    assert!(!task_id.is_empty());
+}

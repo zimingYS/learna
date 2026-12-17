@@ -525,6 +525,460 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectId}/stages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 创建项目阶段 */
+        post: operations["createStage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stages/{stageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 更新项目阶段 */
+        patch: operations["updateStage"];
+        trace?: never;
+    };
+    "/goals/{goalId}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 确认完成目标并保存完成快照 */
+        post: operations["completeGoal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/goals/{goalId}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重开已完成目标 */
+        post: operations["reopenGoal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/goals/{goalId}/checklist-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 为目标添加清单项 */
+        post: operations["createChecklistItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/checklist-items/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 删除清单项 */
+        delete: operations["deleteChecklistItem"];
+        options?: never;
+        head?: never;
+        /** 更新清单项（含完成状态） */
+        patch: operations["updateChecklistItem"];
+        trace?: never;
+    };
+    "/goals/{goalId}/exam-attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 为目标添加考试成绩 */
+        post: operations["createExamAttempt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exam-attempts/{attemptId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 删除考试成绩 */
+        delete: operations["deleteExamAttempt"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/goals/{goalId}/checkpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 为目标添加检查点 */
+        post: operations["createCheckpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/checkpoints/{checkpointId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 删除检查点 */
+        delete: operations["deleteCheckpoint"];
+        options?: never;
+        head?: never;
+        /** 更新检查点 */
+        patch: operations["updateCheckpoint"];
+        trace?: never;
+    };
+    "/tasks/{taskId}/split": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 把未完成任务拆分为多个新任务 */
+        post: operations["splitTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出可用模板（内置与当前账户） */
+        get: operations["listTemplates"];
+        put?: never;
+        /** 手动创建模板或从现有项目另存为模板 */
+        post: operations["createTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/templates/{templateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取模板详情与版本 */
+        get: operations["getTemplate"];
+        put?: never;
+        post?: never;
+        /** 删除用户模板（内置模板不可删除） */
+        delete: operations["deleteTemplate"];
+        options?: never;
+        head?: never;
+        /** 编辑模板（生成新版本） */
+        patch: operations["updateTemplate"];
+        trace?: never;
+    };
+    "/projects/from-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 从模板新建项目（只创建，不向已有项目追加） */
+        post: operations["createProjectFromTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取每周可用学习时间 */
+        get: operations["getAvailability"];
+        /** 保存每周可用学习时间（7 天 0–1440 分钟） */
+        put: operations["updateAvailability"];
+        post?: never;
+        /** 清除每周可用时间配置 */
+        delete: operations["deleteAvailability"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/focus-sessions/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取进行中的专注会话 */
+        get: operations["getCurrentFocus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/focus-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 开始任务专注（timer 或 pomodoro） */
+        post: operations["startFocus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/focus-sessions/{focusSessionId}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 完成专注并写入学习记录 */
+        post: operations["completeFocus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/focus-sessions/{focusSessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 取消专注（不写学习记录） */
+        delete: operations["cancelFocus"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tag-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出标签分类 */
+        get: operations["listTagCategories"];
+        put?: never;
+        /** 创建标签分类 */
+        post: operations["createTagCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tag-categories/{categoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 删除标签分类（只解除标签分类） */
+        delete: operations["deleteTagCategory"];
+        options?: never;
+        head?: never;
+        /** 重命名标签分类 */
+        patch: operations["updateTagCategory"];
+        trace?: never;
+    };
+    "/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出公共或项目标签 */
+        get: operations["listTags"];
+        put?: never;
+        /** 创建公共标签或项目内标签 */
+        post: operations["createTag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tags/{tagId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 删除标签及其挂载关系 */
+        delete: operations["deleteTag"];
+        options?: never;
+        head?: never;
+        /** 重命名标签或调整分类 */
+        patch: operations["updateTag"];
+        trace?: never;
+    };
+    "/entities/{entityType}/{entityId}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出实体挂载的标签 */
+        get: operations["listEntityTags"];
+        put?: never;
+        /** 给实体挂载标签 */
+        post: operations["attachTag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entityType}/{entityId}/tags/{tagId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 卸载实体标签 */
+        delete: operations["detachTag"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 全局关键词搜索（项目/阶段/目标/任务/记录条目/知识库文档） */
+        get: operations["globalSearch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -579,6 +1033,20 @@ export interface components {
             description: string;
             status: components["schemas"]["ProjectStatus"];
             aiExcluded: boolean;
+            projectType: components["schemas"]["ProjectType"];
+            /** Format: uuid */
+            parentProjectId: string | null;
+            /** Format: date */
+            startDate: string | null;
+            /** Format: date */
+            dueDate: string | null;
+            priority: number | null;
+            isRequired: boolean;
+            weight: number;
+            /** Format: uuid */
+            templateId: string | null;
+            templateVersion: number | null;
+            effectivePriority: number;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -588,22 +1056,44 @@ export interface components {
             items: components["schemas"]["Project"][];
         };
         GoalProgress: {
-            percent: number;
+            percent: number | null;
+            computableCount: number;
+            totalCount: number;
             done: number | null;
             total: number | null;
+            achieved: boolean;
+            pendingConfirmation: boolean;
         };
-        /** @enum {string} */
-        ProgressMode: "task_count" | "manual_percent";
         Goal: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             projectId: string;
+            /** Format: uuid */
+            stageId: string | null;
+            /** Format: uuid */
+            parentGoalId: string | null;
             title: string;
             description: string;
-            progressMode: components["schemas"]["ProgressMode"];
-            manualPercent: number | null;
+            criterionType: components["schemas"]["CriterionType"];
+            priority: number | null;
+            isRequired: boolean;
+            weight: number;
+            /** Format: date */
+            dueDate: string | null;
+            targetValue: number | null;
+            currentValue: number | null;
+            unit: string | null;
+            /** Format: date-time */
+            completedAt: string | null;
+            completionSnapshot: {
+                [key: string]: unknown;
+            } | null;
+            effectivePriority: number;
             progress: components["schemas"]["GoalProgress"];
+            checklistItems: components["schemas"]["GoalChecklistItem"][];
+            examAttempts: components["schemas"]["GoalExamAttempt"][];
+            checkpoints: components["schemas"]["GoalCheckpoint"][];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -620,6 +1110,18 @@ export interface components {
             notes: string;
             /** Format: date-time */
             completedAt: string | null;
+            priority: number | null;
+            estimatedMinutes: number | null;
+            bufferMinutes: number;
+            isRequired: boolean;
+            weight: number;
+            /** Format: date-time */
+            splitAt: string | null;
+            /** Format: uuid */
+            splitFromTaskId: string | null;
+            effectivePriority: number;
+            actualMinutes: number;
+            dependsOnTaskIds: string[];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -627,8 +1129,11 @@ export interface components {
         };
         ProjectDetail: {
             project: components["schemas"]["Project"];
+            stages: components["schemas"]["Stage"][];
             goals: components["schemas"]["Goal"][];
             tasks: components["schemas"]["Task"][];
+            subprojects: components["schemas"]["Project"][];
+            projectProgress: components["schemas"]["GoalProgress"];
         };
         ProjectRef: {
             /** Format: uuid */
@@ -638,36 +1143,91 @@ export interface components {
         CreateProjectInput: {
             name: string;
             description?: string;
+            projectType?: components["schemas"]["ProjectType"];
+            /** Format: uuid */
+            parentProjectId?: string | null;
+            /** Format: date */
+            startDate?: string | null;
+            /** Format: date */
+            dueDate?: string | null;
+            priority?: number | null;
+            isRequired?: boolean;
+            weight?: number;
         };
         UpdateProjectInput: {
             name?: string;
             description?: string;
             status?: components["schemas"]["ProjectStatus"];
             aiExcluded?: boolean;
+            projectType?: components["schemas"]["ProjectType"];
+            /** Format: uuid */
+            parentProjectId?: string | null;
+            /** Format: date */
+            startDate?: string | null;
+            /** Format: date */
+            dueDate?: string | null;
+            priority?: number | null;
+            isRequired?: boolean;
+            weight?: number;
         };
         CreateGoalInput: {
             title: string;
             description?: string;
-            progressMode?: components["schemas"]["ProgressMode"];
-            manualPercent?: number | null;
+            criterionType: components["schemas"]["CriterionType"];
+            /** Format: uuid */
+            parentGoalId?: string | null;
+            /** Format: uuid */
+            stageId?: string | null;
+            priority?: number | null;
+            /** Format: date */
+            dueDate?: string | null;
+            targetValue?: number | null;
+            currentValue?: number | null;
+            unit?: string | null;
+            isRequired?: boolean;
+            weight?: number;
+            checklistItems?: components["schemas"]["ChecklistItemInput"][];
         };
         UpdateGoalInput: {
             title?: string;
             description?: string;
-            progressMode?: components["schemas"]["ProgressMode"];
-            manualPercent?: number | null;
+            criterionType?: components["schemas"]["CriterionType"];
+            /** Format: uuid */
+            parentGoalId?: string | null;
+            /** Format: uuid */
+            stageId?: string | null;
+            priority?: number | null;
+            /** Format: date */
+            dueDate?: string | null;
+            targetValue?: number | null;
+            currentValue?: number | null;
+            unit?: string | null;
+            isRequired?: boolean;
+            weight?: number;
         };
         CreateTaskInput: {
             title: string;
             notes?: string;
             /** Format: uuid */
             goalId?: string | null;
+            priority?: number | null;
+            estimatedMinutes?: number | null;
+            bufferMinutes?: number;
+            isRequired?: boolean;
+            weight?: number;
+            dependsOnTaskIds?: string[];
         };
         UpdateTaskInput: {
             title?: string;
             notes?: string;
             /** Format: uuid */
             goalId?: string | null;
+            priority?: number | null;
+            estimatedMinutes?: number | null;
+            bufferMinutes?: number;
+            isRequired?: boolean;
+            weight?: number;
+            dependsOnTaskIds?: string[];
         };
         /** @enum {string} */
         PlanItemStatus: "planned" | "done" | "cancelled";
@@ -679,6 +1239,8 @@ export interface components {
             status: components["schemas"]["PlanItemStatus"];
             /** Format: date-time */
             completedAt: string | null;
+            overdue: boolean;
+            dependenciesMet: boolean;
             task: components["schemas"]["Task"];
             project: components["schemas"]["ProjectRef"];
             /** Format: date-time */
@@ -690,6 +1252,8 @@ export interface components {
             /** Format: date */
             date: string;
             items: components["schemas"]["PlanItem"][];
+            capacity: components["schemas"]["PlanCapacity"];
+            overdueItems: components["schemas"]["PlanItem"][];
         };
         CreatePlanItemRequest: {
             /** Format: uuid */
@@ -785,6 +1349,8 @@ export interface components {
             totalMinutes: number;
             byProject: components["schemas"]["ProjectMinutes"][];
             planCompletion: components["schemas"]["PlanCompletion"];
+            planAdjustment: components["schemas"]["PlanAdjustment"];
+            estimateVariance: components["schemas"]["EstimateVariance"];
         };
         OverviewGoal: {
             /** Format: uuid */
@@ -811,6 +1377,8 @@ export interface components {
             to: string;
             totalMinutes: number;
             planCompletion: components["schemas"]["PlanCompletion"];
+            planAdjustment: components["schemas"]["PlanAdjustment"];
+            estimateVariance: components["schemas"]["EstimateVariance"];
         };
         ProjectStats: {
             /** Format: uuid */
@@ -991,6 +1559,402 @@ export interface components {
         };
         ErrorResponse: {
             error: components["schemas"]["ErrorDetail"];
+        };
+        /** @enum {string} */
+        ProjectType: "exam" | "skill" | "short_term" | "other";
+        /** @enum {string} */
+        CriterionType: "checklist" | "quantity" | "exam" | "artifact" | "mastery" | "ai_judgment";
+        GoalChecklistItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            goalId: string;
+            title: string;
+            isRequired: boolean;
+            weight: number;
+            done: boolean;
+            position: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        GoalCheckpoint: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            goalId: string;
+            title: string;
+            /** Format: date */
+            dueDate: string | null;
+            note: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        GoalExamAttempt: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            goalId: string;
+            title: string;
+            scorePercent: number | null;
+            passed: boolean;
+            /** Format: date */
+            takenOn: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        Stage: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            name: string;
+            description: string;
+            position: number;
+            /** Format: date */
+            startDate: string | null;
+            /** Format: date */
+            dueDate: string | null;
+            priority: number | null;
+            isRequired: boolean;
+            weight: number;
+            effectivePriority: number;
+            progress: components["schemas"]["GoalProgress"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        GoalCompletionResult: {
+            goal: components["schemas"]["Goal"];
+        };
+        SplitTaskResponse: {
+            original: components["schemas"]["Task"];
+            tasks: components["schemas"]["Task"][];
+        };
+        CreateStageInput: {
+            name: string;
+            description?: string;
+            position?: number;
+            /** Format: date */
+            startDate?: string | null;
+            /** Format: date */
+            dueDate?: string | null;
+            priority?: number | null;
+            isRequired?: boolean;
+            weight?: number;
+        };
+        UpdateStageInput: {
+            name?: string;
+            description?: string;
+            position?: number;
+            /** Format: date */
+            startDate?: string | null;
+            /** Format: date */
+            dueDate?: string | null;
+            priority?: number | null;
+            isRequired?: boolean;
+            weight?: number;
+        };
+        ChecklistItemInput: {
+            title: string;
+            isRequired?: boolean;
+            weight?: number;
+        };
+        CreateChecklistItemInput: {
+            title: string;
+            isRequired?: boolean;
+            weight?: number;
+        };
+        UpdateChecklistItemInput: {
+            title?: string;
+            isRequired?: boolean;
+            weight?: number;
+            done?: boolean;
+        };
+        CreateExamAttemptInput: {
+            title?: string;
+            scorePercent?: number | null;
+            passed: boolean;
+            /** Format: date */
+            takenOn: string;
+        };
+        CreateCheckpointInput: {
+            title: string;
+            /** Format: date */
+            dueDate?: string | null;
+            note?: string;
+        };
+        UpdateCheckpointInput: {
+            title?: string;
+            /** Format: date */
+            dueDate?: string | null;
+            note?: string;
+        };
+        SplitTaskPart: {
+            title: string;
+            notes?: string;
+            priority?: number | null;
+            estimatedMinutes?: number | null;
+            bufferMinutes?: number;
+            isRequired?: boolean;
+            weight?: number;
+        };
+        SplitTaskInput: {
+            tasks: components["schemas"]["SplitTaskPart"][];
+        };
+        PlanCapacity: {
+            configured: boolean;
+            availableMinutes: number;
+            plannedMinutes: number;
+            remainingMinutes: number;
+            overloaded: boolean;
+        };
+        PlanAdjustment: {
+            adjusted: number;
+            planned: number;
+            percent: number | null;
+        };
+        EstimateVariance: {
+            sampleCount: number;
+            medianRatio: number | null;
+        };
+        TemplateSnapshot: {
+            schemaVersion: number;
+            stages: components["schemas"]["TemplateStage"][];
+            goals: components["schemas"]["TemplateGoal"][];
+            tasks: components["schemas"]["TemplateTask"][];
+        };
+        TemplateStage: {
+            ref: string;
+            name: string;
+            description: string;
+            priority: number | null;
+            startOffsetDays: number | null;
+            dueOffsetDays: number | null;
+            isRequired: boolean;
+            weight: number;
+            position: number | null;
+        };
+        TemplateChecklistItem: {
+            title: string;
+            isRequired: boolean;
+            weight: number;
+        };
+        TemplateGoal: {
+            ref: string;
+            stageRef: string | null;
+            parentRef: string | null;
+            title: string;
+            description: string;
+            criterionType: components["schemas"]["CriterionType"];
+            priority: number | null;
+            dueOffsetDays: number | null;
+            isRequired: boolean;
+            weight: number;
+            targetValue: number | null;
+            unit: string | null;
+            checklistItems: components["schemas"]["TemplateChecklistItem"][];
+        };
+        TemplateTask: {
+            ref: string;
+            goalRef: string | null;
+            title: string;
+            notes: string;
+            priority: number | null;
+            estimatedMinutes: number | null;
+            bufferMinutes: number;
+            isRequired: boolean;
+            weight: number;
+            dependsOnRefs: string[];
+        };
+        TemplateSummary: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            projectType: components["schemas"]["ProjectType"];
+            isBuiltin: boolean;
+            currentVersion: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        TemplateList: {
+            items: components["schemas"]["TemplateSummary"][];
+        };
+        TemplateVersionSummary: {
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        TemplateDetail: components["schemas"]["TemplateSummary"] & {
+            snapshot: components["schemas"]["TemplateSnapshot"];
+            versions: components["schemas"]["TemplateVersionSummary"][];
+        };
+        CreateTemplateInput: {
+            name: string;
+            description?: string;
+            projectType?: components["schemas"]["ProjectType"];
+            /** Format: uuid */
+            sourceProjectId?: string | null;
+            snapshot?: components["schemas"]["TemplateSnapshot"];
+        };
+        UpdateTemplateInput: {
+            name?: string;
+            description?: string;
+            projectType?: components["schemas"]["ProjectType"];
+            snapshot?: components["schemas"]["TemplateSnapshot"];
+        };
+        CreateProjectFromTemplateInput: {
+            /** Format: uuid */
+            templateId: string;
+            templateVersion?: number | null;
+            name: string;
+            projectType: components["schemas"]["ProjectType"];
+            description?: string;
+            /** Format: date */
+            startDate?: string | null;
+            /** Format: date */
+            dueDate?: string | null;
+        };
+        AvailabilityDay: {
+            weekday: number;
+            minutes: number;
+        };
+        AvailabilityResponse: {
+            configured: boolean;
+            days: components["schemas"]["AvailabilityDay"][];
+        };
+        AvailabilityDayInput: {
+            weekday: number;
+            minutes: number;
+        };
+        UpdateAvailabilityInput: {
+            days: components["schemas"]["AvailabilityDayInput"][];
+        };
+        /** @enum {string} */
+        FocusMode: "timer" | "pomodoro";
+        /** @enum {string} */
+        FocusStatus: "running" | "completed" | "cancelled";
+        FocusSession: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            taskId: string;
+            taskTitle: string;
+            /** Format: uuid */
+            projectId: string;
+            projectName: string;
+            mode: components["schemas"]["FocusMode"];
+            status: components["schemas"]["FocusStatus"];
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            endedAt: string | null;
+            minutes: number | null;
+            /** Format: uuid */
+            recordId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        CurrentFocusResponse: {
+            session: components["schemas"]["FocusSession"] | null;
+        };
+        StartFocusInput: {
+            /** Format: uuid */
+            taskId: string;
+            mode: components["schemas"]["FocusMode"];
+        };
+        CompleteFocusInput: {
+            minutes?: number | null;
+            note?: string | null;
+        };
+        CompleteFocusResponse: {
+            session: components["schemas"]["FocusSession"];
+            record: components["schemas"]["Record"];
+        };
+        /** @enum {string} */
+        EntityType: "project" | "stage" | "goal" | "task" | "record_entry" | "kb_document";
+        /** @enum {string} */
+        TagScope: "public" | "project";
+        TagCategory: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        TagCategoryList: {
+            items: components["schemas"]["TagCategory"][];
+        };
+        CreateTagCategoryInput: {
+            name: string;
+        };
+        UpdateTagCategoryInput: {
+            name?: string;
+        };
+        Tag: {
+            /** Format: uuid */
+            id: string;
+            scope: components["schemas"]["TagScope"];
+            /** Format: uuid */
+            projectId: string | null;
+            /** Format: uuid */
+            categoryId: string | null;
+            categoryName: string | null;
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        TagList: {
+            items: components["schemas"]["Tag"][];
+        };
+        CreateTagInput: {
+            name: string;
+            scope: components["schemas"]["TagScope"];
+            /** Format: uuid */
+            projectId?: string | null;
+            /** Format: uuid */
+            categoryId?: string | null;
+        };
+        UpdateTagInput: {
+            name?: string;
+            /** Format: uuid */
+            categoryId?: string | null;
+        };
+        EntityTagsResponse: {
+            items: components["schemas"]["Tag"][];
+        };
+        AttachTagInput: {
+            /** Format: uuid */
+            tagId: string;
+        };
+        SearchResultItem: {
+            entityType: components["schemas"]["EntityType"];
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            projectName: string;
+            title: string;
+            snippet: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        SearchResponse: {
+            query: string;
+            items: components["schemas"]["SearchResultItem"][];
         };
     };
     responses: {
@@ -2067,6 +3031,1050 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    createStage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStageInput"];
+            };
+        };
+        responses: {
+            /** @description 已创建 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Stage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateStage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateStageInput"];
+            };
+        };
+        responses: {
+            /** @description 已更新 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Stage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    completeGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已确认完成 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoalCompletionResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    reopenGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已重开 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoalCompletionResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    createChecklistItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateChecklistItemInput"];
+            };
+        };
+        responses: {
+            /** @description 已创建 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goal"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteChecklistItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已删除 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goal"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateChecklistItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateChecklistItemInput"];
+            };
+        };
+        responses: {
+            /** @description 已更新 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goal"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    createExamAttempt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateExamAttemptInput"];
+            };
+        };
+        responses: {
+            /** @description 已创建 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goal"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteExamAttempt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已删除 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goal"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    createCheckpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCheckpointInput"];
+            };
+        };
+        responses: {
+            /** @description 已创建 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goal"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteCheckpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                checkpointId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已删除 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goal"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateCheckpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                checkpointId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCheckpointInput"];
+            };
+        };
+        responses: {
+            /** @description 已更新 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goal"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    splitTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SplitTaskInput"];
+            };
+        };
+        responses: {
+            /** @description 已拆分 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitTaskResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 模板列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTemplateInput"];
+            };
+        };
+        responses: {
+            /** @description 已创建 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 模板详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已删除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTemplateInput"];
+            };
+        };
+        responses: {
+            /** @description 已更新 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    createProjectFromTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProjectFromTemplateInput"];
+            };
+        };
+        responses: {
+            /** @description 项目已创建 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 可用时间 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailabilityResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    updateAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAvailabilityInput"];
+            };
+        };
+        responses: {
+            /** @description 已保存 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailabilityResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    deleteAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已清除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getCurrentFocus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前会话 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentFocusResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    startFocus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartFocusInput"];
+            };
+        };
+        responses: {
+            /** @description 已开始专注 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FocusSession"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    completeFocus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                focusSessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteFocusInput"];
+            };
+        };
+        responses: {
+            /** @description 已完成并生成记录 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompleteFocusResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    cancelFocus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                focusSessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已取消 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listTagCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 分类列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagCategoryList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createTagCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTagCategoryInput"];
+            };
+        };
+        responses: {
+            /** @description 已创建 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagCategory"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteTagCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已删除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateTagCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTagCategoryInput"];
+            };
+        };
+        responses: {
+            /** @description 已更新 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagCategory"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listTags: {
+        parameters: {
+            query?: {
+                /** @description 标签作用域 */
+                scope?: components["schemas"]["TagScope"];
+                /** @description 项目内标签所属项目 */
+                projectId?: string;
+                /** @description 按分类筛选 */
+                categoryId?: string;
+                /** @description 按名称关键词筛选 */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 标签列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTagInput"];
+            };
+        };
+        responses: {
+            /** @description 已创建 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tag"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tagId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已删除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tagId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTagInput"];
+            };
+        };
+        responses: {
+            /** @description 已更新 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tag"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listEntityTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityType: components["schemas"]["EntityType"];
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 实体标签 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityTagsResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    attachTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityType: components["schemas"]["EntityType"];
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachTagInput"];
+            };
+        };
+        responses: {
+            /** @description 已挂载 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityTagsResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    detachTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityType: components["schemas"]["EntityType"];
+                entityId: string;
+                tagId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已卸载 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    globalSearch: {
+        parameters: {
+            query: {
+                /** @description 关键词 */
+                q: string;
+                /** @description 逗号分隔的实体类型 */
+                types?: string;
+                /** @description 按项目筛选 */
+                projectId?: string;
+                /** @description 按标签筛选 */
+                tagId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 搜索结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
         };
     };
 }

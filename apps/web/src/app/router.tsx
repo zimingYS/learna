@@ -13,8 +13,10 @@ import { NotFoundPage } from "../pages/NotFoundPage";
 import { ProjectDetailPage } from "../pages/projects/ProjectDetailPage";
 import { ProjectsPage } from "../pages/projects/ProjectsPage";
 import { RecordEditorPage } from "../pages/records/RecordEditorPage";
+import { SearchPage } from "../pages/search/SearchPage";
 import { SettingsPage } from "../pages/settings/SettingsPage";
 import { StatsPage } from "../pages/stats/StatsPage";
+import { TemplatesPage } from "../pages/templates/TemplatesPage";
 import { TodayPage } from "../pages/today/TodayPage";
 
 export const router = createBrowserRouter([
@@ -40,6 +42,8 @@ export const router = createBrowserRouter([
       { index: true, element: <TodayPage /> },
       { path: "projects", element: <ProjectsPage /> },
       { path: "projects/:projectId", element: <ProjectDetailPage /> },
+      { path: "templates", element: <TemplatesPage /> },
+      { path: "search", element: <SearchPage /> },
       { path: "projects/:projectId/kb", element: <KnowledgePage /> },
       {
         path: "projects/:projectId/kb/documents/:documentId",

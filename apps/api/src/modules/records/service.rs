@@ -465,6 +465,74 @@ async fn load_archive(
     })
 }
 
+/// Writes a single-entry focus record inside the caller's transaction.
+///
+/// Used by focus-session completion so the session status, learning record and
+/// record revision commit atomically.
+#[allow(clippy::too_many_arguments)]
+pub async fn create_focus_record_tx(
+    connection: &mut sqlx::PgConnection,
+    user_id: Uuid,
+    timezone: &str,
+    project_id: Uuid,
+    content: String,
+    minutes: i32,
+    now: chrono::DateTime<Utc>,
+) -> Result<Uuid, ServiceError> {
+    if minutes <= 0 {
+        return Err(ServiceError::validation(
+            "minutes",
+            "minutes 必须是大于 0 的整数",
+        ));
+    }
+    let content = content.trim().to_owned();
+    if content.is_empty() {
+        return Err(ServiceError::validation("content", "内容不能为空"));
+    }
+
+    let archive_date = learning_date_in_timezone(timezone, now)
+        .map_err(|error| ServiceError::internal(format!("account timezone invalid: {error}")))?;
+    let record_id = new_id();
+    let entry = PreparedEntry {
+        id: new_id(),
+        project_id,
+        content,
+        minutes,
+        ai_excluded: false,
+    };
+    let snapshot = revision_snapshot(minutes, std::slice::from_ref(&entry));
+
+    let archive_id =
+        repo::ensure_archive_tx(connection, user_id, new_id(), archive_date, now).await?;
+    repo::insert_record_tx(
+        connection, user_id, record_id, archive_id, minutes, "manual", now, now,
+    )
+    .await?;
+    repo::insert_entry_tx(
+        connection,
+        entry.id,
+        record_id,
+        project_id,
+        &entry.content,
+        minutes,
+        entry.ai_excluded,
+        now,
+    )
+    .await?;
+    repo::insert_revision_tx(
+        connection,
+        new_id(),
+        record_id,
+        1,
+        "created",
+        &snapshot,
+        user_id,
+        now,
+    )
+    .await?;
+    Ok(record_id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -169,15 +169,17 @@ async fn create_goal(
     session: &Session,
     project_id: &str,
     title: &str,
-    progress_mode: &str,
-    manual_percent: Option<i16>,
+    criterion_type: &str,
+    extra: Value,
 ) -> Value {
     let mut payload = json!({
         "title": title,
-        "progressMode": progress_mode,
+        "criterionType": criterion_type,
     });
-    if let Some(percent) = manual_percent {
-        payload["manualPercent"] = json!(percent);
+    if let (Some(target), Some(extra)) = (payload.as_object_mut(), extra.as_object()) {
+        for (key, value) in extra {
+            target.insert(key.clone(), value.clone());
+        }
     }
 
     let response = send_json(
@@ -361,39 +363,40 @@ async fn projects_planning_and_goal_progress_flow() {
         &app,
         &session,
         &project_id,
-        "Task-count goal",
-        "task_count",
-        None,
+        "Checklist goal",
+        "checklist",
+        json!({}),
     )
     .await;
     let task_goal_id = task_goal["id"].as_str().unwrap().to_owned();
     assert_eq!(task_goal["progress"]["percent"], 0);
     assert_eq!(task_goal["progress"]["done"], 0);
     assert_eq!(task_goal["progress"]["total"], 0);
+    assert_eq!(task_goal["progress"]["achieved"], false);
 
-    let manual_goal = create_goal(
+    let quantity_goal = create_goal(
         &app,
         &session,
         &project_id,
-        "Manual goal",
-        "manual_percent",
-        Some(40),
+        "Quantity goal",
+        "quantity",
+        json!({ "targetValue": 100.0, "currentValue": 40.0, "unit": "pages" }),
     )
     .await;
-    assert_eq!(manual_goal["progress"]["percent"], 40);
-    assert!(manual_goal["progress"]["done"].is_null());
-    assert!(manual_goal["progress"]["total"].is_null());
+    assert_eq!(quantity_goal["progress"]["percent"], 40);
+    assert!(quantity_goal["progress"]["done"].is_null());
+    assert!(quantity_goal["progress"]["total"].is_null());
 
     let response = send_json(
         &app,
         "POST",
         &format!("/api/v1/projects/{project_id}/goals"),
         Some(&session),
-        Some(json!({ "title": "Missing manual percent", "progressMode": "manual_percent" })),
+        Some(json!({ "title": "Missing target", "criterionType": "quantity" })),
     )
     .await;
     let body = expect_error(response, StatusCode::BAD_REQUEST, "validation_error").await;
-    assert_eq!(body["error"]["details"][0]["field"], "manualPercent");
+    assert_eq!(body["error"]["details"][0]["field"], "targetValue");
 
     let task_one = create_task(&app, &session, &project_id, "Task one", Some(&task_goal_id)).await;
     let task_two = create_task(&app, &session, &project_id, "Task two", Some(&task_goal_id)).await;
@@ -425,7 +428,7 @@ async fn projects_planning_and_goal_progress_flow() {
     expect_error(response, StatusCode::CONFLICT, "task_already_planned").await;
 
     // Completing a plan item is the only way a task becomes completed; it also
-    // moves task_count goal progress.
+    // moves checklist goal progress.
     let response = send_json(
         &app,
         "POST",
@@ -467,7 +470,7 @@ async fn projects_planning_and_goal_progress_flow() {
     assert_eq!(updated_goal["progress"]["done"], 1);
     assert_eq!(updated_goal["progress"]["total"], 2);
     assert_eq!(
-        find_by_id(goals, manual_goal["id"].as_str().unwrap(), "id")["progress"]["percent"],
+        find_by_id(goals, quantity_goal["id"].as_str().unwrap(), "id")["progress"]["percent"],
         40
     );
     assert!(
@@ -870,7 +873,7 @@ async fn other_accounts_resources_are_not_found_and_not_modified() {
         "POST",
         &format!("/api/v1/projects/{project_id}/goals"),
         Some(&other),
-        Some(json!({ "title": "Hijacked goal" })),
+        Some(json!({ "title": "Hijacked goal", "criterionType": "checklist" })),
     )
     .await;
     expect_error(create_goal, StatusCode::NOT_FOUND, "not_found").await;

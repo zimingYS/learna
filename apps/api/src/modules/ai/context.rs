@@ -135,12 +135,19 @@ pub fn build_context(
                 clip_chars(&goal.description, MAX_SHORT_TEXT_CHARS)
             )
         };
+        let progress_percent = goal
+            .progress
+            .percent
+            .map(|percent| format!("{percent}%"))
+            .unwrap_or_else(|| "unknown".to_owned());
         let line = format!(
-            "goal id={} title=\"{}\" mode={} progress={}%{}{}",
+            "goal id={} title=\"{}\" criterion={} progress={} ({}/{} computable){}{}",
             goal.id,
             clip_chars(&goal.title, MAX_SHORT_TEXT_CHARS),
-            goal.progress_mode,
-            goal.progress.percent,
+            goal.criterion_type,
+            progress_percent,
+            goal.progress.computable_count,
+            goal.progress.total_count,
             progress_counts,
             description
         );
@@ -288,7 +295,7 @@ pub fn build_context(
 #[cfg(test)]
 mod tests {
     use crate::modules::kb::KbDocument;
-    use crate::modules::projects::Project;
+    use crate::modules::projects::{GoalProgress, Project};
     use crate::modules::records::ArchiveEntry;
     use chrono::Utc;
 
@@ -303,11 +310,24 @@ mod tests {
                 description: String::new(),
                 status: "active".to_owned(),
                 ai_excluded: false,
+                project_type: "other".to_owned(),
+                parent_project_id: None,
+                start_date: None,
+                due_date: None,
+                priority: None,
+                is_required: true,
+                weight: 1.0,
+                template_id: None,
+                template_version: None,
+                effective_priority: 3,
                 created_at: now,
                 updated_at: now,
             },
+            stages: Vec::new(),
             goals: Vec::new(),
             tasks: Vec::new(),
+            subprojects: Vec::new(),
+            project_progress: GoalProgress::unknown(),
         }
     }
 

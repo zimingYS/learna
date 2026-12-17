@@ -5,8 +5,13 @@
 
 pub mod accounts;
 pub mod ai;
+pub mod availability;
+pub mod focus;
 pub mod kb;
 pub mod planning;
 pub mod projects;
 pub mod records;
+pub mod search;
 pub mod stats;
+pub mod tags;
+pub mod templates;

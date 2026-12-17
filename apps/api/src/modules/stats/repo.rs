@@ -16,14 +16,15 @@ pub struct ProjectMinutesRow {
 }
 
 #[derive(Debug, Clone, FromRow)]
-pub struct GoalOverviewRow {
-    pub project_id: Uuid,
-    pub project_name: String,
-    pub goal_id: Uuid,
-    pub title: String,
-    pub percent: i32,
-    pub done: Option<i64>,
-    pub total: Option<i64>,
+pub struct PlanAdjustmentRow {
+    pub adjusted: i64,
+    pub planned: i64,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct EstimateVarianceRow {
+    pub sample_count: i64,
+    pub median_ratio: Option<f64>,
 }
 
 pub async fn total_minutes(
@@ -178,29 +179,139 @@ pub async fn project_active_days(
     .await
 }
 
-pub async fn goals_overview(
+/// Plan-adjustment cohort: plan items whose original date (the `created` event)
+/// falls in the period, and that were later rescheduled or cancelled.
+pub async fn plan_adjustment(
     pool: &PgPool,
     user_id: Uuid,
-) -> Result<Vec<GoalOverviewRow>, sqlx::Error> {
-    sqlx::query_as::<_, GoalOverviewRow>(
-        "SELECT p.id AS project_id, p.name AS project_name, g.id AS goal_id, g.title, \
-            CASE \
-              WHEN g.progress_mode = 'task_count' THEN \
-                CASE WHEN COUNT(t.id) = 0 THEN 0 \
-                     ELSE ROUND(COUNT(t.id) FILTER (WHERE t.completed_at IS NOT NULL) * 100.0 / COUNT(t.id))::int END \
-              ELSE g.manual_percent::int \
-            END AS percent, \
-            CASE WHEN g.progress_mode = 'task_count' \
-                 THEN COUNT(t.id) FILTER (WHERE t.completed_at IS NOT NULL) ELSE NULL END AS done, \
-            CASE WHEN g.progress_mode = 'task_count' THEN COUNT(t.id) ELSE NULL END AS total \
-         FROM goals g \
-         JOIN projects p ON p.id = g.project_id AND p.user_id = g.user_id \
-         LEFT JOIN tasks t ON t.goal_id = g.id AND t.project_id = g.project_id AND t.user_id = g.user_id \
-         WHERE g.user_id = $1 \
-         GROUP BY p.id, p.name, g.id, g.title, g.progress_mode, g.manual_percent, g.created_at \
-         ORDER BY p.name ASC, g.created_at ASC, g.id ASC",
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<PlanAdjustmentRow, sqlx::Error> {
+    sqlx::query_as::<_, PlanAdjustmentRow>(
+        "SELECT \
+            COUNT(*) FILTER (WHERE EXISTS ( \
+                SELECT 1 FROM plan_item_events e \
+                WHERE e.plan_item_id = pi.id AND e.user_id = pi.user_id \
+                  AND e.event_type IN ('rescheduled', 'cancelled') \
+            ))::bigint AS adjusted, \
+            COUNT(*)::bigint AS planned \
+         FROM plan_items pi \
+         JOIN plan_item_events created \
+           ON created.plan_item_id = pi.id \
+          AND created.user_id = pi.user_id \
+          AND created.event_type = 'created' \
+         WHERE pi.user_id = $1 AND created.to_date BETWEEN $2 AND $3",
     )
     .bind(user_id)
-    .fetch_all(pool)
+    .bind(from)
+    .bind(to)
+    .fetch_one(pool)
+    .await
+}
+
+pub async fn project_plan_adjustment(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<PlanAdjustmentRow, sqlx::Error> {
+    sqlx::query_as::<_, PlanAdjustmentRow>(
+        "SELECT \
+            COUNT(*) FILTER (WHERE EXISTS ( \
+                SELECT 1 FROM plan_item_events e \
+                WHERE e.plan_item_id = pi.id AND e.user_id = pi.user_id \
+                  AND e.event_type IN ('rescheduled', 'cancelled') \
+            ))::bigint AS adjusted, \
+            COUNT(*)::bigint AS planned \
+         FROM plan_items pi \
+         JOIN tasks t ON t.id = pi.task_id AND t.user_id = pi.user_id \
+         JOIN plan_item_events created \
+           ON created.plan_item_id = pi.id \
+          AND created.user_id = pi.user_id \
+          AND created.event_type = 'created' \
+         WHERE pi.user_id = $1 AND t.project_id = $2 \
+           AND created.to_date BETWEEN $3 AND $4",
+    )
+    .bind(user_id)
+    .bind(project_id)
+    .bind(from)
+    .bind(to)
+    .fetch_one(pool)
+    .await
+}
+
+/// Median actual/estimated focus ratio for tasks completed in the period.
+pub async fn estimate_variance(
+    pool: &PgPool,
+    user_id: Uuid,
+    timezone: &str,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<EstimateVarianceRow, sqlx::Error> {
+    sqlx::query_as::<_, EstimateVarianceRow>(
+        "WITH per_task AS ( \
+            SELECT t.id, \
+                   SUM(f.minutes)::double precision AS actual_minutes, \
+                   t.estimated_minutes::double precision AS estimated_minutes \
+            FROM tasks t \
+            JOIN focus_sessions f \
+              ON f.task_id = t.id AND f.user_id = t.user_id AND f.status = 'completed' \
+            WHERE t.user_id = $1 \
+              AND t.completed_at IS NOT NULL \
+              AND t.estimated_minutes > 0 \
+              AND (t.completed_at AT TIME ZONE $2::text)::date BETWEEN $3 AND $4 \
+            GROUP BY t.id, t.estimated_minutes \
+            HAVING SUM(f.minutes) > 0 \
+         ) \
+         SELECT COUNT(*)::bigint AS sample_count, \
+                percentile_cont(0.5) WITHIN GROUP ( \
+                    ORDER BY actual_minutes / estimated_minutes \
+                ) AS median_ratio \
+         FROM per_task",
+    )
+    .bind(user_id)
+    .bind(timezone)
+    .bind(from)
+    .bind(to)
+    .fetch_one(pool)
+    .await
+}
+
+pub async fn project_estimate_variance(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    timezone: &str,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<EstimateVarianceRow, sqlx::Error> {
+    sqlx::query_as::<_, EstimateVarianceRow>(
+        "WITH per_task AS ( \
+            SELECT t.id, \
+                   SUM(f.minutes)::double precision AS actual_minutes, \
+                   t.estimated_minutes::double precision AS estimated_minutes \
+            FROM tasks t \
+            JOIN focus_sessions f \
+              ON f.task_id = t.id AND f.user_id = t.user_id AND f.status = 'completed' \
+            WHERE t.user_id = $1 AND t.project_id = $2 \
+              AND t.completed_at IS NOT NULL \
+              AND t.estimated_minutes > 0 \
+              AND (t.completed_at AT TIME ZONE $3::text)::date BETWEEN $4 AND $5 \
+            GROUP BY t.id, t.estimated_minutes \
+            HAVING SUM(f.minutes) > 0 \
+         ) \
+         SELECT COUNT(*)::bigint AS sample_count, \
+                percentile_cont(0.5) WITHIN GROUP ( \
+                    ORDER BY actual_minutes / estimated_minutes \
+                ) AS median_ratio \
+         FROM per_task",
+    )
+    .bind(user_id)
+    .bind(project_id)
+    .bind(timezone)
+    .bind(from)
+    .bind(to)
+    .fetch_one(pool)
     .await
 }

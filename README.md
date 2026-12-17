@@ -7,12 +7,12 @@
 
 ## 项目状态
 
-- 阶段：V0.1 PoC **已完成（有条件通过）**（2026-12-17）：P0–P5 已执行，H1–H4、H6 通过；H5 的 Mock 路径通过，真实 AI provider 因无凭证未验证。验收结果与偏差见 [PoC 执行报告](docs/v0.1/poc-report.md)。下一步是落地开发计划。
-- 当前基线：V0.1 MVP 冻结范围 + V0.1 实施设计 + V0.1 PoC 代码（P0 骨架、P1 认证、P2 核心规则、P3 最小 Web/契约、P4 知识库/AI、P5 验证）。
+- 阶段：V0.2「规划与组织」**已完成**（2026-12-17）：在 V0.1 个人学习闭环之上，实现完整项目结构与目标标准、规划约束与时间管理、模板与冷启动、搜索与标签、规划类指标。V0.1 PoC 仍为有条件通过（真实 AI provider 因无凭证未验证，见 [PoC 执行报告](docs/v0.1/poc-report.md)）；V0.2 明确不扩展 AI。
+- 当前基线： [V0.2 范围与实现](docs/v0.2/README.md) + V0.1 MVP 主路径 + V0.2 后端/前端/迁移/测试/OpenAPI 契约。
 - 技术栈：Rust（Axum + Tokio + SQLx）· PostgreSQL · React + TypeScript + Vite。
-- 当前实现：账户、会话/CSRF 认证、项目/目标/任务、每日计划、多项目学习记录与每日档案、知识库、AI 对话（SSE + 引用 + 排除开关 + P0 过滤）与 AI 解析候选、统计与可视化、OpenAPI 3.1 契约与生成类型均已实现；可走通完整 V0.1 主路径。
-- 验证：32 个后端单元测试、4 个认证集成测试、4 个 P2 核心规则集成测试、3 个 P4 知识库/AI 集成测试（真实 PostgreSQL）与 1 个健康检查测试通过（合计 44）；`cargo fmt --check`、`cargo clippy --workspace --all-targets -D warnings`、`npm run build` 通过；真实 Chrome E2E 29 项检查通过。
-- 部署：Docker Compose 完整栈（Nginx + API + PostgreSQL）已构建，健康检查与部署冒烟测试通过；默认 Web 入口 http://127.0.0.1:18080。
+- 当前实现：V0.1 主路径（账户、会话/CSRF 认证、每日计划、多项目学习记录与每日档案、知识库、AI 对话与解析候选、基础统计）保持可用；V0.2 新增项目类型/子项目/阶段、目标与子目标、六类目标标准（清单/数量/考试/产出物计算进度，掌握度/AI 判定为后续版本占位）、优先级继承、每周可用时间与容量超载提示、任务依赖/估时/缓冲、番茄钟专注并写入记录、逾期/顺延/拆分、项目模板与三入口冷启动、搜索与标签、计划调整率与估时偏差统计。OpenAPI 3.1（0.2.0）与前端生成类型已同步。
+- 验证：48 个后端测试通过（32 单元 + 4 认证 + 1 健康检查 + 4 P2 + 3 P4 + 4 V0.2，使用真实 PostgreSQL）；`cargo fmt --check`、`cargo clippy --workspace --all-targets --offline -- -D warnings`、`npm run build` 通过；Docker Compose 重建后健康，扩展部署冒烟（模板/可用时间/搜索）通过。V0.1 曾有 Chrome E2E 29 项检查通过；V0.2 未执行自动化浏览器 E2E。
+- 部署：Docker Compose 完整栈（Nginx + API + PostgreSQL）已构建并验证；现有数据库已应用 0007 迁移，默认 Web 入口 http://127.0.0.1:18080。
 
 ## 工程质量与协作
 
@@ -99,13 +99,15 @@ node scripts/compose-smoke.mjs
 cd apps/web
 npm run build
 
-# 可选：重新生成 OpenAPI TypeScript 类型
+# 重新生成 OpenAPI 规格与 TypeScript 类型
+node scripts/generate-openapi.mjs
 npm run openapi:types
 ```
 
 ## 文档
 
 - [总体系统设计](docs/design.md)
+- [V0.2 规划与组织：范围、实现与验证](docs/v0.2/README.md)
 - [V0.1 MVP 冻结范围](docs/mvp.md)
 - [版本路线](docs/versions.md)
 - [V0.1 实施设计索引](docs/v0.1/README.md)
@@ -122,14 +124,14 @@ npm run openapi:types
 apps/
   api/    Rust API（模块化单体，Axum + SQLx）
   web/    React + TypeScript + Vite SPA
-docs/     产品设计、版本路线与 V0.1 实施设计
+docs/     产品设计、版本路线与 V0.1/V0.2 实施设计
 scripts/  PoC 种子、性能采集、部署冒烟与 OpenAPI 规格生成脚本
 ```
 
 ## 下一步
 
-PoC 已完成并有条件通过（见 [PoC 执行报告](docs/v0.1/poc-report.md)）：
+V0.2 已完成，范围、实现与验证记录见 [V0.2 规划与组织](docs/v0.2/README.md)：
 
-1. 编写**落地开发计划**：任务拆分、顺序与依赖、测试策略、部署和 V0.1 用户试用安排。
-2. V0.1 首次上线前补齐：真实 AI provider 集成验证与成本/速率限制、正式 E2E、前端包体积优化。
-3. V0.1 完成 5–10 位目标用户试用并验证通过后，再启动 V0.2 细化；版本边界见 [版本路线](docs/versions.md)。
+1. 启动 V0.3「AI 共决与反馈闭环」前，先冻结 V0.3 范围（隐私实现、分级预授权、AI 规划与评估、回顾分析、提醒与假期）；V0.2 不含这些能力。
+2. 补齐上线前质量项：真实 AI provider 集成验证与成本/速率限制、V0.2 浏览器 E2E、前端包体积优化。
+3. 保持 PR 工作流；合并后确认 main 的 CI 四项 required checks 与 Docker Smoke 通过。
