@@ -55,7 +55,7 @@
                              PostgreSQL          OpenAI 兼容 AI provider
 ```
 
-- 生产：单机 Docker Compose 目标形态为反向代理（Caddy/Nginx）+ API + PostgreSQL；PoC 只需本地 API + Vite dev server + PostgreSQL。
+- 生产：单机 Docker Compose 形态为 Nginx + API + PostgreSQL，已提供完整栈（见根 README 的 Docker 部署）；开发可使用本地 API + Vite dev server + PostgreSQL。
 - 开发：Web 由 Vite 提供；`/api` 代理到 API，浏览器与 API 始终同源，Cookie 使用 `SameSite=Lax`，不引入跨域 CORS/Cookie 方案。生产环境在同一域名下由反向代理服务器同时提供静态文件与 `/api`。
 - API 监听地址与端口由配置给出，推荐本地默认 `127.0.0.1:8080`；Vite 开发服务器默认使用其本地端口。
 - SSE 与普通 REST 走同一个 API 进程。SSE 响应由异步 handler 直接写入并保持连接；代理层必须允许流式转发（API 设置 `Cache-Control: no-cache`、`X-Accel-Buffering: no`，部署代理不做响应缓冲）。
@@ -407,7 +407,7 @@ apps/web/
 
 ### 7.1 仓库树（PoC 起点与 V0.1 方向）
 
-以下为 V0.1 的整体目录约定。标有“PoC 起点”的部分在 P0 就需要建立；PoC 阶段不要求实现全部页面和接口，但目录与模块边界应从一开始保持一致。V0.1 上线前的部署文件可以在 PoC 通过后补齐。
+以下为 V0.1 的整体目录约定。标有“PoC 起点”的部分在 P0 就需要建立；PoC 阶段不要求实现全部页面和接口，但目录与模块边界应从一开始保持一致。V0.1 的部署文件已在 PoC 通过后补齐（Dockerfile、nginx.conf 与 compose 完整栈）。
 
 ```text
 learna/
@@ -415,7 +415,7 @@ learna/
 ├─ Cargo.lock
 ├─ .gitignore                       # target/、node_modules/、.env 等
 ├─ .env.example                     # 配置示例，不含真实密钥
-├─ compose.yaml                     # PoC 开发用 PostgreSQL；V0.1 部署阶段扩展
+├─ compose.yaml                     # 完整部署栈（Nginx + API + PostgreSQL）；也可只启动 postgres 本地开发
 ├─ docs/
 │  ├─ design.md
 │  ├─ mvp.md
@@ -476,7 +476,7 @@ learna/
 - **OpenAPI 产物**：`apps/api/openapi.json` 为后端生成的 3.1 规格；Web 通过 `openapi-typescript` 生成类型到 `apps/web/src/shared/api/generated/`。生成工具与脚本在 PoC H6 固化。
 - **迁移**：`apps/api/migrations/` 由 SQLx 管理，一个迁移目录；表结构与 `data-model.md` 对应，不手工在数据库里建表。
 - **种子数据**：`apps/api/seeds/` 只用于 PoC 与本地验证，不进入生产迁移；具体命令在 PoC 中固定。
-- **部署**：`compose.yaml` 在 PoC 阶段只负责启动 PostgreSQL；V0.1 上线前再增加反向代理/API 的 Compose 文件或服务（Caddy/Nginx + API + PostgreSQL，单机），部署编排不阻塞 PoC。若后续增加文件，在 `poc-report.md` 或落地开发计划中记录。
+- **部署**：`compose.yaml` 在 PoC 阶段只负责启动 PostgreSQL；V0.1 收尾阶段已扩展为完整单机栈（Nginx Web + API + PostgreSQL，见根 README 的 Docker 部署章节），部署编排不阻塞 PoC。
 - **根目录不建多语言 monorepo 工具链**：前端包管理器使用 `npm`（PoC 暂定）；后端使用 Cargo；两者通过生成的 OpenAPI 类型衔接，不需要额外的包管理/任务编排框架。
 
 ### 7.2 模块内部模板

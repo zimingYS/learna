@@ -1,21 +1,66 @@
 name: learna
 
+x-api-build: &api-build
+  context: .
+  dockerfile: apps/api/Dockerfile
+
 services:
   postgres:
     image: postgres:18
     environment:
-      POSTGRES_DB: learna
-      POSTGRES_USER: learna
-      POSTGRES_PASSWORD: learna
+      POSTGRES_DB: ${POSTGRES_DB:-learna}
+      POSTGRES_USER: ${POSTGRES_USER:-learna}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-learna}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
       - learna_postgres_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U learna -d learna"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 10
+    restart: unless-stopped
+
+  api:
+    image: learna-api:local
+    build: *api-build
+    environment:
+      DATABASE_URL: "postgres://${POSTGRES_USER:-learna}:${POSTGRES_PASSWORD:-learna}@postgres:5432/${POSTGRES_DB:-learna}"
+      API_BIND: "0.0.0.0:8080"
+      COOKIE_SECURE: "${COOKIE_SECURE:-false}"
+      RUST_LOG: "${RUST_LOG:-info}"
+      AI_PROVIDER: "${AI_PROVIDER:-mock}"
+      AI_BASE_URL: "${AI_BASE_URL:-https://api.openai.com/v1}"
+      AI_API_KEY: "${AI_API_KEY:-}"
+      AI_MODEL: "${AI_MODEL:-}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/healthz >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+
+  web:
+    image: learna-web:local
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+    ports:
+      - "${WEB_PORT:-18080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
     restart: unless-stopped
 
 volumes:

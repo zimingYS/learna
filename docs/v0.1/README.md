@@ -9,6 +9,7 @@
 - 版本路线已确认，见 [versions.md](../versions.md)；V0.1 的数据模型、API 契约、页面与数据流、实现架构与模块设计、最小 PoC 计划已完成。
 - V0.1 PoC 实现已完成（`apps/api/`、`apps/web/`）；P0–P5 已执行，结果见 [PoC 执行报告](poc-report.md)：H1–H4、H6 通过；H5 的 Mock 路径通过，真实 OpenAI 兼容 provider 因无凭证未验证。
 - 仓库已初始化并推送至 GitHub `main`；后续工作以 PoC 报告和落地开发计划为准。
+- 已提供并验证 Docker Compose 完整部署栈（Nginx + API + PostgreSQL）；默认 Web 入口为 http://127.0.0.1:18080，说明见根 [README](../../README.md) 的 Docker 部署章节。
 
 ## 2. 文档导航
 
@@ -48,10 +49,10 @@
 - API：REST `/api/v1` + SSE（AI 流式响应）；OpenAPI 生成 TypeScript 类型，前端薄封装 API 客户端。
 - 前端：React + TypeScript + Vite SPA；TanStack Query；Tailwind CSS + shadcn/ui；ECharts（基础图表）。
 - AI：后端通过 OpenAI 兼容接口调用外部 API；API Key 只在服务端；SSE 流式，输出经 JSON Schema 校验；V0.1 无独立 Python AI 服务、无重型 Agent 框架、无向量检索。
-- 部署：V0.1 推荐 Docker Compose（Caddy/Nginx + 后端 + PostgreSQL）单机部署；首次上线环境和初始 AI 供应商尚未确认。最终形态以云托管 SaaS 为主并保留自托管选项。
+- 部署：V0.1 已提供 Docker Compose 单机完整栈（Nginx + API + PostgreSQL），并完成本地构建、健康检查与部署冒烟测试；首次上线环境和初始 AI 供应商尚未确认。最终形态以云托管 SaaS 为主并保留自托管选项。
 - 当前 PoC 不引入 Redis、S3 兼容对象存储、pgvector、独立搜索服务、消息队列和独立 worker；这些在后续版本按 [versions.md](../versions.md) 引入。
 
-PoC 的工具约定：后端使用 Rust stable；前端使用 Node 24+，包管理器暂定 `npm`（如后续统一为 `pnpm`，只切换命令与 lockfile）；PostgreSQL 通过 Docker Compose 启动。详细环境假设见 [poc.md](poc.md)。
+PoC 的工具约定：后端使用 Rust stable；前端使用 Node 24+，包管理器暂定 `npm`（如后续统一为 `pnpm`，只切换命令与 lockfile）；PostgreSQL 及完整部署栈均通过 Docker Compose 启动。详细环境假设见 [poc.md](poc.md)。
 
 ## 5. 实施约定（必须保持前后一致）
 
@@ -142,7 +143,7 @@ learna/
 ├─ Cargo.lock
 ├─ .gitignore
 ├─ .env.example                # 不含真实密钥
-├─ compose.yaml                # PoC 开发用 PostgreSQL
+├─ compose.yaml                # 完整部署栈（Nginx + API + PostgreSQL）；也可只启动 postgres 本地开发
 ├─ apps/
 │  ├─ api/                     # Rust + Axum + SQLx；模块结构与迁移见 architecture.md
 │  └─ web/                     # React + TypeScript + Vite；目录见 architecture.md §6.2
@@ -157,3 +158,4 @@ learna/
 - 2026-12-16：确认保留知识库文档级“不参与 AI”开关与计划项取消，并同步 mvp.md、poc.md。
 - 2026-12-16：新增 V0.1 实现架构与模块设计（architecture.md），更新本索引、仓库结构与 PoC 推进顺序。
 - 2026-12-17：V0.1 PoC P0–P5 完成；新增 poc-report.md，更新状态、文档索引、PoC 结论与执行状态。
+- 2026-12-17：新增并验证 Docker Compose 完整部署栈（Nginx + API + PostgreSQL），补充部署冒烟脚本与说明。

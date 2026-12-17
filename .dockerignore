@@ -1,0 +1,14 @@
+# Docker build context for the API image (repository root).
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+target
+apps/web
+docs
+scripts
+README.md
+compose.yaml
+.seed-data.json
+.perf-results.json

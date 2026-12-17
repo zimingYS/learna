@@ -9,8 +9,39 @@
 - 技术栈：Rust（Axum + Tokio + SQLx）· PostgreSQL · React + TypeScript + Vite。
 - 当前实现：账户、会话/CSRF 认证、项目/目标/任务、每日计划、多项目学习记录与每日档案、知识库、AI 对话（SSE + 引用 + 排除开关 + P0 过滤）与 AI 解析候选、统计与可视化、OpenAPI 3.1 契约与生成类型均已实现；可走通完整 V0.1 主路径。
 - 验证：32 个后端单元测试、4 个认证集成测试、4 个 P2 核心规则集成测试、3 个 P4 知识库/AI 集成测试（真实 PostgreSQL）与 1 个健康检查测试通过（合计 44）；`cargo fmt --check`、`cargo clippy --workspace --all-targets -D warnings`、`npm run build` 通过；真实 Chrome E2E 29 项检查通过。
+- 部署：Docker Compose 完整栈（Nginx + API + PostgreSQL）已构建，健康检查与部署冒烟测试通过；默认 Web 入口 http://127.0.0.1:18080。
 
-## 快速开始
+## Docker 部署（完整栈）
+
+仓库提供完整的 Docker Compose 部署栈：Nginx（静态 Web + 反向代理）、Rust API、PostgreSQL。
+
+前置条件：Docker 24+（包含 Docker Compose v2）。首次构建需要拉取基础镜像与依赖，耗时数分钟。完整栈已在本地验证：镜像构建、服务健康检查与部署冒烟测试均通过。
+
+```bash
+cp .env.example .env        # 可选；默认值即可在本机运行
+docker compose up -d --build
+docker compose ps
+node scripts/compose-smoke.mjs
+# 打开 http://127.0.0.1:18080
+```
+
+- `web`：Nginx 提供 SPA 静态资源，将 `/api/` 与 `/healthz` 代理到 `api:8080`；SSE 已关闭代理缓冲与压缩。
+- `api`：容器启动时先执行 `migrate` 应用数据库迁移，再启动 `learna-api`；API 不直接映射到宿主端口，只通过 Web 反向代理访问。
+- `postgres`：仅绑定 `127.0.0.1:5432`，数据保存在卷 `learna_postgres_data`。
+- 常用运维：
+
+```bash
+docker compose logs -f api     # API 日志
+docker compose ps              # 服务健康状态
+docker compose down            # 停止（保留数据卷）
+docker compose down -v         # 停止并删除数据卷（清空数据库）
+```
+
+- 可在 `.env` 中调整 `WEB_PORT`、`POSTGRES_DB`、`POSTGRES_USER`、`POSTGRES_PASSWORD`、`COOKIE_SECURE`、`AI_PROVIDER` 等。PostgreSQL 凭据只在首次创建数据卷时生效。
+- 生产注意事项：首次启动前修改数据库密码（使用 URL 安全字符或对特殊字符做 URL 编码）；启用 HTTPS 后设置 `COOKIE_SECURE=true`；使用真实 AI 时设置 `AI_PROVIDER=openai` 与 `AI_BASE_URL`/`AI_API_KEY`/`AI_MODEL`；单机部署对外提供服务时，请在 Web 前配置 TLS 反向代理或防火墙策略。
+- Docker 部署与本地开发同时使用时，避免宿主端口冲突：Docker Web 默认占用宿主端口 18080（本地 API 默认端口为 8080），可调整 `WEB_PORT` 或本地 `API_BIND`。如 18080 已被占用，修改 `.env` 中的 `WEB_PORT` 即可。
+
+## 本地开发快速开始
 
 前置条件：Rust stable、Node.js 24+、Docker（或本机 PostgreSQL 18）。
 
@@ -49,6 +80,9 @@ cargo test --workspace
 # 未设置 TEST_DATABASE_URL 时集成测试自动跳过
 TEST_DATABASE_URL=postgres://learna:learna@127.0.0.1:5432/learna_test cargo test --workspace
 
+# Docker Compose 部署冒烟（需先 docker compose up -d）
+node scripts/compose-smoke.mjs
+
 # 前端
 cd apps/web
 npm run build
@@ -77,7 +111,7 @@ apps/
   api/    Rust API（模块化单体，Axum + SQLx）
   web/    React + TypeScript + Vite SPA
 docs/     产品设计、版本路线与 V0.1 实施设计
-scripts/  PoC 种子、性能采集与 OpenAPI 规格生成脚本
+scripts/  PoC 种子、性能采集、部署冒烟与 OpenAPI 规格生成脚本
 ```
 
 ## 下一步
