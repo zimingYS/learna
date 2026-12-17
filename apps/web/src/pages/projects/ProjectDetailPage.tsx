@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 
+import { GoalAiEvaluations } from "../../features/ai/GoalAiEvaluations";
 import { ProjectAiControls } from "../../features/ai/ProjectAiControls";
 import { useAuth } from "../../features/auth/AuthProvider";
 import { createPlanItem, getPlan } from "../../features/planning/api";
@@ -502,6 +503,7 @@ export function ProjectDetailPage() {
         <ProjectReportsSection projectId={projectId} />
       </div>
 
+      <GoalAiEvaluations projectId={projectId} goals={goals} />
       <ProjectAiControls projectId={projectId} />
 
       <ProjectEditDialog

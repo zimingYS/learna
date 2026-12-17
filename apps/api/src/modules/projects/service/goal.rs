@@ -378,14 +378,14 @@ pub async fn complete_goal(
             "目标已经完成",
         ));
     }
-    if current.criterion_type == "mastery" || current.criterion_type == "ai_judgment" {
-        return Err(ServiceError::conflict(
-            "goal_criterion_unavailable",
-            "掌握度与 AI 判定标准在 V0.2 尚未接入，无法完成目标",
-        ));
-    }
     let goal = build::build_goal(&snapshot, goal_id).ok_or(ServiceError::NotFound)?;
-    if !goal.progress.achieved {
+    // Mastery and AI-judged goals have no machine-verifiable completion rule:
+    // only the user can confirm them. AI estimates are advisory and never
+    // satisfy this check.
+    if current.criterion_type != "mastery"
+        && current.criterion_type != "ai_judgment"
+        && !goal.progress.achieved
+    {
         return Err(ServiceError::conflict(
             "goal_not_achieved",
             "目标尚未达到完成标准",

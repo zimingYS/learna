@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
-use crate::modules::{availability, planning, privacy, projects};
+use crate::modules::{availability, planning, privacy, projects, tags};
 use crate::shared::clock::current_learning_date;
 use crate::shared::error::ServiceError;
 use crate::shared::id::new_id;
@@ -291,10 +291,18 @@ pub async fn compact_history(
     Ok(())
 }
 
+#[derive(Debug, Clone)]
+struct AppliedTagLink {
+    entity_type: String,
+    entity_id: Uuid,
+    tag_id: Uuid,
+}
+
 #[derive(Debug)]
 struct Applied {
     plan_item_ids: Vec<Uuid>,
     goal_ids: Vec<Uuid>,
+    tag_links: Vec<AppliedTagLink>,
 }
 
 async fn execute_action(
@@ -357,6 +365,34 @@ async fn execute_action(
             projects::complete_goal(pool, user_id, goal_id).await?;
             Ok(format!("goal:{goal_id}"))
         }
+        Some("tag_entity") => {
+            let entity_type = action
+                .get("entityType")
+                .and_then(Value::as_str)
+                .filter(|value| matches!(*value, "goal" | "task"))
+                .ok_or_else(|| ServiceError::validation("entityType", "变更动作缺少实体类型"))?;
+            let entity_id = action
+                .get("entityId")
+                .and_then(Value::as_str)
+                .ok_or_else(|| ServiceError::validation("entityId", "变更动作缺少 entityId"))?;
+            let tag_id = action
+                .get("tagId")
+                .and_then(Value::as_str)
+                .ok_or_else(|| ServiceError::validation("tagId", "变更动作缺少 tagId"))?;
+            let entity_id = super::super::super::shared::parse::parse_uuid(entity_id, "entityId")?;
+            let tag_id = super::super::super::shared::parse::parse_uuid(tag_id, "tagId")?;
+            tags::attach_tag(
+                pool,
+                user_id,
+                entity_type,
+                entity_id,
+                tags::AttachTagRequest {
+                    tag_id: Some(tag_id),
+                },
+            )
+            .await?;
+            Ok(format!("tag:{entity_type}:{entity_id}:{tag_id}"))
+        }
         _ => Err(ServiceError::validation("actions", "不支持的变更动作类型")),
     }
 }
@@ -373,6 +409,7 @@ async fn execute_actions(
     let mut applied = Applied {
         plan_item_ids: Vec::new(),
         goal_ids: Vec::new(),
+        tag_links: Vec::new(),
     };
     for action in actions {
         match execute_action(
@@ -381,14 +418,26 @@ async fn execute_actions(
         .await
         {
             Ok(marker) => {
-                if let Some(id) = marker.strip_prefix("plan:") {
-                    if let Ok(id) = Uuid::parse_str(id) {
-                        applied.plan_item_ids.push(id);
-                    }
+                if let Some(id) = marker.strip_prefix("plan:")
+                    && let Ok(id) = Uuid::parse_str(id)
+                {
+                    applied.plan_item_ids.push(id);
                 } else if let Some(id) = marker.strip_prefix("goal:")
                     && let Ok(id) = Uuid::parse_str(id)
                 {
                     applied.goal_ids.push(id);
+                } else if let Some(rest) = marker.strip_prefix("tag:") {
+                    let parts: Vec<&str> = rest.split(':').collect();
+                    if let [entity_type, entity_id, tag_id] = parts.as_slice()
+                        && let (Ok(entity_id), Ok(tag_id)) =
+                            (Uuid::parse_str(entity_id), Uuid::parse_str(tag_id))
+                    {
+                        applied.tag_links.push(AppliedTagLink {
+                            entity_type: (*entity_type).to_owned(),
+                            entity_id,
+                            tag_id,
+                        });
+                    }
                 }
             }
             Err(error) => return Err((error, applied)),
@@ -404,12 +453,27 @@ async fn rollback_applied(pool: &PgPool, user_id: Uuid, applied: &Applied) {
     for goal_id in &applied.goal_ids {
         let _ = projects::reopen_goal(pool, user_id, *goal_id).await;
     }
+    for link in &applied.tag_links {
+        let _ = tags::detach_tag(
+            pool,
+            user_id,
+            &link.entity_type,
+            link.entity_id,
+            link.tag_id,
+        )
+        .await;
+    }
 }
 
 fn applied_to_value(applied: &Applied) -> Value {
     json!({
         "planItemIds": applied.plan_item_ids,
         "goalIds": applied.goal_ids,
+        "tagLinks": applied.tag_links.iter().map(|link| json!({
+            "entityType": link.entity_type,
+            "entityId": link.entity_id,
+            "tagId": link.tag_id,
+        })).collect::<Vec<_>>(),
     })
 }
 
@@ -442,6 +506,24 @@ fn validate_action_payload(payload: &Value) -> Result<Vec<Value>, ServiceError> 
                     .get("goalId")
                     .and_then(Value::as_str)
                     .ok_or_else(|| ServiceError::validation("goalId", "缺少 goalId"))?;
+            }
+            Some("tag_entity") => {
+                let entity_type = action
+                    .get("entityType")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| ServiceError::validation("entityType", "缺少 entityType"))?;
+                if !matches!(entity_type, "goal" | "task") {
+                    return Err(ServiceError::validation(
+                        "entityType",
+                        "entityType 必须为 goal 或 task",
+                    ));
+                }
+                for field in ["entityId", "tagId"] {
+                    action
+                        .get(field)
+                        .and_then(Value::as_str)
+                        .ok_or_else(|| ServiceError::validation(field, format!("缺少 {field}")))?;
+                }
             }
             _ => {
                 return Err(ServiceError::validation("actions", "不支持的变更动作类型"));
@@ -619,6 +701,7 @@ async fn apply_change_set_internal(
             "riskLevel": row.risk_level,
             "planItemIds": applied.plan_item_ids,
             "goalIds": applied.goal_ids,
+            "tagLinks": applied.tag_links.len(),
         }),
     )
     .await;
@@ -726,6 +809,26 @@ pub async fn undo_change_set(
     for value in goal_ids {
         if let Some(id) = value.as_str().and_then(|raw| Uuid::parse_str(raw).ok()) {
             let _ = projects::reopen_goal(pool, user_id, id).await;
+        }
+    }
+    let tag_links = result
+        .get("tagLinks")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    for value in tag_links {
+        let entity_type = value.get("entityType").and_then(Value::as_str);
+        let entity_id = value
+            .get("entityId")
+            .and_then(Value::as_str)
+            .and_then(|raw| Uuid::parse_str(raw).ok());
+        let tag_id = value
+            .get("tagId")
+            .and_then(Value::as_str)
+            .and_then(|raw| Uuid::parse_str(raw).ok());
+        if let (Some(entity_type), Some(entity_id), Some(tag_id)) = (entity_type, entity_id, tag_id)
+        {
+            let _ = tags::detach_tag(pool, user_id, entity_type, entity_id, tag_id).await;
         }
     }
     let updated = sqlx::query_as::<_, ChangeSetRow>(
@@ -881,6 +984,55 @@ async fn build_plan_actions(
         }
     }
     Ok(actions)
+}
+
+/// Build B2 auto-tag actions for newly created goals/tasks. Only existing
+/// project/public tags whose names appear in the entity text are attached;
+/// user-edited fields are never rewritten.
+async fn build_tag_actions(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    since: DateTime<Utc>,
+    max_items: usize,
+) -> Result<Vec<Value>, ServiceError> {
+    let rows: Vec<(String, Uuid, String, Uuid, String)> = sqlx::query_as(
+        "SELECT 'goal', g.id, g.title, t.id, t.name \
+         FROM goals g \
+         JOIN tags t ON t.user_id = g.user_id AND (t.project_id = g.project_id OR t.scope = 'public') \
+         WHERE g.user_id = $1 AND g.project_id = $2 AND g.created_at >= $3 \
+           AND position(lower(t.name) in lower(g.title || ' ' || g.description)) > 0 \
+           AND NOT EXISTS (SELECT 1 FROM tag_links l WHERE l.user_id = $1 \
+               AND l.tag_id = t.id AND l.entity_type = 'goal' AND l.entity_id = g.id) \
+         UNION ALL \
+         SELECT 'task', tk.id, tk.title, t.id, t.name \
+         FROM tasks tk \
+         JOIN tags t ON t.user_id = tk.user_id AND (t.project_id = tk.project_id OR t.scope = 'public') \
+         WHERE tk.user_id = $1 AND tk.project_id = $2 AND tk.created_at >= $3 \
+           AND position(lower(t.name) in lower(tk.title || ' ' || tk.notes)) > 0 \
+           AND NOT EXISTS (SELECT 1 FROM tag_links l WHERE l.user_id = $1 \
+               AND l.tag_id = t.id AND l.entity_type = 'task' AND l.entity_id = tk.id) \
+         ORDER BY 1, 2, 4 LIMIT $4",
+    )
+    .bind(user_id)
+    .bind(project_id)
+    .bind(since)
+    .bind(max_items as i64)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(entity_type, entity_id, title, tag_id, tag_name)| {
+            json!({
+                "type": "tag_entity",
+                "entityType": entity_type,
+                "entityId": entity_id,
+                "title": title,
+                "tagId": tag_id,
+                "tagName": tag_name,
+            })
+        })
+        .collect())
 }
 
 pub async fn create_plan_proposal(
@@ -1107,6 +1259,18 @@ pub async fn run_preauthorization(
                 .clamp(1, 20) as usize;
             build_plan_actions(pool, user_id, timezone, project_id, days, limit).await?
         }
+        "b2_tagging" => {
+            let since: DateTime<Utc> = sqlx::query_scalar(
+                "SELECT COALESCE(last_run_at, created_at) FROM ai_preauthorizations \
+                 WHERE user_id = $1 AND project_id = $2 AND action_type = $3",
+            )
+            .bind(user_id)
+            .bind(project_id)
+            .bind(action_type)
+            .fetch_one(pool)
+            .await?;
+            build_tag_actions(pool, user_id, project_id, since, 20).await?
+        }
         "b3_goal_progress" => {
             let selected: HashSet<Uuid> = config
                 .get("goalIds")
@@ -1159,10 +1323,10 @@ pub async fn run_preauthorization(
         return Ok(None);
     }
     validate_action_payload(&Value::Array(actions.clone()))?;
-    let change_type = if action_type == "b3_goal_progress" {
-        "complete_goals"
-    } else {
-        "plan_items"
+    let change_type = match action_type {
+        "b3_goal_progress" => "complete_goals",
+        "b2_tagging" => "tags",
+        _ => "plan_items",
     };
     let row = insert_change_set(
         pool,

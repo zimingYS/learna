@@ -24,6 +24,7 @@ pub(crate) struct Snapshot {
     pub checkpoints: Vec<CheckpointRow>,
     pub dependencies: Vec<DependencyRow>,
     pub focus_minutes: HashMap<Uuid, i64>,
+    pub ai_estimates: HashMap<Uuid, i32>,
 }
 
 impl Snapshot {
@@ -41,6 +42,10 @@ impl Snapshot {
             .into_iter()
             .map(|row| (row.task_id, row.minutes))
             .collect();
+        let ai_estimates = repo::accepted_ai_estimates(pool, user_id)
+            .await?
+            .into_iter()
+            .collect();
 
         Ok(Self {
             projects,
@@ -52,6 +57,7 @@ impl Snapshot {
             checkpoints,
             dependencies,
             focus_minutes,
+            ai_estimates,
         })
     }
 }
@@ -244,6 +250,7 @@ fn progress_maps(
         tasks_by_goal: &tasks_by_goal,
         checklist_by_goal: &checklist_by_goal,
         latest_exam_by_goal: &latest_exam_by_goal,
+        ai_estimates: &snapshot.ai_estimates,
     };
     let mut goal_progress = HashMap::new();
     let mut visiting = HashSet::new();

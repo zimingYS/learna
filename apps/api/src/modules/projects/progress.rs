@@ -12,6 +12,7 @@ pub struct ProgressContext<'a> {
     pub tasks_by_goal: &'a HashMap<Uuid, Vec<TaskRow>>,
     pub checklist_by_goal: &'a HashMap<Uuid, Vec<ChecklistItemRow>>,
     pub latest_exam_by_goal: &'a HashMap<Uuid, ExamAttemptRow>,
+    pub ai_estimates: &'a HashMap<Uuid, i32>,
 }
 
 /// Compute goal progress with memoization and cycle protection.
@@ -36,7 +37,8 @@ pub fn compute_goal_progress(
         "artifact" => artifact_progress(goal, context, memo, visiting),
         "quantity" => quantity_progress(goal),
         "exam" => exam_progress(goal, context),
-        "mastery" | "ai_judgment" => GoalProgress::unknown(),
+        "ai_judgment" => ai_judgment_progress(goal, context),
+        "mastery" => GoalProgress::unknown(),
         _ => GoalProgress::unknown(),
     };
 
@@ -57,6 +59,7 @@ fn checklist_progress(
     let mut total_count = 0_i64;
     let mut done_count = 0_i64;
     let mut all_complete = true;
+    let mut ai_estimated = false;
 
     if let Some(child_ids) = context.children_by_parent.get(&goal.id) {
         for child_id in child_ids {
@@ -72,6 +75,7 @@ fn checklist_progress(
                 known_count += 1;
                 known_weight += child.weight;
                 weighted_sum += child.weight * f64::from(percent);
+                ai_estimated = ai_estimated || child_progress.ai_estimated;
             }
             if child.completed_at.is_some() {
                 done_count += 1;
@@ -118,6 +122,7 @@ fn checklist_progress(
         all_complete,
         known_weight,
         weighted_sum,
+        ai_estimated,
     )
 }
 
@@ -154,6 +159,7 @@ fn artifact_progress(
         all_complete,
         known_weight,
         weighted_sum,
+        false,
     )
 }
 
@@ -192,6 +198,7 @@ fn finish_counted_progress(
     all_complete: bool,
     known_weight: f64,
     weighted_sum: f64,
+    ai_estimated: bool,
 ) -> GoalProgress {
     let percent = if total_count == 0 {
         Some(0)
@@ -209,6 +216,23 @@ fn finish_counted_progress(
         total: Some(total_count),
         achieved,
         pending_confirmation: achieved && goal.completed_at.is_none(),
+        ai_estimated,
+    }
+}
+
+fn ai_judgment_progress(goal: &GoalRow, context: &ProgressContext<'_>) -> GoalProgress {
+    match context.ai_estimates.get(&goal.id) {
+        Some(percent) => GoalProgress {
+            percent: Some(*percent),
+            computable_count: 1,
+            total_count: 1,
+            done: None,
+            total: None,
+            achieved: false,
+            pending_confirmation: false,
+            ai_estimated: true,
+        },
+        None => GoalProgress::unknown(),
     }
 }
 
@@ -222,6 +246,7 @@ fn quantity_progress(goal: &GoalRow) -> GoalProgress {
             total: None,
             achieved: false,
             pending_confirmation: false,
+            ai_estimated: false,
         };
     };
     if target <= 0.0 {
@@ -237,6 +262,7 @@ fn quantity_progress(goal: &GoalRow) -> GoalProgress {
         total: None,
         achieved,
         pending_confirmation: achieved && goal.completed_at.is_none(),
+        ai_estimated: false,
     }
 }
 
@@ -250,6 +276,7 @@ fn exam_progress(goal: &GoalRow, context: &ProgressContext<'_>) -> GoalProgress 
             total: None,
             achieved: false,
             pending_confirmation: false,
+            ai_estimated: false,
         };
     };
     GoalProgress {
@@ -260,6 +287,7 @@ fn exam_progress(goal: &GoalRow, context: &ProgressContext<'_>) -> GoalProgress 
         total: None,
         achieved: attempt.passed,
         pending_confirmation: attempt.passed && goal.completed_at.is_none(),
+        ai_estimated: false,
     }
 }
 
@@ -274,6 +302,7 @@ pub fn rollup_progress<'a>(
     let mut known_weight = 0.0_f64;
     let mut computable_count = 0_i64;
     let mut total_count = 0_i64;
+    let mut ai_estimated = false;
 
     for (required, weight, progress) in items {
         if !required {
@@ -284,6 +313,9 @@ pub fn rollup_progress<'a>(
             computable_count += 1;
             known_weight += weight;
             weighted_sum += weight * f64::from(percent);
+            if progress.is_some_and(|value| value.ai_estimated) {
+                ai_estimated = true;
+            }
         }
     }
 
@@ -303,5 +335,6 @@ pub fn rollup_progress<'a>(
         total: None,
         achieved: false,
         pending_confirmation: false,
+        ai_estimated,
     }
 }

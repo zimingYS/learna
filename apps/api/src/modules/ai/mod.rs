@@ -5,6 +5,7 @@
 mod actions;
 pub use actions::run_due_preauthorizations;
 mod context;
+mod evaluation;
 mod model;
 mod p0;
 mod parse;

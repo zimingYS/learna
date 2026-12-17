@@ -580,6 +580,8 @@ async fn v02_goal_criteria_progress_completion_and_priority() {
     assert!(mastery["progress"]["percent"].is_null());
     assert_eq!(mastery["progress"]["totalCount"], 1);
 
+    // V0.3: mastery/AI-judged goals can only be confirmed by the user and
+    // remain unknown progress (no machine-verifiable achieved flag).
     let response = send_json(
         &app,
         "POST",
@@ -588,7 +590,18 @@ async fn v02_goal_criteria_progress_completion_and_priority() {
         None,
     )
     .await;
-    expect_error(response, StatusCode::CONFLICT, "goal_criterion_unavailable").await;
+    let completed_mastery = expect_status(response, StatusCode::OK).await;
+    assert!(completed_mastery["goal"]["completedAt"].is_string());
+    assert_eq!(completed_mastery["goal"]["progress"]["achieved"], false);
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/goals/{mastery_id}/reopen"),
+        Some(&session),
+        None,
+    )
+    .await;
+    expect_status(response, StatusCode::OK).await;
 
     let detail = project_detail(&app, &session, &project_id).await;
     assert_eq!(detail["subprojects"].as_array().unwrap().len(), 1);
@@ -2188,4 +2201,112 @@ async fn v03_ai_privacy_gate_memories_and_preauthorizations() {
             .iter()
             .all(|item| item["enabled"] == false)
     );
+}
+
+#[tokio::test]
+async fn v03_ai_goal_evaluation_only_counts_after_user_acceptance() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app_with_mock_ai(pool);
+    let session = register(&app, "v03-eval").await;
+    let project = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V03 Evaluation {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+    let goal = create_goal(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "Write a reflective essay", "criterionType": "ai_judgment" }),
+    )
+    .await;
+    assert_eq!(goal["progress"]["percent"], Value::Null);
+    let goal_id = goal["id"].as_str().unwrap().to_owned();
+
+    let created = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_id}/ai/goals/{goal_id}/evaluations"),
+            Some(&session),
+            Some(json!({ "evidence": "I wrote three drafts and reflected on each one." })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(created["status"], "pending");
+    assert_eq!(created["estimatedPercent"], 50);
+    let evaluation_id = created["id"].as_str().unwrap().to_owned();
+
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/projects/{project_id}"),
+        Some(&session),
+        None,
+    )
+    .await;
+    let detail = expect_status(response, StatusCode::OK).await;
+    let goal = detail["goals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == goal_id)
+        .unwrap();
+    assert_eq!(goal["progress"]["percent"], Value::Null);
+    assert_eq!(goal["progress"]["aiEstimated"], false);
+
+    let accepted = expect_status(
+        send_json(
+            &app,
+            "PATCH",
+            &format!("/api/v1/projects/{project_id}/ai/goal-evaluations/{evaluation_id}"),
+            Some(&session),
+            Some(json!({ "accept": true })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(accepted["status"], "accepted");
+
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/projects/{project_id}"),
+        Some(&session),
+        None,
+    )
+    .await;
+    let detail = expect_status(response, StatusCode::OK).await;
+    let goal = detail["goals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == goal_id)
+        .unwrap();
+    assert_eq!(goal["progress"]["percent"], 50);
+    assert_eq!(goal["progress"]["aiEstimated"], true);
+    assert_eq!(goal["progress"]["achieved"], false);
+    assert_eq!(goal["completedAt"], Value::Null);
+
+    let completed = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/goals/{goal_id}/complete"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(completed["goal"]["completedAt"].is_string());
+    assert_eq!(completed["goal"]["progress"]["achieved"], false);
 }

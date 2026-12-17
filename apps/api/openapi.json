@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Learna API",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "Learna V0.2 REST API 契约。范围：规划与组织（项目结构、目标标准与进度、规划约束、模板、标签与搜索）。V0.2 不扩展 AI。所有 /api/v1 下的受保护接口使用会话 Cookie；非 GET/HEAD/OPTIONS 请求还需 X-CSRF-Token 请求头。"
   },
   "servers": [
@@ -4193,7 +4193,8 @@
           "done",
           "total",
           "achieved",
-          "pendingConfirmation"
+          "pendingConfirmation",
+          "aiEstimated"
         ],
         "properties": {
           "percent": {
@@ -4226,6 +4227,9 @@
             "type": "boolean"
           },
           "pendingConfirmation": {
+            "type": "boolean"
+          },
+          "aiEstimated": {
             "type": "boolean"
           }
         }

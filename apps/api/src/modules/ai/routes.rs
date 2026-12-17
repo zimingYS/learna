@@ -25,6 +25,10 @@ use super::actions::{
     self, ChangeSetList, ChangeSetRow, CreateMemoryRequest, MemoryList, MemoryRow, PreauthItem,
     PreauthList, ProposalRequest, UpdateMemoryRequest, UpdatePreauthRequest,
 };
+use super::evaluation::{
+    self, CreateGoalEvaluationRequest, DecideGoalEvaluationRequest, GoalAiEvaluation,
+    GoalAiEvaluationList,
+};
 use super::model::{
     ChatRequest, ChatSessionDetail, ChatSessionList, Citation, ParseRecordRequest,
     ParseRecordResponse,
@@ -87,6 +91,14 @@ pub fn router() -> Router<AppState> {
             post(run_preauthorization),
         )
         .route("/projects/{project_id}/ai/activity", get(list_change_sets))
+        .route(
+            "/projects/{project_id}/ai/goals/{goal_id}/evaluations",
+            get(list_goal_evaluations).post(create_goal_evaluation),
+        )
+        .route(
+            "/projects/{project_id}/ai/goal-evaluations/{evaluation_id}",
+            axum::routing::patch(decide_goal_evaluation),
+        )
 }
 
 async fn list_sessions(
@@ -208,6 +220,70 @@ struct MemoryQuery {
 #[derive(Debug, Deserialize, Default)]
 struct ChangeSetQuery {
     status: Option<String>,
+}
+
+async fn list_goal_evaluations(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    current_user: CurrentUser,
+    Path((project_id, goal_id)): Path<(String, String)>,
+) -> Result<Json<GoalAiEvaluationList>, ApiError> {
+    let project_id = parse_uuid(&project_id, "projectId")
+        .map_err(|error| error.into_api_error(request_id.as_str()))?;
+    let goal_id = parse_uuid(&goal_id, "goalId")
+        .map_err(|error| error.into_api_error(request_id.as_str()))?;
+    let list =
+        evaluation::list_evaluations(state.pool(), current_user.user.id, project_id, goal_id)
+            .await
+            .map_err(|error| error.into_api_error(request_id.as_str()))?;
+    Ok(Json(list))
+}
+
+async fn create_goal_evaluation(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    current_user: CurrentUser,
+    Path((project_id, goal_id)): Path<(String, String)>,
+    ApiJson(request): ApiJson<CreateGoalEvaluationRequest>,
+) -> Result<(StatusCode, Json<GoalAiEvaluation>), ApiError> {
+    let project_id = parse_uuid(&project_id, "projectId")
+        .map_err(|error| error.into_api_error(request_id.as_str()))?;
+    let goal_id = parse_uuid(&goal_id, "goalId")
+        .map_err(|error| error.into_api_error(request_id.as_str()))?;
+    let row = evaluation::create_evaluation(
+        state.pool(),
+        &state.config().ai,
+        current_user.user.id,
+        project_id,
+        goal_id,
+        request,
+    )
+    .await
+    .map_err(|error| error.into_api_error(request_id.as_str()))?;
+    Ok((StatusCode::CREATED, Json(row)))
+}
+
+async fn decide_goal_evaluation(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    current_user: CurrentUser,
+    Path((project_id, evaluation_id)): Path<(String, String)>,
+    ApiJson(request): ApiJson<DecideGoalEvaluationRequest>,
+) -> Result<Json<GoalAiEvaluation>, ApiError> {
+    let project_id = parse_uuid(&project_id, "projectId")
+        .map_err(|error| error.into_api_error(request_id.as_str()))?;
+    let evaluation_id = parse_uuid(&evaluation_id, "evaluationId")
+        .map_err(|error| error.into_api_error(request_id.as_str()))?;
+    let row = evaluation::decide_evaluation(
+        state.pool(),
+        current_user.user.id,
+        project_id,
+        evaluation_id,
+        request,
+    )
+    .await
+    .map_err(|error| error.into_api_error(request_id.as_str()))?;
+    Ok(Json(row))
 }
 
 async fn list_memories(

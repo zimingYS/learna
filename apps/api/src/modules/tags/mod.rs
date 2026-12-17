@@ -7,3 +7,4 @@ pub use model::{
     AttachTagRequest, CreateTagCategoryRequest, CreateTagRequest, EntityTagsResponse, Tag,
     TagCategory, TagCategoryList, TagList, UpdateTagCategoryRequest, UpdateTagRequest,
 };
+pub use service::{attach_tag, detach_tag};

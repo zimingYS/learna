@@ -1063,6 +1063,7 @@ export interface components {
             total: number | null;
             achieved: boolean;
             pendingConfirmation: boolean;
+            aiEstimated: boolean;
         };
         Goal: {
             /** Format: uuid */
