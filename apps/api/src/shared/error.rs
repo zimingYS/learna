@@ -118,6 +118,50 @@ impl ApiError {
         )
     }
 
+    pub fn folder_not_empty() -> Self {
+        Self::new(
+            StatusCode::CONFLICT,
+            "folder_not_empty",
+            "文件夹仍有子文件夹或文档",
+        )
+    }
+
+    pub fn folder_name_taken() -> Self {
+        Self::new(
+            StatusCode::CONFLICT,
+            "folder_name_taken",
+            "同一父文件夹下已存在同名文件夹",
+        )
+    }
+
+    pub fn ai_excluded() -> Self {
+        Self::new(StatusCode::CONFLICT, "ai_excluded", "项目已开启“不参与 AI”")
+    }
+
+    pub fn ai_not_configured() -> Self {
+        Self::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "ai_not_configured",
+            "未配置 AI provider",
+        )
+    }
+
+    pub fn ai_provider_error() -> Self {
+        Self::new(
+            StatusCode::BAD_GATEWAY,
+            "ai_provider_error",
+            "AI 服务调用失败",
+        )
+    }
+
+    pub fn ai_parse_failed() -> Self {
+        Self::new(
+            StatusCode::BAD_GATEWAY,
+            "ai_parse_failed",
+            "AI 解析结果校验失败",
+        )
+    }
+
     pub fn with_details(mut self, details: Vec<FieldError>) -> Self {
         self.details = Some(details);
         self
@@ -187,6 +231,18 @@ pub enum ServiceError {
     TaskCompleted,
     #[error("plan item is not editable")]
     PlanItemNotEditable,
+    #[error("folder is not empty")]
+    FolderNotEmpty,
+    #[error("folder name already exists under the same parent")]
+    FolderNameTaken,
+    #[error("project AI is disabled")]
+    AiExcluded,
+    #[error("AI provider is not configured")]
+    AiNotConfigured,
+    #[error("AI provider error: {0}")]
+    AiProviderError(String),
+    #[error("AI parse failed: {0}")]
+    AiParseFailed(String),
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
     #[error("internal error: {message}")]
@@ -215,6 +271,18 @@ impl ServiceError {
             Self::TaskCompleted => ApiError::task_completed().with_request_id(request_id),
             Self::PlanItemNotEditable => {
                 ApiError::plan_item_not_editable().with_request_id(request_id)
+            }
+            Self::FolderNotEmpty => ApiError::folder_not_empty().with_request_id(request_id),
+            Self::FolderNameTaken => ApiError::folder_name_taken().with_request_id(request_id),
+            Self::AiExcluded => ApiError::ai_excluded().with_request_id(request_id),
+            Self::AiNotConfigured => ApiError::ai_not_configured().with_request_id(request_id),
+            Self::AiProviderError(message) => {
+                tracing::error!(%message, "AI provider call failed");
+                ApiError::ai_provider_error().with_request_id(request_id)
+            }
+            Self::AiParseFailed(message) => {
+                tracing::error!(%message, "AI parse response was invalid");
+                ApiError::ai_parse_failed().with_request_id(request_id)
             }
             Self::Database(error) => {
                 tracing::error!(%error, "database error in service");

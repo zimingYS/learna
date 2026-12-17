@@ -9,5 +9,7 @@ mod repo;
 pub mod routes;
 mod service;
 
-pub use model::{Goal, GoalProgress, Project, ProjectRef, Task};
-pub use service::{complete_task_in_tx, fetch_project_ref, fetch_task};
+pub use model::{Goal, GoalProgress, Project, ProjectDetail, ProjectRef, Task};
+pub use service::{
+    complete_task_in_tx, fetch_project_ref, fetch_task, get_project_detail, list_projects,
+};

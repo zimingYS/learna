@@ -8,3 +8,6 @@ mod model;
 mod repo;
 pub mod routes;
 mod service;
+
+pub use model::{PlanItem, PlanResponse};
+pub use service::get_plan;

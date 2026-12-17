@@ -4,11 +4,11 @@
 
 ## 项目状态
 
-- 阶段：PoC **P2 核心规则与 API 已实现**（P0 骨架 + P1 认证 + P2 项目/目标/任务/计划/记录/档案/统计；H2、H3、H4 自动化测试通过，真实浏览器手测待 PoC 验收），下一步是 P3 最小 Web 与契约。
-- 当前基线：V0.1 MVP 冻结范围 + V0.1 实施设计 + P0 骨架 + P1 认证实现 + P2 核心 API 实现。
+- 阶段：V0.1 PoC **已完成（有条件通过）**（2026-12-17）：P0–P5 已执行，H1–H4、H6 通过；H5 的 Mock 路径通过，真实 AI provider 因无凭证未验证。验收结果与偏差见 [PoC 执行报告](docs/v0.1/poc-report.md)。下一步是落地开发计划。
+- 当前基线：V0.1 MVP 冻结范围 + V0.1 实施设计 + V0.1 PoC 代码（P0 骨架、P1 认证、P2 核心规则、P3 最小 Web/契约、P4 知识库/AI、P5 验证）。
 - 技术栈：Rust（Axum + Tokio + SQLx）· PostgreSQL · React + TypeScript + Vite。
-- 当前实现：后端已实现会话/CSRF 认证、项目/目标/任务、每日计划、多项目学习记录与每日档案、学习日与统计口径（周、近 30 天、近 7 天活跃、计划完成率、目标进度、项目时长分摊）；Web 目前只有登录/注册、路由守卫与会话恢复；知识库、AI 与 V0.1 其余页面待 P3–P4 接入，现有代码不是完整 V0.1。
-- 验证：17 个后端单元测试、4 个认证集成测试、4 个 P2 核心规则集成测试（真实 PostgreSQL）与 1 个健康检查测试通过（合计 26）；`cargo fmt --check`、`cargo clippy --all-targets -D warnings` 通过；`npm run build` 通过，P1 阶段 Vite 代理认证流程冒烟（21 项断言）通过。
+- 当前实现：账户、会话/CSRF 认证、项目/目标/任务、每日计划、多项目学习记录与每日档案、知识库、AI 对话（SSE + 引用 + 排除开关 + P0 过滤）与 AI 解析候选、统计与可视化、OpenAPI 3.1 契约与生成类型均已实现；可走通完整 V0.1 主路径。
+- 验证：32 个后端单元测试、4 个认证集成测试、4 个 P2 核心规则集成测试、3 个 P4 知识库/AI 集成测试（真实 PostgreSQL）与 1 个健康检查测试通过（合计 44）；`cargo fmt --check`、`cargo clippy --workspace --all-targets -D warnings`、`npm run build` 通过；真实 Chrome E2E 29 项检查通过。
 
 ## 快速开始
 
@@ -44,7 +44,7 @@ cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 
-# 认证与 P2 集成测试需要真实 PostgreSQL 测试库；先创建：
+# 认证、P2 与 P4 集成测试需要真实 PostgreSQL 测试库；先创建：
 # docker compose exec postgres createdb -U learna learna_test
 # 未设置 TEST_DATABASE_URL 时集成测试自动跳过
 TEST_DATABASE_URL=postgres://learna:learna@127.0.0.1:5432/learna_test cargo test --workspace
@@ -52,6 +52,9 @@ TEST_DATABASE_URL=postgres://learna:learna@127.0.0.1:5432/learna_test cargo test
 # 前端
 cd apps/web
 npm run build
+
+# 可选：重新生成 OpenAPI TypeScript 类型
+npm run openapi:types
 ```
 
 ## 文档
@@ -65,6 +68,7 @@ npm run build
   - [API 契约](docs/v0.1/api.md)
   - [页面与数据流](docs/v0.1/pages.md)
   - [最小 PoC 计划](docs/v0.1/poc.md)
+  - [PoC 执行报告](docs/v0.1/poc-report.md)
 
 ## 目录
 
@@ -73,12 +77,13 @@ apps/
   api/    Rust API（模块化单体，Axum + SQLx）
   web/    React + TypeScript + Vite SPA
 docs/     产品设计、版本路线与 V0.1 实施设计
+scripts/  PoC 种子、性能采集与 OpenAPI 规格生成脚本
 ```
 
 ## 下一步
 
-按 [PoC 计划](docs/v0.1/poc.md) 推进：
+PoC 已完成并有条件通过（见 [PoC 执行报告](docs/v0.1/poc-report.md)）：
 
-1. **P3 最小 Web 与契约**：页面、Vite 代理、TanStack Query 数据绑定、OpenAPI 生成与 TS 类型接入。
-2. **P4 KB 与 AI**：最小知识库、mock SSE、引用与 P0 过滤、排除开关、解析候选。
-3. **P5 验证与决策**：重启持久性、种子性能数据集、`poc-report.md`，再形成正式落地开发计划。
+1. 编写**落地开发计划**：任务拆分、顺序与依赖、测试策略、部署和 V0.1 用户试用安排。
+2. V0.1 首次上线前补齐：真实 AI provider 集成验证与成本/速率限制、CI 质量的数据库与契约门禁、正式 E2E、前端包体积优化。
+3. V0.1 完成 5–10 位目标用户试用并验证通过后，再启动 V0.2 细化；版本边界见 [版本路线](docs/versions.md)。

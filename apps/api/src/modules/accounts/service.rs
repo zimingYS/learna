@@ -18,7 +18,10 @@ use crate::shared::id::new_id;
 
 use super::cookies::SESSION_TTL_DAYS;
 use super::error::AccountsError;
-use super::model::{CurrentUser, IssuedSession, LoginRequest, RegisterRequest, User};
+use super::model::{
+    AccountResponse, CurrentUser, IssuedSession, LoginRequest, RegisterRequest,
+    UpdateAccountRequest, User,
+};
 use super::repo::{self, AuthRow, UserRow};
 
 const PASSWORD_MIN_CHARS: usize = 8;
@@ -191,6 +194,65 @@ pub async fn authenticate(pool: &PgPool, raw_token: &str) -> Result<CurrentUser,
 pub async fn logout(pool: &PgPool, session_id: Uuid, user_id: Uuid) -> Result<(), AccountsError> {
     repo::delete_session(pool, session_id, user_id).await?;
     Ok(())
+}
+
+pub async fn update_account(
+    pool: &PgPool,
+    user_id: Uuid,
+    request: UpdateAccountRequest,
+) -> Result<AccountResponse, AccountsError> {
+    let mut errors = Vec::new();
+    let mut has_change = false;
+
+    let display_name = match request.display_name {
+        Some(raw) => {
+            has_change = true;
+            match validate_display_name_update(&raw) {
+                Ok(name) => Some(name),
+                Err(error) => {
+                    errors.push(error);
+                    None
+                }
+            }
+        }
+        None => None,
+    };
+    let timezone = match request.timezone {
+        Some(raw) => {
+            has_change = true;
+            match validate_timezone(Some(&raw)) {
+                Ok(timezone) => Some(timezone),
+                Err(error) => {
+                    errors.push(error);
+                    None
+                }
+            }
+        }
+        None => None,
+    };
+
+    if !has_change {
+        errors.push(FieldError::new("body", "至少需要修改一个字段"));
+    }
+    if !errors.is_empty() {
+        return Err(AccountsError::Validation(errors));
+    }
+
+    let current = repo::find_user_by_id(pool, user_id)
+        .await?
+        .ok_or(AccountsError::Unauthorized)?;
+    let display_name = display_name.unwrap_or(current.display_name);
+    let timezone = timezone.unwrap_or(current.timezone);
+    let now = Utc::now();
+    let updated = repo::update_user(pool, user_id, &display_name, &timezone, now)
+        .await?
+        .ok_or(AccountsError::Unauthorized)?;
+    let current_learning_date = compute_learning_date_or_internal(&updated.timezone, now)?;
+
+    Ok(AccountResponse {
+        user: user_from_row(&updated),
+        current_learning_date,
+    })
 }
 
 async fn insert_new_session(
@@ -385,6 +447,15 @@ fn resolve_display_name(raw: Option<&str>, email: &str) -> Result<String, FieldE
         }
         Some(name) => Ok(name.to_owned()),
     }
+}
+
+fn validate_display_name_update(raw: &str) -> Result<String, FieldError> {
+    let name = raw.trim();
+    if name.is_empty() || name.chars().count() > DISPLAY_NAME_MAX_CHARS {
+        return Err(FieldError::new("displayName", "显示名长度需为 1–80 个字符"));
+    }
+
+    Ok(name.to_owned())
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 use axum::extract::{Extension, State};
 use axum::http::{StatusCode, header::SET_COOKIE};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use chrono::Utc;
 
@@ -12,7 +12,10 @@ use crate::shared::error::ApiError;
 use crate::shared::http::ApiJson;
 
 use super::cookies::{clear_session_cookie_header, session_cookie_header};
-use super::model::{CurrentUser, LoginRequest, RegisterRequest, SessionResponse};
+use super::model::{
+    AccountResponse, CurrentUser, LoginRequest, RegisterRequest, SessionResponse,
+    UpdateAccountRequest,
+};
 use super::service;
 
 /// Routes that do not require an existing session or a CSRF token.
@@ -27,6 +30,7 @@ pub fn protected_router() -> Router<AppState> {
     Router::new()
         .route("/auth/logout", post(logout))
         .route("/auth/me", get(me))
+        .route("/account", patch(update_account))
 }
 
 async fn register(
@@ -99,4 +103,17 @@ async fn me(
         csrf_token: current_user.csrf_token,
         current_learning_date,
     }))
+}
+
+async fn update_account(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    current_user: CurrentUser,
+    ApiJson(payload): ApiJson<UpdateAccountRequest>,
+) -> Result<Json<AccountResponse>, ApiError> {
+    let response = service::update_account(state.pool(), current_user.user.id, payload)
+        .await
+        .map_err(|error| error.into_api_error(request_id.as_str()))?;
+
+    Ok(Json(response))
 }

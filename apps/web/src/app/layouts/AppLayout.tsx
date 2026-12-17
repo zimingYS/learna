@@ -43,7 +43,7 @@ export function AppLayout() {
             <span className="block text-base font-semibold tracking-tight">
               Learna
             </span>
-            <span className="block text-xs text-slate-500">V0.1 · P1 认证</span>
+            <span className="block text-xs text-slate-500">V0.1 · 个人学习闭环</span>
           </span>
         </Link>
 

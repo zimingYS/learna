@@ -7,6 +7,7 @@ import { AiChatPage } from "../pages/ai/AiChatPage";
 import { ArchivePage } from "../pages/archives/ArchivePage";
 import { LoginPage } from "../pages/auth/LoginPage";
 import { RegisterPage } from "../pages/auth/RegisterPage";
+import { KnowledgeDocumentPage } from "../pages/kb/KnowledgeDocumentPage";
 import { KnowledgePage } from "../pages/kb/KnowledgePage";
 import { NotFoundPage } from "../pages/NotFoundPage";
 import { ProjectDetailPage } from "../pages/projects/ProjectDetailPage";
@@ -40,6 +41,10 @@ export const router = createBrowserRouter([
       { path: "projects", element: <ProjectsPage /> },
       { path: "projects/:projectId", element: <ProjectDetailPage /> },
       { path: "projects/:projectId/kb", element: <KnowledgePage /> },
+      {
+        path: "projects/:projectId/kb/documents/:documentId",
+        element: <KnowledgeDocumentPage />,
+      },
       { path: "projects/:projectId/ai", element: <AiChatPage /> },
       {
         path: "projects/:projectId/ai/sessions/:sessionId",

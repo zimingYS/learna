@@ -1,8 +1,10 @@
 import { apiRequest } from "../../shared/api/client";
 import type {
+  AccountResponse,
   LoginInput,
   RegisterInput,
   SessionResponse,
+  UpdateAccountInput,
 } from "./types";
 
 export function fetchCurrentUser(): Promise<SessionResponse> {
@@ -35,4 +37,8 @@ export function register(input: RegisterInput): Promise<SessionResponse> {
 
 export function logout(): Promise<void> {
   return apiRequest<void>("/auth/logout", { method: "POST" });
+}
+
+export function updateAccount(input: UpdateAccountInput): Promise<AccountResponse> {
+  return apiRequest<AccountResponse>("/account", { method: "PATCH", body: input });
 }

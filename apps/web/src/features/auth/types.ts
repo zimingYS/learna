@@ -1,26 +1,10 @@
-export interface User {
-  id: string;
-  email: string;
-  displayName: string;
-  timezone: string;
-  createdAt: string;
-  updatedAt: string;
-}
+import type { components } from "../../shared/api/generated/schema";
 
-export interface SessionResponse {
-  user: User;
-  csrfToken: string;
-  currentLearningDate: string;
-}
+type Schemas = components["schemas"];
 
-export interface LoginInput {
-  email: string;
-  password: string;
-}
-
-export interface RegisterInput {
-  email: string;
-  password: string;
-  displayName?: string;
-  timezone: string;
-}
+export type User = Schemas["User"];
+export type SessionResponse = Schemas["SessionResponse"];
+export type AccountResponse = Schemas["AccountResponse"];
+export type UpdateAccountInput = Schemas["UpdateAccountInput"];
+export type LoginInput = Schemas["LoginInput"];
+export type RegisterInput = Schemas["RegisterInput"];

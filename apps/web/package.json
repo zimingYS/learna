@@ -10,10 +10,12 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "openapi:types": "openapi-typescript ../../apps/api/openapi.json -o src/shared/api/generated/schema.d.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.7",
+    "echarts": "6.1.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router-dom": "7.18.7"
@@ -24,8 +26,9 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
+    "openapi-typescript": "7.13.0",
     "tailwindcss": "4.3.5",
-    "typescript": "7.0.2",
+    "typescript": "5.9.3",
     "vite": "8.4.4"
   }
 }

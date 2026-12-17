@@ -1,14 +1,14 @@
 # Learna V0.1 实施设计
 
-> 状态：实施设计草案（2026-12-16），**代码尚未开始，PoC 尚未执行**。  
+> 状态：V0.1 PoC 实现已完成（2026-12-17，**有条件通过**）；详见 [PoC 执行报告](poc-report.md)。
 > V0.1 范围以 [V0.1 MVP 冻结范围](../mvp.md) 为准；总体规则以 [Learna 系统设计文档](../design.md) 为准。若本目录与上游文档冲突，先修文档再开发。
 
 ## 1. 当前状态
 
 - V0.1 的功能范围、非目标和验收标准已冻结，见 [mvp.md](../mvp.md)。
-- 版本路线已确认，见 [versions.md](../versions.md)；V0.1 的数据模型、API 契约、页面与数据流、实现架构与模块设计、最小 PoC 计划已完成实施设计草案。
-- 当前没有应用代码，PoC 尚未运行。实施设计中的任何假设都需要由 [PoC 计划](poc.md) 验证或在开发中确认。
-- 工作区当前已有总体设计、MVP、版本路线图与本目录文档；当前无代码仓库/无 Git 提交。开始 PoC 前先初始化 Git，并把本批设计文档提交为第一个提交。
+- 版本路线已确认，见 [versions.md](../versions.md)；V0.1 的数据模型、API 契约、页面与数据流、实现架构与模块设计、最小 PoC 计划已完成。
+- V0.1 PoC 实现已完成（`apps/api/`、`apps/web/`）；P0–P5 已执行，结果见 [PoC 执行报告](poc-report.md)：H1–H4、H6 通过；H5 的 Mock 路径通过，真实 OpenAI 兼容 provider 因无凭证未验证。
+- 仓库已初始化并推送至 GitHub `main`；后续工作以 PoC 报告和落地开发计划为准。
 
 ## 2. 文档导航
 
@@ -17,13 +17,14 @@
 | [../mvp.md](../mvp.md) | V0.1 冻结范围、验收标准、明确不做项 | 已冻结 |
 | [../versions.md](../versions.md) | V0.1–V1.0 能力路线与版本边界 | 已确认（路线） |
 | [../design.md](../design.md) | 总体产品、领域规则、技术栈（§4.12）与架构（§7） | 多轮确认，仍有待定项 |
-| [architecture.md](architecture.md) | V0.1 实现架构：运行时、模块边界、依赖与事务、AI 切面、前端与项目结构 | 实施设计草案 |
-| [data-model.md](data-model.md) | PostgreSQL 数据模型、约束、索引与实现规则 | 实施设计草案 |
-| [api.md](api.md) | REST `/api/v1` 契约、错误模型、认证、SSE、解析接口 | 实施设计草案 |
-| [pages.md](pages.md) | Web 路由、页面交互、数据流、查询失效、边界状态 | 实施设计草案 |
-| [poc.md](poc.md) | 最小 PoC 范围、假设、阶段、验收与决策规则 | 计划草案，未执行 |
+| [architecture.md](architecture.md) | V0.1 实现架构：运行时、模块边界、依赖与事务、AI 切面、前端与项目结构 | 实施设计，PoC 已验证 |
+| [data-model.md](data-model.md) | PostgreSQL 数据模型、约束、索引与实现规则 | 实施设计，PoC 已验证 |
+| [api.md](api.md) | REST `/api/v1` 契约、错误模型、认证、SSE、解析接口 | 实施设计，PoC 已验证 |
+| [pages.md](pages.md) | Web 路由、页面交互、数据流、查询失效、边界状态 | 实施设计，PoC 已验证 |
+| [poc.md](poc.md) | 最小 PoC 范围、假设、阶段、验收与决策规则 | 已完成（有条件通过） |
+| [poc-report.md](poc-report.md) | PoC 执行结果、性能数据、偏差、遗留风险与决策 | 已完成（2026-12-17） |
 
-阅读建议：先读 mvp.md，再读 design.md 的 §4.12/§7 与 versions.md 的 V0.1 部分，然后按 architecture → data-model → api → pages → poc 的顺序进入实现设计。`poc-report.md` 将在 PoC 执行后创建。
+阅读建议：先读 mvp.md，再读 design.md 的 §4.12/§7 与 versions.md 的 V0.1 部分，然后按 architecture → data-model → api → pages → poc → poc-report 的顺序阅读。PoC 结果与遗留风险以 [poc-report.md](poc-report.md) 为准。
 
 ## 3. V0.1 范围摘要
 
@@ -105,7 +106,7 @@ PoC 的工具约定：后端使用 Rust stable；前端使用 Node 24+，包管�
    - 知识库文档级“不参与 AI”开关 (`kb_documents.ai_excluded`)：MVP 原要求项目级和条目级，经确认保留文档级；已在 data-model/api/pages 中体现。
    - 计划项取消（`DELETE /plan-items/{id}`，取消某天安排而不删除任务）：经确认保留，是安排计划的逆操作。
    - 两项已同步到 [mvp.md](../mvp.md)；V0.1 范围以更新后的 mvp.md 为准。
-2. **PoC 验证项**：SQLx 查询策略（编译期宏或运行时查询）、OpenAPI 生成方式与 TS 客户端接入、真实 AI provider 的流式与错误处理、会话/CSRF 在开发代理下的行为。
+2. **PoC 验证结论（2026-12-17）**：SQLx 使用运行时查询；OpenAPI 规格由 `scripts/generate-openapi.mjs` 生成并用 `openapi-typescript` 产出 TS 类型；会话/CSRF 在 Vite 代理下经集成测试与浏览器 E2E 验证；真实 AI provider 的流式与错误处理未验证（无凭证，列入 V0.1 上线前项）。
 3. **外部依赖**：初始 AI 供应商及凭证、首次上线环境与域名、邮件/推送服务商（V0.6 才需要，当前不阻塞）；这些不影响 V0.1 采用 mock/本地开发，但影响上线时间。
 4. **V0.1 验收试用**：5–10 位目标用户约 2 周的试用安排、指标采集与结果评估，在开发计划阶段细化。
 
@@ -118,6 +119,8 @@ PoC 的工具约定：后端使用 Rust stable；前端使用 Node 24+，包管�
 3. 根据 PoC 结果修订 architecture / data-model / api / pages 与后续事项，并同步上游文档（如需调整冻结范围，先更新 mvp.md）。
 4. 在 PoC 结果确认可行性后，编写**落地开发计划**：任务拆分、顺序与依赖、测试策略、部署步骤、5–10 位用户试用安排。之后才开始 V0.1 正式开发。
 5. V0.1 用户试用验证通过后，才启动 V0.2 的细化冻结；V0.2+ 能力路线见 [versions.md](../versions.md)。
+
+> 执行状态（2026-12-17）：PoC 已完成（见 [poc-report.md](poc-report.md)）；第 1–3 步已完成。PoC 未发现必须修改核心架构/数据模型/API/页面契约的偏差，遗留偏差见报告第 5 节。第 4 步“落地开发计划”尚未开始；V0.1 首次上线前须完成真实 AI provider 集成与成本/速率限制确认。
 
 ## 9. 建议仓库结构（PoC 起点）
 
@@ -143,6 +146,7 @@ learna/
 ├─ apps/
 │  ├─ api/                     # Rust + Axum + SQLx；模块结构与迁移见 architecture.md
 │  └─ web/                     # React + TypeScript + Vite；目录见 architecture.md §6.2
+├─ scripts/                    # PoC 种子、性能与 OpenAPI 规格生成脚本
 ```
 
 该结构是 PoC 起点；更详细的模块内文件与目录约定见 [architecture.md](architecture.md) 第 6–7 节。PoC 可在不改变设计边界的前提下调整，并在 `poc-report.md` 中记录。
@@ -152,3 +156,4 @@ learna/
 - 2026-12-16：创建 V0.1 实施设计（数据模型、API 契约、页面与数据流、最小 PoC 计划、本索引）。
 - 2026-12-16：确认保留知识库文档级“不参与 AI”开关与计划项取消，并同步 mvp.md、poc.md。
 - 2026-12-16：新增 V0.1 实现架构与模块设计（architecture.md），更新本索引、仓库结构与 PoC 推进顺序。
+- 2026-12-17：V0.1 PoC P0–P5 完成；新增 poc-report.md，更新状态、文档索引、PoC 结论与执行状态。

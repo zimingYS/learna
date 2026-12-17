@@ -65,3 +65,17 @@ pub struct LoginRequest {
     pub email: Option<String>,
     pub password: Option<String>,
 }
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateAccountRequest {
+    pub display_name: Option<String>,
+    pub timezone: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountResponse {
+    pub user: User,
+    pub current_learning_date: String,
+}

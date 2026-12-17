@@ -7,3 +7,6 @@ mod model;
 mod repo;
 pub mod routes;
 mod service;
+
+pub use model::{Archive, ArchiveEntry, ArchiveSection, Record, RecordEntry};
+pub use service::get_archive;

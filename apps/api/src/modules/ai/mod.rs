@@ -1,3 +1,18 @@
 //! AI module: project chat, context assembly, P0 filtering, SSE, and parsing.
 //!
 //! Tables: `ai_chat_sessions`, `ai_chat_messages`. Implemented in PoC stage P4.
+
+mod context;
+mod model;
+mod p0;
+mod parse;
+mod provider;
+mod repo;
+pub mod routes;
+mod service;
+mod sse;
+
+pub use model::{
+    ChatMessage, ChatRequest, ChatSession, ChatSessionDetail, ChatSessionList, Citation,
+    ParseCandidate, ParseEntry, ParseRecordRequest, ParseRecordResponse,
+};

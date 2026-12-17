@@ -16,12 +16,14 @@ import {
   login as loginRequest,
   logout as logoutRequest,
   register as registerRequest,
+  updateAccount as updateAccountRequest,
 } from "./api";
 import { describeAuthError } from "./errors";
 import type {
   LoginInput,
   RegisterInput,
   SessionResponse,
+  UpdateAccountInput,
   User,
 } from "./types";
 
@@ -40,6 +42,7 @@ export interface AuthContextValue {
   register: (input: RegisterInput) => Promise<void>;
   logout: () => Promise<void>;
   reloadSession: () => Promise<void>;
+  updateAccount: (input: UpdateAccountInput) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -133,6 +136,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus("unauthenticated");
   }, [clearSession]);
 
+  const updateAccount = useCallback(
+    async (input: UpdateAccountInput) => {
+      const response = await updateAccountRequest(input);
+      setUser(response.user);
+      setCurrentLearningDate(response.currentLearningDate);
+      await queryClient.invalidateQueries();
+    },
+    [queryClient],
+  );
+
   const value = useMemo<AuthContextValue>(
     () => ({
       status,
@@ -143,6 +156,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       register,
       logout,
       reloadSession,
+      updateAccount,
     }),
     [
       status,
@@ -153,6 +167,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       register,
       logout,
       reloadSession,
+      updateAccount,
     ],
   );
 

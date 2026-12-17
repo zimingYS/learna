@@ -40,6 +40,36 @@ pub async fn find_user_by_email(
     .await
 }
 
+pub async fn find_user_by_id(pool: &PgPool, user_id: Uuid) -> Result<Option<UserRow>, sqlx::Error> {
+    sqlx::query_as::<_, UserRow>(
+        "SELECT id, email, password_hash, display_name, timezone, created_at, updated_at \
+         FROM users WHERE id = $1",
+    )
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await
+}
+
+pub async fn update_user(
+    pool: &PgPool,
+    user_id: Uuid,
+    display_name: &str,
+    timezone: &str,
+    updated_at: DateTime<Utc>,
+) -> Result<Option<UserRow>, sqlx::Error> {
+    sqlx::query_as::<_, UserRow>(
+        "UPDATE users SET display_name = $1, timezone = $2, updated_at = $3 \
+         WHERE id = $4 \
+         RETURNING id, email, password_hash, display_name, timezone, created_at, updated_at",
+    )
+    .bind(display_name)
+    .bind(timezone)
+    .bind(updated_at)
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await
+}
+
 pub async fn insert_user(connection: &mut PgConnection, user: &UserRow) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO users (id, email, password_hash, display_name, timezone, created_at, updated_at) \

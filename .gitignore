@@ -20,3 +20,7 @@ dist/
 npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*
+
+# Local PoC verification artifacts
+.seed-data.json
+.perf-results.json
