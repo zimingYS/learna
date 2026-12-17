@@ -70,6 +70,7 @@ const schemas = {
       "total",
       "achieved",
       "pendingConfirmation",
+      "aiEstimated",
     ],
     properties: {
       percent: nullableInteger,
@@ -79,6 +80,7 @@ const schemas = {
       total: nullableInteger,
       achieved: { type: "boolean" },
       pendingConfirmation: { type: "boolean" },
+      aiEstimated: { type: "boolean" },
     },
   },
   Project: {
@@ -1499,7 +1501,7 @@ const paths = {
 };
 
 export function applyV02(document) {
-  document.info.version = "0.2.0";
+  document.info.version = "0.3.0";
   document.info.description =
     "Learna V0.2 REST API 契约。范围：规划与组织（项目结构、目标标准与进度、规划约束、模板、标签与搜索）。V0.2 不扩展 AI。所有 /api/v1 下的受保护接口使用会话 Cookie；非 GET/HEAD/OPTIONS 请求还需 X-CSRF-Token 请求头。";
   document.servers = [{ url: "/api/v1", description: "V0.2 API 基础路径" }];

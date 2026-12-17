@@ -65,6 +65,7 @@ pub struct GoalProgress {
     pub total: Option<i64>,
     pub achieved: bool,
     pub pending_confirmation: bool,
+    pub ai_estimated: bool,
 }
 
 impl GoalProgress {
@@ -77,6 +78,7 @@ impl GoalProgress {
             total: None,
             achieved: false,
             pending_confirmation: false,
+            ai_estimated: false,
         }
     }
 }

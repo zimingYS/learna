@@ -46,6 +46,17 @@ fn test_app(pool: PgPool) -> Router {
     build_app(AppState::new(pool, Arc::new(config)))
 }
 
+fn test_app_with_mock_ai(pool: PgPool) -> Router {
+    let config = AppConfig {
+        database_url: "postgres://example.invalid/test".to_owned(),
+        api_bind: "127.0.0.1:0".parse().unwrap(),
+        cookie_secure: false,
+        ai: AiProviderConfig::Mock,
+    };
+
+    build_app(AppState::new(pool, Arc::new(config)))
+}
+
 struct Session {
     cookie: String,
     csrf: String,
@@ -569,6 +580,8 @@ async fn v02_goal_criteria_progress_completion_and_priority() {
     assert!(mastery["progress"]["percent"].is_null());
     assert_eq!(mastery["progress"]["totalCount"], 1);
 
+    // V0.3: mastery/AI-judged goals can only be confirmed by the user and
+    // remain unknown progress (no machine-verifiable achieved flag).
     let response = send_json(
         &app,
         "POST",
@@ -577,7 +590,18 @@ async fn v02_goal_criteria_progress_completion_and_priority() {
         None,
     )
     .await;
-    expect_error(response, StatusCode::CONFLICT, "goal_criterion_unavailable").await;
+    let completed_mastery = expect_status(response, StatusCode::OK).await;
+    assert!(completed_mastery["goal"]["completedAt"].is_string());
+    assert_eq!(completed_mastery["goal"]["progress"]["achieved"], false);
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/goals/{mastery_id}/reopen"),
+        Some(&session),
+        None,
+    )
+    .await;
+    expect_status(response, StatusCode::OK).await;
 
     let detail = project_detail(&app, &session, &project_id).await;
     assert_eq!(detail["subprojects"].as_array().unwrap().len(), 1);
@@ -1791,4 +1815,1047 @@ async fn v02_tags_search_and_account_isolation() {
     assert!(!project_id.is_empty());
     assert!(!category_id.is_empty());
     assert!(!task_id.is_empty());
+}
+
+#[tokio::test]
+async fn v03_reminders_vacations_reports_and_privacy_endpoints() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app(pool);
+    let session = register(&app, "v03-endpoints").await;
+    let project = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V03 endpoints {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+
+    let settings = expect_status(
+        send_json(
+            &app,
+            "GET",
+            "/api/v1/account/reminder-settings",
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(settings["dailyBriefEnabled"], true);
+    assert_eq!(settings["dailyBriefTime"], "08:00");
+    assert_eq!(settings["taskRemindersEnabled"], false);
+    assert_eq!(settings["quietStart"], "22:00");
+
+    let updated = expect_status(
+        send_json(
+            &app,
+            "PUT",
+            "/api/v1/account/reminder-settings",
+            Some(&session),
+            Some(json!({
+                "taskRemindersEnabled": true,
+                "dailyBriefTime": "09:30",
+                "taskReminderLeadMinutes": 30
+            })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(updated["taskRemindersEnabled"], true);
+    assert_eq!(updated["dailyBriefTime"], "09:30");
+    assert_eq!(updated["taskReminderLeadMinutes"], 30);
+
+    let invalid = send_json(
+        &app,
+        "PUT",
+        "/api/v1/account/reminder-settings",
+        Some(&session),
+        Some(json!({ "dailyBriefTime": "25:00" })),
+    )
+    .await;
+    expect_error(invalid, StatusCode::BAD_REQUEST, "validation_error").await;
+
+    let start = session.today;
+    let end = start + Duration::days(2);
+    let vacation = expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/vacations",
+            Some(&session),
+            Some(json!({ "startDate": start.to_string(), "note": "trip" })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let vacation_id = vacation["id"].as_str().unwrap().to_owned();
+    assert_eq!(vacation["endDate"], Value::Null);
+
+    let vacation = expect_status(
+        send_json(
+            &app,
+            "PATCH",
+            &format!("/api/v1/vacations/{vacation_id}"),
+            Some(&session),
+            Some(json!({ "endDate": end.to_string() })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(vacation["endDate"], end.to_string());
+
+    let delete = send_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/vacations/{vacation_id}"),
+        Some(&session),
+        None,
+    )
+    .await;
+    assert_eq!(delete.status(), StatusCode::NO_CONTENT);
+
+    let report = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_id}/reports"),
+            Some(&session),
+            Some(json!({ "reportType": "weekly" })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let report_id = report["id"].as_str().unwrap().to_owned();
+    assert_eq!(report["reportType"], "weekly");
+    assert!(report["contentMd"].as_str().unwrap().contains("计划执行"));
+
+    let duplicate = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_id}/reports"),
+            Some(&session),
+            Some(json!({ "reportType": "weekly" })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(duplicate["id"], report_id);
+
+    let list = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/projects/{project_id}/reports"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(list["items"].as_array().unwrap().len(), 1);
+    assert_eq!(list["items"][0]["id"], report_id);
+
+    let report_settings = expect_status(
+        send_json(
+            &app,
+            "PUT",
+            &format!("/api/v1/projects/{project_id}/report-settings"),
+            Some(&session),
+            Some(json!({ "weeklyEnabled": true })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(report_settings["weeklyEnabled"], true);
+
+    let privacy = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/projects/{project_id}/privacy"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(privacy["level"], "p2");
+
+    let ai_settings = expect_status(
+        send_json(
+            &app,
+            "GET",
+            "/api/v1/account/ai-settings",
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(ai_settings["allowInternalAi"], true);
+    assert_eq!(ai_settings["allowExternalAi"], true);
+    let ai_settings = expect_status(
+        send_json(
+            &app,
+            "PUT",
+            "/api/v1/account/ai-settings",
+            Some(&session),
+            Some(json!({ "allowExternalAi": false })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(ai_settings["allowExternalAi"], false);
+}
+
+#[tokio::test]
+async fn v03_ai_privacy_gate_memories_and_preauthorizations() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app_with_mock_ai(pool);
+    let session = register(&app, "v03-ai").await;
+    let project = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V03 AI {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+
+    let response = send_json(
+        &app,
+        "PUT",
+        &format!("/api/v1/projects/{project_id}/privacy"),
+        Some(&session),
+        Some(json!({ "level": "p0" })),
+    )
+    .await;
+    expect_status(response, StatusCode::OK).await;
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{project_id}/ai/chat"),
+        Some(&session),
+        Some(json!({ "message": "hello" })),
+    )
+    .await;
+    expect_error(response, StatusCode::CONFLICT, "ai_privacy_blocked").await;
+
+    let response = send_json(
+        &app,
+        "PUT",
+        &format!("/api/v1/projects/{project_id}/privacy"),
+        Some(&session),
+        Some(json!({ "level": "p1" })),
+    )
+    .await;
+    expect_status(response, StatusCode::OK).await;
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{project_id}/ai/chat"),
+        Some(&session),
+        Some(json!({ "message": "hello" })),
+    )
+    .await;
+    expect_error(response, StatusCode::CONFLICT, "ai_privacy_required").await;
+
+    let grant = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{project_id}/privacy/grants"),
+        Some(&session),
+        Some(json!({ "purpose": "internal_ai" })),
+    )
+    .await;
+    expect_status(grant, StatusCode::CREATED).await;
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{project_id}/ai/chat"),
+        Some(&session),
+        Some(json!({ "message": "hello" })),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let memory = expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/ai/memories",
+            Some(&session),
+            Some(json!({ "content": "Morning study works best", "projectId": project_id })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let memory_id = memory["id"].as_str().unwrap().to_owned();
+
+    let memory = expect_status(
+        send_json(
+            &app,
+            "PATCH",
+            &format!("/api/v1/ai/memories/{memory_id}"),
+            Some(&session),
+            Some(json!({ "content": "Morning study works best after breakfast" })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(
+        memory["content"]
+            .as_str()
+            .unwrap()
+            .contains("after breakfast")
+    );
+
+    let memories = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/ai/memories?projectId={project_id}"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(memories["items"].as_array().unwrap().len(), 1);
+
+    let delete = send_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/ai/memories/{memory_id}"),
+        Some(&session),
+        None,
+    )
+    .await;
+    assert_eq!(delete.status(), StatusCode::NO_CONTENT);
+
+    let preauths = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/projects/{project_id}/ai/preauthorizations"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(preauths["items"].as_array().unwrap().len(), 3);
+
+    let preauth = expect_status(
+        send_json(
+            &app,
+            "PUT",
+            &format!("/api/v1/projects/{project_id}/ai/preauthorizations/b1_planning"),
+            Some(&session),
+            Some(json!({ "enabled": true, "config": {} })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(preauth["enabled"], true);
+
+    let paused = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_id}/ai/preauthorizations/pause"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(
+        paused["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["enabled"] == false)
+    );
+}
+
+#[tokio::test]
+async fn v03_ai_goal_evaluation_only_counts_after_user_acceptance() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app_with_mock_ai(pool);
+    let session = register(&app, "v03-eval").await;
+    let project = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V03 Evaluation {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+    let goal = create_goal(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "Write a reflective essay", "criterionType": "ai_judgment" }),
+    )
+    .await;
+    assert_eq!(goal["progress"]["percent"], Value::Null);
+    let goal_id = goal["id"].as_str().unwrap().to_owned();
+
+    let created = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_id}/ai/goals/{goal_id}/evaluations"),
+            Some(&session),
+            Some(json!({ "evidence": "I wrote three drafts and reflected on each one." })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(created["status"], "pending");
+    assert_eq!(created["estimatedPercent"], 50);
+    let evaluation_id = created["id"].as_str().unwrap().to_owned();
+
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/projects/{project_id}"),
+        Some(&session),
+        None,
+    )
+    .await;
+    let detail = expect_status(response, StatusCode::OK).await;
+    let goal = detail["goals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == goal_id)
+        .unwrap();
+    assert_eq!(goal["progress"]["percent"], Value::Null);
+    assert_eq!(goal["progress"]["aiEstimated"], false);
+
+    let accepted = expect_status(
+        send_json(
+            &app,
+            "PATCH",
+            &format!("/api/v1/projects/{project_id}/ai/goal-evaluations/{evaluation_id}"),
+            Some(&session),
+            Some(json!({ "accept": true })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(accepted["status"], "accepted");
+
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/projects/{project_id}"),
+        Some(&session),
+        None,
+    )
+    .await;
+    let detail = expect_status(response, StatusCode::OK).await;
+    let goal = detail["goals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == goal_id)
+        .unwrap();
+    assert_eq!(goal["progress"]["percent"], 50);
+    assert_eq!(goal["progress"]["aiEstimated"], true);
+    assert_eq!(goal["progress"]["achieved"], false);
+    assert_eq!(goal["completedAt"], Value::Null);
+
+    let completed = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/goals/{goal_id}/complete"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(completed["goal"]["completedAt"].is_string());
+    assert_eq!(completed["goal"]["progress"]["achieved"], false);
+}
+
+#[tokio::test]
+async fn v03_ai_template_draft_respects_account_switch_and_redacts() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app_with_mock_ai(pool);
+    let session = register(&app, "v03-template-draft").await;
+
+    let created = expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/ai/template-draft",
+            Some(&session),
+            Some(json!({
+                "prompt": "我想用 8 周学习 Python，我的邮箱 learner@example.com"
+            })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(created["model"], "mock/learna-mock");
+    assert_eq!(created["projectType"], "skill");
+    assert!(!created["snapshot"]["stages"].as_array().unwrap().is_empty());
+    assert!(
+        created["redactions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item == "email")
+    );
+
+    expect_status(
+        send_json(
+            &app,
+            "PUT",
+            "/api/v1/account/ai-settings",
+            Some(&session),
+            Some(json!({ "allowInternalAi": false, "allowExternalAi": false })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    expect_error(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/ai/template-draft",
+            Some(&session),
+            Some(json!({ "prompt": "再帮我制定一个计划" })),
+        )
+        .await,
+        StatusCode::FORBIDDEN,
+        "forbidden",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn v03_account_chat_lists_and_reuses_null_project_sessions() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app_with_mock_ai(pool);
+    let session = register(&app, "v03-account-chat").await;
+
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/ai/chat",
+        Some(&session),
+        Some(json!({ "message": "帮我回顾本周的学习安排" })),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .expect("chat SSE readable");
+    assert!(String::from_utf8_lossy(&body).contains("event: done"));
+
+    let sessions = expect_status(
+        send_json(
+            &app,
+            "GET",
+            "/api/v1/ai/chat/sessions",
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    let items = sessions["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["projectId"], Value::Null);
+    let session_id = items[0]["id"].as_str().unwrap().to_owned();
+
+    let detail = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/ai/chat/sessions/{session_id}"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(detail["messages"].as_array().unwrap().len(), 2);
+
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/ai/chat",
+        Some(&session),
+        Some(json!({ "sessionId": session_id, "message": "再给我一个建议" })),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let _ = to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .expect("chat SSE readable");
+    let sessions = expect_status(
+        send_json(
+            &app,
+            "GET",
+            "/api/v1/ai/chat/sessions",
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(sessions["items"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn v03_report_ai_section_and_kb_document() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app_with_mock_ai(pool);
+    let session = register(&app, "v03-report-ai").await;
+    let project = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V03 Report AI {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+
+    let report = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_id}/reports"),
+            Some(&session),
+            Some(json!({ "reportType": "weekly" })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(report["aiGenerated"], true);
+    assert_eq!(report["model"], "mock/learna-mock");
+    assert!(report["contentMd"].as_str().unwrap().contains("AI 分析"));
+    assert!(!report["citations"].as_array().unwrap().is_empty());
+    let kb_document_id = report["kbDocumentId"]
+        .as_str()
+        .expect("AI report is stored in the project knowledge base")
+        .to_owned();
+
+    let document = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/kb/documents/{kb_document_id}"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(document["title"], report["title"]);
+    assert!(document["contentMd"].as_str().unwrap().contains("AI 分析"));
+
+    expect_status(
+        send_json(
+            &app,
+            "PUT",
+            "/api/v1/account/ai-settings",
+            Some(&session),
+            Some(json!({ "allowInternalAi": false })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    let second_project = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V03 Report No AI {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let second_project_id = second_project["id"].as_str().unwrap().to_owned();
+    let fallback = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{second_project_id}/reports"),
+            Some(&session),
+            Some(json!({ "reportType": "weekly" })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(fallback["aiGenerated"], false);
+    assert_eq!(fallback["model"], Value::Null);
+    assert!(fallback["citations"].as_array().unwrap().is_empty());
+    assert!(fallback["kbDocumentId"].as_str().is_some());
+}
+
+#[tokio::test]
+async fn v03_b2_tagging_preauthorization_applies_and_undoes() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app_with_mock_ai(pool);
+    let session = register(&app, "v03-b2").await;
+    let project = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V03 B2 {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/tags",
+        Some(&session),
+        Some(json!({ "name": "Physics", "scope": "public" })),
+    )
+    .await;
+    expect_status(response, StatusCode::CREATED).await;
+
+    let response = send_json(
+        &app,
+        "PUT",
+        &format!("/api/v1/projects/{project_id}/ai/preauthorizations/b2_tagging"),
+        Some(&session),
+        Some(json!({ "enabled": true, "config": {} })),
+    )
+    .await;
+    expect_status(response, StatusCode::OK).await;
+
+    // Only goals created after the preauthorization was enabled are candidates.
+    let goal = create_goal(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "Study Physics", "criterionType": "checklist" }),
+    )
+    .await;
+    let goal_id = goal["id"].as_str().unwrap().to_owned();
+
+    let change_set = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_id}/ai/preauthorizations/b2_tagging/run"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    // B-class preauthorization applies within its boundary without a second click.
+    assert_eq!(change_set["status"], "applied");
+    assert_eq!(change_set["payload"][0]["type"], "tag_entity");
+    assert_eq!(change_set["payload"][0]["entityId"], goal_id);
+    let change_set_id = change_set["id"].as_str().unwrap().to_owned();
+
+    let after = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/entities/goal/{goal_id}/tags"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(
+        after["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["name"] == "Physics")
+    );
+
+    // A second run must not auto-tag the same entity again.
+    let second_run = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{project_id}/ai/preauthorizations/b2_tagging/run"),
+        Some(&session),
+        None,
+    )
+    .await;
+    assert_eq!(second_run.status(), StatusCode::OK);
+    assert_eq!(json_body(second_run).await, Value::Null);
+
+    expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_id}/ai/change-sets/{change_set_id}/undo"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    let undone = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/entities/goal/{goal_id}/tags"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(
+        undone["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["name"] != "Physics")
+    );
+}
+
+#[tokio::test]
+async fn v03_report_risks_notify_once_within_seven_days() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app(pool);
+    let session = register(&app, "v03-risk").await;
+    let project = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V03 Risk {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+    let goal = create_goal(
+        &app,
+        &session,
+        &project_id,
+        json!({
+            "title": "Overdue quantity goal",
+            "criterionType": "quantity",
+            "targetValue": 10,
+            "currentValue": 0,
+            "unit": "pages",
+            "dueDate": (session.today - Duration::days(1)).to_string(),
+        }),
+    )
+    .await;
+    assert!(goal["id"].is_string());
+
+    let weekly = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_id}/reports"),
+            Some(&session),
+            Some(json!({ "reportType": "weekly" })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let risks = weekly["risks"].as_array().unwrap();
+    assert!(
+        risks
+            .iter()
+            .any(|risk| risk["code"] == "goal_deadline_passed")
+    );
+
+    let notifications = expect_status(
+        send_json(&app, "GET", "/api/v1/notifications", Some(&session), None).await,
+        StatusCode::OK,
+    )
+    .await;
+    let risk_count = notifications["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["kind"] == "risk")
+        .count();
+    assert!(risk_count >= 1, "report risk should create a notification");
+
+    // A second report covering a different period must not repeat the same risk
+    // within seven days.
+    expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_id}/reports"),
+            Some(&session),
+            Some(json!({ "reportType": "monthly" })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let notifications = expect_status(
+        send_json(&app, "GET", "/api/v1/notifications", Some(&session), None).await,
+        StatusCode::OK,
+    )
+    .await;
+    let risk_count_after = notifications["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["kind"] == "risk")
+        .count();
+    assert_eq!(risk_count, risk_count_after);
+}
+
+#[tokio::test]
+async fn v03_vacation_releases_non_hard_plans_and_blocks_new_planning() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app(pool);
+    let session = register(&app, "v03-vacation-plans").await;
+    let project = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V03 vacation plans {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+
+    let soft = create_task(&app, &session, &project_id, json!({ "title": "柔性学习" })).await;
+    let soft_id = soft["id"].as_str().unwrap().to_owned();
+    let state = create_plan_item(&app, &session, &soft_id, session.today).await;
+    let state_id = state["id"].as_str().unwrap().to_owned();
+
+    let deadline_goal = create_goal(
+        &app,
+        &session,
+        &project_id,
+        json!({
+            "title": "有硬截止的目标",
+            "criterionType": "checklist",
+            "dueDate": (session.today + Duration::days(1)).to_string(),
+        }),
+    )
+    .await;
+    let deadline_goal_id = deadline_goal["id"].as_str().unwrap().to_owned();
+    let hard_plan = create_task(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "硬截止任务", "goalId": deadline_goal_id }),
+    )
+    .await;
+    let hard_task_id = hard_plan["id"].as_str().unwrap().to_owned();
+    let hard_plan = create_plan_item(&app, &session, &hard_task_id, session.today).await;
+    let hard_plan_id = hard_plan["id"].as_str().unwrap().to_owned();
+
+    let fresh = create_task(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "假期新任务" }),
+    )
+    .await;
+    let fresh_id = fresh["id"].as_str().unwrap().to_owned();
+
+    expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/vacations",
+            Some(&session),
+            Some(json!({
+                "startDate": session.today.to_string(),
+                "endDate": (session.today + Duration::days(2)).to_string(),
+            })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+
+    let plan = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/plan?date={}", session.today),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    let ids: Vec<&str> = plan["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["id"].as_str())
+        .collect();
+    assert!(!ids.contains(&state_id.as_str()));
+    assert!(ids.contains(&hard_plan_id.as_str()));
+
+    let blocked = send_json(
+        &app,
+        "POST",
+        "/api/v1/plan-items",
+        Some(&session),
+        Some(json!({
+            "taskId": fresh_id,
+            "plannedFor": session.today.to_string(),
+        })),
+    )
+    .await;
+    expect_error(blocked, StatusCode::CONFLICT, "vacation_day").await;
 }

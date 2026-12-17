@@ -3,7 +3,10 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../../features/auth/AuthProvider";
 import { COMMON_TIMEZONES } from "../../features/auth/timezone";
+import { ReminderSection } from "../../features/automation/ReminderSection";
 import { AvailabilitySection } from "../../features/availability/AvailabilitySection";
+import { AccountPrivacySection } from "../../features/privacy/AccountPrivacySection";
+import { MemorySection } from "../../features/privacy/MemorySection";
 import { TagManager } from "../../features/tags/TagManager";
 import { errorMessage } from "../../shared/lib/errors";
 import { PageHeader } from "../../shared/ui/PageHeader";
@@ -145,6 +148,12 @@ export function SettingsPage() {
       </section>
 
       <AvailabilitySection />
+
+      <ReminderSection />
+
+      <AccountPrivacySection />
+
+      <MemorySection />
 
       <TagManager />
 

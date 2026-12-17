@@ -1342,6 +1342,23 @@ pub(crate) async fn insert_task_tx(
     Ok(())
 }
 
+/// Latest user-accepted AI estimate for each goal. Pending and rejected
+/// proposals never affect progress.
+pub(crate) async fn accepted_ai_estimates(
+    pool: &PgPool,
+    user_id: Uuid,
+) -> Result<Vec<(Uuid, i32)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT DISTINCT ON (goal_id) goal_id, estimated_percent \
+         FROM goal_ai_evaluations \
+         WHERE user_id = $1 AND status = 'accepted' \
+         ORDER BY goal_id, decided_at DESC NULLS LAST, created_at DESC",
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
+}
+
 pub(crate) async fn insert_dependency_tx(
     connection: &mut PgConnection,
     task_id: Uuid,

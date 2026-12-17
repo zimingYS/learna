@@ -10,4 +10,8 @@ pub mod routes;
 mod service;
 mod validation;
 
-pub use model::{TemplateDetail, TemplateList, TemplateSnapshot, TemplateSummary};
+pub use model::{
+    TemplateChecklistItem, TemplateDetail, TemplateGoal, TemplateList, TemplateSnapshot,
+    TemplateStage, TemplateSummary, TemplateTask,
+};
+pub(crate) use validation::validate_snapshot;

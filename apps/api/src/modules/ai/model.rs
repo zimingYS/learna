@@ -19,7 +19,8 @@ pub struct Citation {
 #[serde(rename_all = "camelCase")]
 pub struct ChatSession {
     pub id: Uuid,
-    pub project_id: Uuid,
+    /// `None` for account-level (global) conversations.
+    pub project_id: Option<Uuid>,
     pub title: String,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,

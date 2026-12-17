@@ -6,15 +6,19 @@ import { useAuth } from "../../features/auth/AuthProvider";
 import {
   deleteChatSession,
   getChatSession,
+  listAccountChatSessions,
   listChatSessions,
+  streamAccountChat,
   streamChat,
   type ChatMessage,
   type ChatSession,
   type ChatSessionDetail,
+  type ChatStreamCallbacks,
 } from "../../features/ai/api";
 import { ChatComposer } from "../../features/ai/ChatComposer";
 import { ChatMessageBubble } from "../../features/ai/ChatMessageBubble";
 import { ChatSessionList } from "../../features/ai/ChatSessionList";
+import { PendingChangeSets } from "../../features/ai/PendingChangeSets";
 import { getProject } from "../../features/projects/api";
 import { errorMessage, notFoundMessage } from "../../shared/lib/errors";
 import { ConfirmDialog } from "../../shared/ui/Modal";
@@ -35,12 +39,18 @@ function redactionLabel(category: string): string {
   return redactionLabels[category] ?? category;
 }
 
-function sessionPath(projectId: string, sessionId: string): string {
-  return `/projects/${projectId}/ai/sessions/${sessionId}`;
+function sessionPath(projectId: string | undefined, sessionId: string): string {
+  return projectId
+    ? `/projects/${projectId}/ai/sessions/${sessionId}`
+    : `/ai/sessions/${sessionId}`;
 }
 
 export function AiChatPage() {
-  const { projectId = "", sessionId } = useParams();
+  const { projectId, sessionId } = useParams();
+  const accountMode = !projectId;
+  const projectParam = projectId ?? "";
+  const chatBasePath = accountMode ? "/ai" : `/projects/${projectParam}/ai`;
+  const sessionsQueryKey = ["ai", "sessions", accountMode ? "account" : projectParam];
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user } = useAuth();
@@ -62,15 +72,14 @@ export function AiChatPage() {
   const justCreatedSessionIdRef = useRef<string | null>(null);
 
   const projectQuery = useQuery({
-    queryKey: ["project", projectId],
-    queryFn: () => getProject(projectId),
-    enabled: Boolean(projectId),
+    queryKey: ["project", projectParam],
+    queryFn: () => getProject(projectParam),
+    enabled: !accountMode,
   });
 
   const sessionsQuery = useQuery({
-    queryKey: ["ai", "sessions", projectId],
-    queryFn: () => listChatSessions(projectId),
-    enabled: Boolean(projectId),
+    queryKey: sessionsQueryKey,
+    queryFn: () => (accountMode ? listAccountChatSessions() : listChatSessions(projectParam)),
   });
 
   const detailQuery = useQuery({
@@ -87,10 +96,10 @@ export function AiChatPage() {
       setDeleteTarget(null);
       setDeleteError(null);
       queryClient.removeQueries({ queryKey: ["ai", "session", deletedId] });
-      void queryClient.invalidateQueries({ queryKey: ["ai", "sessions", projectId] });
+      void queryClient.invalidateQueries({ queryKey: sessionsQueryKey });
 
       if (deletedId === sessionId) {
-        navigate(`/projects/${projectId}/ai`, { replace: true });
+        navigate(chatBasePath, { replace: true });
       }
 
       if (wasCurrent) {
@@ -109,7 +118,7 @@ export function AiChatPage() {
   });
 
   const project = projectQuery.data?.project;
-  const aiExcluded = project?.aiExcluded ?? false;
+  const aiExcluded = !accountMode && (project?.aiExcluded ?? false);
   const activeSessionId = sessionId ?? createdSessionId;
   const activeSession =
     activeSessionId === null
@@ -155,7 +164,7 @@ export function AiChatPage() {
     return () => abortRef.current?.abort();
   }, []);
 
-  const projectPagePath = `/projects/${projectId}`;
+  const projectPagePath = accountMode ? "/" : `/projects/${projectParam}`;
 
   function handleNewChat() {
     if (streaming || aiExcluded) {
@@ -172,7 +181,7 @@ export function AiChatPage() {
     setStreamingStartedAt(null);
 
     if (sessionId) {
-      navigate(`/projects/${projectId}/ai`);
+      navigate(chatBasePath);
     }
   }
 
@@ -193,7 +202,7 @@ export function AiChatPage() {
   async function handleSend() {
     const text = input.trim();
 
-    if (!text || streaming || !project || project.aiExcluded) {
+    if (!text || streaming || (!accountMode && (!project || project.aiExcluded))) {
       return;
     }
 
@@ -240,7 +249,7 @@ export function AiChatPage() {
         sessionsQuery.data?.find((session) => session.id === finalSessionId);
       const sessionForCache: ChatSession = knownSession ?? {
         id: finalSessionId,
-        projectId,
+        projectId: accountMode ? null : projectParam,
         title: text.slice(0, 30),
         createdAt: now,
         updatedAt: new Date().toISOString(),
@@ -265,62 +274,60 @@ export function AiChatPage() {
     setStreamError(null);
     setRedactions([]);
 
+    const callbacks: ChatStreamCallbacks = {
+      onMeta: (meta) => {
+        runState.newSessionId = meta.sessionId;
+        runState.persistedUser = meta.userMessage;
+
+        setCreatedSessionId(meta.sessionId);
+        setRedactions(meta.redactions);
+        setStreamError(null);
+        setMessages((current) =>
+          current.map((message) =>
+            message.id === optimisticUserId ? meta.userMessage : message,
+          ),
+        );
+        void queryClient.invalidateQueries({ queryKey: sessionsQueryKey });
+      },
+      onDelta: (chunk) => {
+        setStreamingText((current) => current + chunk);
+      },
+      onDone: (assistantMessage) => {
+        runState.terminal = true;
+        setStreaming(false);
+        setStreamingText("");
+        setStreamingStartedAt(null);
+        setMessages((current) => {
+          const withoutLocal = current.filter((message) => message.id !== optimisticUserId);
+          const userMessage = runState.persistedUser ?? optimisticUser;
+          const hasUserMessage = withoutLocal.some((message) => message.id === userMessage.id);
+
+          return [
+            ...(hasUserMessage ? withoutLocal : [...withoutLocal, userMessage]),
+            assistantMessage,
+          ];
+        });
+        finalizeSession(assistantMessage);
+        void queryClient.invalidateQueries({ queryKey: sessionsQueryKey });
+      },
+      onError: (message) => {
+        runState.terminal = true;
+        setStreaming(false);
+        setStreamingText("");
+        setStreamingStartedAt(null);
+        setStreamError(message);
+        setInput(text);
+        void queryClient.invalidateQueries({ queryKey: sessionsQueryKey });
+      },
+    };
+    const requestBody = { sessionId: requestSessionId, message: text };
+
     try {
-      await streamChat(
-        projectId,
-        { sessionId: requestSessionId, message: text },
-        {
-          onMeta: (meta) => {
-            runState.newSessionId = meta.sessionId;
-            runState.persistedUser = meta.userMessage;
-
-            setCreatedSessionId(meta.sessionId);
-            setRedactions(meta.redactions);
-            setStreamError(null);
-            setMessages((current) =>
-              current.map((message) =>
-                message.id === optimisticUserId ? meta.userMessage : message,
-              ),
-            );
-            void queryClient.invalidateQueries({ queryKey: ["ai", "sessions", projectId] });
-          },
-          onDelta: (chunk) => {
-            setStreamingText((current) => current + chunk);
-          },
-          onDone: (assistantMessage) => {
-            runState.terminal = true;
-            setStreaming(false);
-            setStreamingText("");
-            setStreamingStartedAt(null);
-            setMessages((current) => {
-              const withoutLocal = current.filter(
-                (message) => message.id !== optimisticUserId,
-              );
-              const userMessage = runState.persistedUser ?? optimisticUser;
-              const hasUserMessage = withoutLocal.some(
-                (message) => message.id === userMessage.id,
-              );
-
-              return [
-                ...(hasUserMessage ? withoutLocal : [...withoutLocal, userMessage]),
-                assistantMessage,
-              ];
-            });
-            finalizeSession(assistantMessage);
-            void queryClient.invalidateQueries({ queryKey: ["ai", "sessions", projectId] });
-          },
-          onError: (message) => {
-            runState.terminal = true;
-            setStreaming(false);
-            setStreamingText("");
-            setStreamingStartedAt(null);
-            setStreamError(message);
-            setInput(text);
-            void queryClient.invalidateQueries({ queryKey: ["ai", "sessions", projectId] });
-          },
-        },
-        controller.signal,
-      );
+      if (accountMode) {
+        await streamAccountChat(requestBody, callbacks, controller.signal);
+      } else {
+        await streamChat(projectParam, requestBody, callbacks, controller.signal);
+      }
 
       if (!runState.terminal) {
         setStreaming(false);
@@ -345,7 +352,7 @@ export function AiChatPage() {
       }
 
       if (runState.newSessionId) {
-        void queryClient.invalidateQueries({ queryKey: ["ai", "sessions", projectId] });
+        void queryClient.invalidateQueries({ queryKey: sessionsQueryKey });
       }
     } finally {
       if (abortRef.current === controller) {
@@ -354,7 +361,7 @@ export function AiChatPage() {
     }
   }
 
-  if (projectQuery.isPending) {
+  if (!accountMode && projectQuery.isPending) {
     return (
       <div className="space-y-6">
         <PageHeader
@@ -372,7 +379,7 @@ export function AiChatPage() {
     );
   }
 
-  if (projectQuery.isError) {
+  if (!accountMode && projectQuery.isError) {
     return (
       <div className="space-y-6">
         <PageHeader
@@ -409,18 +416,28 @@ export function AiChatPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="项目 AI 对话"
+        eyebrow={accountMode ? "全局 AI 对话" : "项目 AI 对话"}
         title="AI 对话"
         description={
-          <>
-            基于「{project?.name ?? "当前项目"}」内可访问且未排除的项目数据回答，只引用真实对象；
-            数据不足时 AI 会说明无法判断。
-          </>
+          accountMode ? (
+            <>跨项目查看你允许 AI 访问的数据，可在问题中输入 @项目名 聚焦单个项目；只引用真实对象，数据不足时会说明无法判断。</>
+          ) : (
+            <>
+              基于「{project?.name ?? "当前项目"}」内可访问且未排除的项目数据回答，只引用真实对象；
+              数据不足时 AI 会说明无法判断。
+            </>
+          )
         }
         actions={
-          <Link to={projectPagePath} className={secondaryButtonClass}>
-            返回项目
-          </Link>
+          accountMode ? (
+            <Link to="/settings" className={secondaryButtonClass}>
+              AI 与隐私设置
+            </Link>
+          ) : (
+            <Link to={projectPagePath} className={secondaryButtonClass}>
+              返回项目
+            </Link>
+          )
         }
       />
 
@@ -450,6 +467,7 @@ export function AiChatPage() {
               timeZone={timeZone}
               disabled={streaming}
               aiExcluded={aiExcluded}
+              scopeLabel={accountMode ? "账号级会话，不绑定项目" : "只看当前项目"}
               onCreate={handleNewChat}
               onSelect={handleSelectSession}
               onDelete={requestDelete}
@@ -472,6 +490,10 @@ export function AiChatPage() {
             </span>
           </div>
 
+          {!accountMode && projectParam ? (
+            <PendingChangeSets projectId={projectParam} />
+          ) : null}
+
           <div className="min-h-[280px] flex-1 overflow-y-auto px-5 py-5">
             {showDetailLoading ? (
               <LoadingState label="正在加载历史消息…" />
@@ -482,11 +504,19 @@ export function AiChatPage() {
               />
             ) : messages.length === 0 && !streaming ? (
               <EmptyState
-                title={aiExcluded ? "该项目不参与 AI" : "开始一段项目内对话"}
+                title={
+                  aiExcluded
+                    ? "该项目不参与 AI"
+                    : accountMode
+                      ? "开始一段全局对话"
+                      : "开始一段项目内对话"
+                }
                 description={
                   aiExcluded
                     ? "请在项目概览中关闭“不参与 AI”后继续提问；已有历史会话仍可打开查看。"
-                    : "可以问近期计划完成情况、目标进度、每日记录里的学习时长，或让 AI 指出数据不足的地方。"
+                    : accountMode
+                      ? "可以跨项目询问计划、进度与学习记录；在问题中输入 @项目名 可聚焦到单个项目。"
+                      : "可以问近期计划完成情况、目标进度、每日记录里的学习时长，或让 AI 指出数据不足的地方。"
                 }
               />
             ) : (
@@ -527,8 +557,14 @@ export function AiChatPage() {
               value={input}
               onChange={setInput}
               onSubmit={() => void handleSend()}
-              disabled={projectQuery.isPending}
+              disabled={!accountMode && projectQuery.isPending}
               streaming={streaming}
+              placeholder={
+                accountMode
+                  ? "跨项目提问，例如：这周我在哪些项目上投入最多？也可以输入 @项目名 聚焦。"
+                  : "基于当前项目数据提问，例如：我这周的学习计划完成得怎么样？"
+              }
+              scopeHint={accountMode ? "只使用你允许 AI 访问的项目数据" : "回答只基于当前项目数据"}
             />
           )}
         </section>

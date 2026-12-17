@@ -80,6 +80,21 @@ pub async fn list_sessions(
     .await
 }
 
+pub async fn list_account_sessions(
+    pool: &PgPool,
+    user_id: Uuid,
+) -> Result<Vec<ChatSession>, sqlx::Error> {
+    sqlx::query_as::<_, ChatSession>(
+        "SELECT id, project_id, title, created_at, updated_at \
+         FROM ai_chat_sessions \
+         WHERE user_id = $1 AND project_id IS NULL \
+         ORDER BY updated_at DESC, id ASC",
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
+}
+
 pub async fn list_messages(
     pool: &PgPool,
     session_id: Uuid,
@@ -118,7 +133,7 @@ pub async fn recent_messages(
 pub async fn insert_session_tx(
     connection: &mut PgConnection,
     user_id: Uuid,
-    project_id: Uuid,
+    project_id: Option<Uuid>,
     session_id: Uuid,
     title: &str,
     now: DateTime<Utc>,
