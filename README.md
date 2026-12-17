@@ -4,11 +4,11 @@
 
 ## 项目状态
 
-- 阶段：PoC **P1 认证闭环已实现**（P0 骨架 + P1 认证；H2 自动化测试与 Vite 代理冒烟通过，真实浏览器手测待 PoC 验收），下一步是 P2 核心规则与 API。
-- 当前基线：V0.1 MVP 冻结范围 + V0.1 实施设计 + P0 骨架 + P1 认证实现。
+- 阶段：PoC **P2 核心规则与 API 已实现**（P0 骨架 + P1 认证 + P2 项目/目标/任务/计划/记录/档案/统计；H2、H3、H4 自动化测试通过，真实浏览器手测待 PoC 验收），下一步是 P3 最小 Web 与契约。
+- 当前基线：V0.1 MVP 冻结范围 + V0.1 实施设计 + P0 骨架 + P1 认证实现 + P2 核心 API 实现。
 - 技术栈：Rust（Axum + Tokio + SQLx）· PostgreSQL · React + TypeScript + Vite。
-- 当前实现：后端已实现会话 Cookie、CSRF、注册/登录/退出/`me` 与按账户查询的基础认证；Web 已实现登录/注册表单、路由守卫、会话恢复、用户菜单与退出。项目、计划、记录、统计、知识库与 AI 尚待 P2–P4 接入，现有代码不是完整 V0.1。
-- P1 验证：10 个后端单元测试、4 个认证集成测试（真实 PostgreSQL）、1 个健康检查测试通过；`npm run build` 通过；Vite 开发代理下认证流程冒烟（21 项断言）通过。
+- 当前实现：后端已实现会话/CSRF 认证、项目/目标/任务、每日计划、多项目学习记录与每日档案、学习日与统计口径（周、近 30 天、近 7 天活跃、计划完成率、目标进度、项目时长分摊）；Web 目前只有登录/注册、路由守卫与会话恢复；知识库、AI 与 V0.1 其余页面待 P3–P4 接入，现有代码不是完整 V0.1。
+- 验证：17 个后端单元测试、4 个认证集成测试、4 个 P2 核心规则集成测试（真实 PostgreSQL）与 1 个健康检查测试通过（合计 26）；`cargo fmt --check`、`cargo clippy --all-targets -D warnings` 通过；`npm run build` 通过，P1 阶段 Vite 代理认证流程冒烟（21 项断言）通过。
 
 ## 快速开始
 
@@ -44,8 +44,10 @@ cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 
-# 认证集成测试需要真实 PostgreSQL 测试库；未设置 TEST_DATABASE_URL 时自动跳过
-TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/learna_test cargo test --workspace
+# 认证与 P2 集成测试需要真实 PostgreSQL 测试库；先创建：
+# docker compose exec postgres createdb -U learna learna_test
+# 未设置 TEST_DATABASE_URL 时集成测试自动跳过
+TEST_DATABASE_URL=postgres://learna:learna@127.0.0.1:5432/learna_test cargo test --workspace
 
 # 前端
 cd apps/web
@@ -77,7 +79,6 @@ docs/     产品设计、版本路线与 V0.1 实施设计
 
 按 [PoC 计划](docs/v0.1/poc.md) 推进：
 
-1. **P2 核心规则与 API**：项目、目标、任务、计划、记录、档案与统计。
-2. **P3 最小 Web**：页面、Vite 代理与 TanStack Query 数据绑定。
-3. **P4 KB 与 AI**：最小知识库、mock SSE、引用与 P0 过滤。
-4. **P5 验证与决策**：完成 `poc-report.md`，再形成正式落地开发计划。
+1. **P3 最小 Web 与契约**：页面、Vite 代理、TanStack Query 数据绑定、OpenAPI 生成与 TS 类型接入。
+2. **P4 KB 与 AI**：最小知识库、mock SSE、引用与 P0 过滤、排除开关、解析候选。
+3. **P5 验证与决策**：重启持久性、种子性能数据集、`poc-report.md`，再形成正式落地开发计划。

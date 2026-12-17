@@ -2,6 +2,7 @@ use axum::Json;
 use axum::http::{Extensions, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
+use thiserror::Error;
 
 use crate::infra::telemetry::RequestId;
 use crate::shared::id::new_id;
@@ -89,6 +90,34 @@ impl ApiError {
         )
     }
 
+    pub fn not_found() -> Self {
+        Self::new(StatusCode::NOT_FOUND, "not_found", "资源不存在")
+    }
+
+    pub fn task_already_planned() -> Self {
+        Self::new(
+            StatusCode::CONFLICT,
+            "task_already_planned",
+            "任务已有进行中的计划项",
+        )
+    }
+
+    pub fn task_completed() -> Self {
+        Self::new(
+            StatusCode::CONFLICT,
+            "task_completed",
+            "任务已完成，不能再加入计划",
+        )
+    }
+
+    pub fn plan_item_not_editable() -> Self {
+        Self::new(
+            StatusCode::CONFLICT,
+            "plan_item_not_editable",
+            "计划项当前状态不可操作",
+        )
+    }
+
     pub fn with_details(mut self, details: Vec<FieldError>) -> Self {
         self.details = Some(details);
         self
@@ -140,4 +169,68 @@ pub fn request_id_from_extensions(extensions: &Extensions) -> String {
         .get::<RequestId>()
         .map(|request_id| request_id.as_str().to_owned())
         .unwrap_or_else(|| new_id().to_string())
+}
+
+/// Domain/service error shared by the V0.1 business modules.
+///
+/// HTTP handlers convert it to [`ApiError`] so the public error envelope and
+/// request-ID behavior stay uniform across modules.
+#[derive(Debug, Error)]
+pub enum ServiceError {
+    #[error("validation failed")]
+    Validation(Vec<FieldError>),
+    #[error("resource not found")]
+    NotFound,
+    #[error("task already has an active plan item")]
+    TaskAlreadyPlanned,
+    #[error("task is already completed")]
+    TaskCompleted,
+    #[error("plan item is not editable")]
+    PlanItemNotEditable,
+    #[error("database error: {0}")]
+    Database(#[from] sqlx::Error),
+    #[error("internal error: {message}")]
+    Internal { message: String },
+}
+
+impl ServiceError {
+    pub fn validation(field: impl Into<String>, message: impl Into<String>) -> Self {
+        Self::Validation(vec![FieldError::new(field, message)])
+    }
+
+    pub fn internal(message: impl Into<String>) -> Self {
+        Self::Internal {
+            message: message.into(),
+        }
+    }
+
+    /// Convert to the public HTTP error contract, attaching the request ID.
+    pub fn into_api_error(self, request_id: &str) -> ApiError {
+        match self {
+            Self::Validation(details) => ApiError::validation(details).with_request_id(request_id),
+            Self::NotFound => ApiError::not_found().with_request_id(request_id),
+            Self::TaskAlreadyPlanned => {
+                ApiError::task_already_planned().with_request_id(request_id)
+            }
+            Self::TaskCompleted => ApiError::task_completed().with_request_id(request_id),
+            Self::PlanItemNotEditable => {
+                ApiError::plan_item_not_editable().with_request_id(request_id)
+            }
+            Self::Database(error) => {
+                tracing::error!(%error, "database error in service");
+                ApiError::internal().with_request_id(request_id)
+            }
+            Self::Internal { message } => {
+                tracing::error!(%message, "internal service error");
+                ApiError::internal().with_request_id(request_id)
+            }
+        }
+    }
+}
+
+/// Whether a database error is a PostgreSQL unique-constraint violation.
+pub fn is_unique_violation(error: &sqlx::Error) -> bool {
+    error
+        .as_database_error()
+        .is_some_and(|database_error| database_error.is_unique_violation())
 }

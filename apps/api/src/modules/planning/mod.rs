@@ -1,3 +1,10 @@
-//! Planning module: daily plan items, rescheduling, cancellation, and completion.
+//! Daily plan (Todo) domain.
 //!
-//! Tables: `plan_items`. Implemented in PoC stage P2.
+//! Planning owns `plan_items`, calls the project module for task/project
+//! summaries, and completes tasks through the project module's transaction
+//! helper.
+
+mod model;
+mod repo;
+pub mod routes;
+mod service;

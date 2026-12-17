@@ -7,7 +7,7 @@ use tower_http::trace::TraceLayer;
 
 use crate::config::AppConfig;
 use crate::infra::telemetry::attach_request_id;
-use crate::modules::accounts;
+use crate::modules::{accounts, planning, projects, records, stats};
 
 /// Shared application state passed to route handlers.
 #[derive(Clone)]
@@ -37,9 +37,16 @@ impl AppState {
 /// `/api/v1`.
 pub fn build_app(state: AppState) -> Router {
     let public_api = accounts::routes::public_router();
-    let protected_api = accounts::routes::protected_router().layer(
-        axum::middleware::from_fn_with_state(state.clone(), accounts::middleware::require_auth),
-    );
+    let protected_api = Router::new()
+        .merge(accounts::routes::protected_router())
+        .merge(projects::routes::router())
+        .merge(planning::routes::router())
+        .merge(records::routes::router())
+        .merge(stats::routes::router())
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            accounts::middleware::require_auth,
+        ));
     let api = Router::new().merge(public_api).merge(protected_api);
 
     Router::new()
