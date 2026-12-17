@@ -1,6 +1,6 @@
 # V0.1 最小 PoC 计划
 
-> 状态：计划草案（2026-12-16），尚未执行  
+> 状态：执行中（2026-12-17）：P0 骨架与 P1 认证闭环已实现（H2 自动化测试通过；浏览器手测待补），P2–P5 待执行  
 > 定位：用最小可运行切片验证 V0.1 技术栈与关键数据规则的实现风险；不是完整 V0.1 交付，也不能替代后续用户试用。  
 > 依据：[V0.1 MVP 冻结范围](../mvp.md) · [版本路线图](../versions.md) · [实现架构](architecture.md) · [数据模型](data-model.md) · [API 契约](api.md) · [页面与数据流](pages.md)
 
@@ -72,7 +72,7 @@
 | 阶段 | 工作 | 退出条件 |
 |---|---|---|
 | P0 骨架 | 初始化私有 Git 仓库；按 [architecture.md](architecture.md) 建立 Rust workspace / API 模块骨架、Web 骨架、Docker Compose PostgreSQL、`.env.example`、迁移、健康检查 | 空库应用迁移；API 与 Web 可启动；测试命令可运行 |
-| P1 认证闭环 | 会话、Cookie、CSRF、注册/登录/退出/`me`、账户隔离 | H2 测试通过；浏览器可登录并加载当前用户 |
+| P1 认证闭环（已实现） | 会话、Cookie、CSRF、注册/登录/退出/`me`、账户隔离 | H2 测试通过；浏览器可登录并加载当前用户（真实浏览器手测待补） |
 | P2 核心规则与 API | 项目/目标/任务/计划/记录/档案/统计；学习日与统计口径测试 | H3、H4 通过；种子数据可驱动 API 主路径 |
 | P3 最小 Web 与契约 | 最小页面、Vite 代理、TanStack Query 数据绑定；OpenAPI 生成与 TS 类型接入 | 浏览器主路径走通；H6 通过 |
 | P4 KB 与 AI | 最小知识库、会话、SSE、引用、P0 过滤、排除开关、解析候选 | H5 的 Mock 路径通过；真实 provider 有凭证则验证，否则记入报告 |
@@ -88,8 +88,8 @@
 
 ### B. 认证、CSRF 与隔离
 
-- [ ] 注册、登录、退出、`GET /api/v1/auth/me` 可用；登录后返回 `currentLearningDate` 与 CSRF token。
-- [ ] 写请求缺少会话返回 401；缺少/错误 CSRF 返回 403；正确请求成功。
+- [x] 注册、登录、退出、`GET /api/v1/auth/me` 可用；登录后返回 `currentLearningDate` 与 CSRF token。
+- [x] 写请求缺少会话返回 401；缺少/错误 CSRF 返回 403；正确请求成功。
 - [ ] 两个账户 A/B：B 用 A 的项目、记录、文档、会话 ID 访问时返回 404，不使用 403 泄露存在性。
 
 ### C. 核心数据规则

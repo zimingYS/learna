@@ -4,10 +4,11 @@
 
 ## 项目状态
 
-- 阶段：PoC **P0 骨架已完成**，下一步是 P1 认证闭环。
-- 当前基线：V0.1 MVP 冻结范围 + V0.1 实施设计 + P0 代码骨架。
+- 阶段：PoC **P1 认证闭环已实现**（P0 骨架 + P1 认证；H2 自动化测试与 Vite 代理冒烟通过，真实浏览器手测待 PoC 验收），下一步是 P2 核心规则与 API。
+- 当前基线：V0.1 MVP 冻结范围 + V0.1 实施设计 + P0 骨架 + P1 认证实现。
 - 技术栈：Rust（Axum + Tokio + SQLx）· PostgreSQL · React + TypeScript + Vite。
-- 当前实现：API 健康检查、数据库迁移与模块化骨架；Web 应用壳（路由、布局、API 请求封装与健康状态）。业务功能按 PoC 阶段接入，现有代码不是完整 V0.1。
+- 当前实现：后端已实现会话 Cookie、CSRF、注册/登录/退出/`me` 与按账户查询的基础认证；Web 已实现登录/注册表单、路由守卫、会话恢复、用户菜单与退出。项目、计划、记录、统计、知识库与 AI 尚待 P2–P4 接入，现有代码不是完整 V0.1。
+- P1 验证：10 个后端单元测试、4 个认证集成测试（真实 PostgreSQL）、1 个健康检查测试通过；`npm run build` 通过；Vite 开发代理下认证流程冒烟（21 项断言）通过。
 
 ## 快速开始
 
@@ -33,6 +34,7 @@ npm run dev
 - API 健康检查：http://127.0.0.1:8080/healthz
 - Vite 开发服务器将 `/api` 与 `/healthz` 代理到 `http://127.0.0.1:8080`；如修改了 `API_BIND`，启动 Web 前设置 `VITE_API_PROXY_TARGET`。
 - 不使用 Docker 时，可先准备与 `.env.example` 对应的 PostgreSQL 角色和数据库（`learna` / `learna` / `learna`，端口 5432），再执行上述迁移与启动命令。
+- 启动后访问 `/login` 或 `/register` 登录；认证 API 位于 `/api/v1/auth/*`。
 
 ## 验证命令
 
@@ -41,6 +43,9 @@ npm run dev
 cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+
+# 认证集成测试需要真实 PostgreSQL 测试库；未设置 TEST_DATABASE_URL 时自动跳过
+TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/learna_test cargo test --workspace
 
 # 前端
 cd apps/web
@@ -72,8 +77,7 @@ docs/     产品设计、版本路线与 V0.1 实施设计
 
 按 [PoC 计划](docs/v0.1/poc.md) 推进：
 
-1. P1 认证闭环：会话、Cookie、CSRF、注册/登录/退出/`me`、账户隔离。
-2. P2 核心规则与 API：项目、目标、任务、计划、记录、档案与统计。
-3. P3 最小 Web：页面、Vite 代理与 TanStack Query 数据绑定。
-4. P4 KB 与 AI：最小知识库、mock SSE、引用与 P0 过滤。
-5. P5 验证与决策：完成 `poc-report.md`，再形成正式落地开发计划。
+1. **P2 核心规则与 API**：项目、目标、任务、计划、记录、档案与统计。
+2. **P3 最小 Web**：页面、Vite 代理与 TanStack Query 数据绑定。
+3. **P4 KB 与 AI**：最小知识库、mock SSE、引用与 P0 过滤。
+4. **P5 验证与决策**：完成 `poc-report.md`，再形成正式落地开发计划。

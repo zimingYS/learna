@@ -1,5 +1,6 @@
 import { createBrowserRouter } from "react-router-dom";
 
+import { GuestOnly, RequireAuth } from "../features/auth/guards";
 import { AppLayout } from "./layouts/AppLayout";
 import { AuthLayout } from "./layouts/AuthLayout";
 import { AiChatPage } from "../pages/ai/AiChatPage";
@@ -17,7 +18,11 @@ import { TodayPage } from "../pages/today/TodayPage";
 
 export const router = createBrowserRouter([
   {
-    element: <AuthLayout />,
+    element: (
+      <GuestOnly>
+        <AuthLayout />
+      </GuestOnly>
+    ),
     children: [
       { path: "/login", element: <LoginPage /> },
       { path: "/register", element: <RegisterPage /> },
@@ -25,7 +30,11 @@ export const router = createBrowserRouter([
   },
   {
     path: "/",
-    element: <AppLayout />,
+    element: (
+      <RequireAuth>
+        <AppLayout />
+      </RequireAuth>
+    ),
     children: [
       { index: true, element: <TodayPage /> },
       { path: "projects", element: <ProjectsPage /> },

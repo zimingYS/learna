@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 
+import { useAuth } from "../../features/auth/AuthProvider";
 import { fetchHealth } from "../../shared/api/client";
 import { ApiError } from "../../shared/api/errors";
 
@@ -20,6 +21,7 @@ function describeHealthError(error: unknown): string {
 }
 
 export function TodayPage() {
+  const { user, currentLearningDate } = useAuth();
   const health = useQuery({
     queryKey: ["system", "health"],
     queryFn: ({ signal }) => fetchHealth(signal),
@@ -37,13 +39,15 @@ export function TodayPage() {
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700">
-            Learna V0.1
+            Learna V0.1 · P1
           </p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-950">
             今日
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-            PoC P0 骨架已启动。先确认前后端连接，再按阶段接入学习闭环。
+            {user
+              ? `${user.displayName}，欢迎回来。当前学习日：${currentLearningDate ?? "—"}（${user.timezone}）。`
+              : "先确认账号状态与前后端连接，再按阶段接入学习闭环。"}
           </p>
         </div>
         <Link to="/records/new" className={primaryActionClass}>
@@ -76,7 +80,7 @@ export function TodayPage() {
           <p className="mt-4 max-w-2xl text-sm leading-6 text-slate-600">
             {health.isError
               ? describeHealthError(health.error)
-              : "健康检查请求 GET /healthz。数据加载、认证与业务操作将在后续阶段接入。"}
+              : "健康检查请求 GET /healthz。账号认证与基础数据加载已接通，学习闭环业务将在后续阶段接入。"}
           </p>
 
           {health.isError ? (
@@ -92,12 +96,12 @@ export function TodayPage() {
 
         <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6 text-white shadow-sm">
           <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-400">
-            PoC 骨架
+            阶段进展
           </p>
-          <h2 className="mt-1 text-lg font-semibold">按阶段接入</h2>
+          <h2 className="mt-1 text-lg font-semibold">P1 认证</h2>
           <p className="mt-3 text-sm leading-6 text-slate-300">
-            认证、项目与计划、记录与档案、统计、知识库和 AI
-            对话会依次接入；当前页面仅保留 V0.1 的界面边界。
+            登录、注册、会话恢复、CSRF 防护与路由守卫已接通；项目与计划、记录与档案、统计、知识库和
+            AI 对话会依次接入。
           </p>
         </div>
       </section>

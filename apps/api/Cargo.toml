@@ -13,10 +13,16 @@ name = "migrate"
 path = "src/bin/migrate.rs"
 
 [dependencies]
+argon2.workspace = true
 axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
 dotenvy.workspace = true
+rand.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

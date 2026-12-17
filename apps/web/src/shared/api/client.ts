@@ -3,9 +3,15 @@ import { apiErrorFromResponse } from "./errors";
 const API_BASE_PATH = "/api/v1";
 
 let csrfToken: string | null = null;
+let unauthorizedHandler: (() => void) | null = null;
 
 export function setCsrfToken(token: string | null): void {
   csrfToken = token;
+}
+
+/** Register a session-expiry callback shared by all API requests. */
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
 }
 
 export interface RequestOptions extends Omit<RequestInit, "body"> {
@@ -45,7 +51,14 @@ export async function apiRequest<T>(
   });
 
   if (!response.ok) {
-    throw await apiErrorFromResponse(response);
+    const error = await apiErrorFromResponse(response);
+
+    // 401 invalid_credentials belongs to the login form, not to an expired session.
+    if (error.status === 401 && error.code === "unauthorized") {
+      unauthorizedHandler?.();
+    }
+
+    throw error;
   }
 
   if (response.status === 204) {

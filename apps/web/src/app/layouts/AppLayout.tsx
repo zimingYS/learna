@@ -1,5 +1,7 @@
 import { Link, NavLink, Outlet } from "react-router-dom";
 
+import { UserMenu } from "../../features/auth/UserMenu";
+
 interface NavigationItem {
   to: string;
   label: string;
@@ -41,7 +43,7 @@ export function AppLayout() {
             <span className="block text-base font-semibold tracking-tight">
               Learna
             </span>
-            <span className="block text-xs text-slate-500">V0.1 实施骨架</span>
+            <span className="block text-xs text-slate-500">V0.1 · P1 认证</span>
           </span>
         </Link>
 
@@ -61,6 +63,7 @@ export function AppLayout() {
         <Link to="/records/new" className={primaryActionClass}>
           记一笔
         </Link>
+        <UserMenu variant="sidebar" />
       </aside>
 
       <div className="md:pl-60">
@@ -71,12 +74,15 @@ export function AppLayout() {
             </span>
             <span className="text-base font-semibold tracking-tight">Learna</span>
           </Link>
-          <Link
-            to="/records/new"
-            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
-          >
-            记一笔
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              to="/records/new"
+              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+            >
+              记一笔
+            </Link>
+            <UserMenu variant="mobile" />
+          </div>
         </header>
 
         <main className="mx-auto w-full max-w-6xl px-4 pb-24 pt-6 sm:px-6 md:px-8 md:pb-12 md:pt-10">

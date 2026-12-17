@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
+import { AuthProvider } from "../features/auth/AuthProvider";
 import { AppErrorBoundary } from "../shared/ui/AppErrorBoundary";
 
 const queryClient = new QueryClient({
@@ -19,7 +20,9 @@ interface AppProvidersProps {
 export function AppProviders({ children }: AppProvidersProps) {
   return (
     <AppErrorBoundary>
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>{children}</AuthProvider>
+      </QueryClientProvider>
     </AppErrorBoundary>
   );
 }
