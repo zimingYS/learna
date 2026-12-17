@@ -2538,3 +2538,131 @@ async fn v03_report_ai_section_and_kb_document() {
     assert!(fallback["citations"].as_array().unwrap().is_empty());
     assert!(fallback["kbDocumentId"].as_str().is_some());
 }
+
+#[tokio::test]
+async fn v03_b2_tagging_preauthorization_applies_and_undoes() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app_with_mock_ai(pool);
+    let session = register(&app, "v03-b2").await;
+    let project = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V03 B2 {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/tags",
+        Some(&session),
+        Some(json!({ "name": "Physics", "scope": "public" })),
+    )
+    .await;
+    expect_status(response, StatusCode::CREATED).await;
+
+    let response = send_json(
+        &app,
+        "PUT",
+        &format!("/api/v1/projects/{project_id}/ai/preauthorizations/b2_tagging"),
+        Some(&session),
+        Some(json!({ "enabled": true, "config": {} })),
+    )
+    .await;
+    expect_status(response, StatusCode::OK).await;
+
+    // Only goals created after the preauthorization was enabled are candidates.
+    let goal = create_goal(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "Study Physics", "criterionType": "checklist" }),
+    )
+    .await;
+    let goal_id = goal["id"].as_str().unwrap().to_owned();
+
+    let change_set = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_id}/ai/preauthorizations/b2_tagging/run"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    // B-class preauthorization applies within its boundary without a second click.
+    assert_eq!(change_set["status"], "applied");
+    assert_eq!(change_set["payload"][0]["type"], "tag_entity");
+    assert_eq!(change_set["payload"][0]["entityId"], goal_id);
+    let change_set_id = change_set["id"].as_str().unwrap().to_owned();
+
+    let after = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/entities/goal/{goal_id}/tags"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(
+        after["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["name"] == "Physics")
+    );
+
+    // A second run must not auto-tag the same entity again.
+    let second_run = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{project_id}/ai/preauthorizations/b2_tagging/run"),
+        Some(&session),
+        None,
+    )
+    .await;
+    assert_eq!(second_run.status(), StatusCode::OK);
+    assert_eq!(json_body(second_run).await, Value::Null);
+
+    expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_id}/ai/change-sets/{change_set_id}/undo"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    let undone = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/entities/goal/{goal_id}/tags"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(
+        undone["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["name"] != "Physics")
+    );
+}
