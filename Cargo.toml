@@ -10,7 +10,7 @@ publish = false
 [workspace.dependencies]
 argon2 = "=0.5.3"
 axum = "=0.8.9"
-base64 = "=0.22.1"
+base64 = "=0.23.1"
 chrono = { version = "=0.4.45", features = ["serde"] }
 chrono-tz = "=0.10.4"
 dotenvy = "=0.15.7"
