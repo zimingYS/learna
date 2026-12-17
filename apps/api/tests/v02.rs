@@ -2666,3 +2666,93 @@ async fn v03_b2_tagging_preauthorization_applies_and_undoes() {
             .all(|item| item["name"] != "Physics")
     );
 }
+
+#[tokio::test]
+async fn v03_report_risks_notify_once_within_seven_days() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app(pool);
+    let session = register(&app, "v03-risk").await;
+    let project = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V03 Risk {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+    let goal = create_goal(
+        &app,
+        &session,
+        &project_id,
+        json!({
+            "title": "Overdue quantity goal",
+            "criterionType": "quantity",
+            "targetValue": 10,
+            "currentValue": 0,
+            "unit": "pages",
+            "dueDate": (session.today - Duration::days(1)).to_string(),
+        }),
+    )
+    .await;
+    assert!(goal["id"].is_string());
+
+    let weekly = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_id}/reports"),
+            Some(&session),
+            Some(json!({ "reportType": "weekly" })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let risks = weekly["risks"].as_array().unwrap();
+    assert!(
+        risks
+            .iter()
+            .any(|risk| risk["code"] == "goal_deadline_passed")
+    );
+
+    let notifications = expect_status(
+        send_json(&app, "GET", "/api/v1/notifications", Some(&session), None).await,
+        StatusCode::OK,
+    )
+    .await;
+    let risk_count = notifications["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["kind"] == "risk")
+        .count();
+    assert!(risk_count >= 1, "report risk should create a notification");
+
+    // A second report covering a different period must not repeat the same risk
+    // within seven days.
+    expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_id}/reports"),
+            Some(&session),
+            Some(json!({ "reportType": "monthly" })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let notifications = expect_status(
+        send_json(&app, "GET", "/api/v1/notifications", Some(&session), None).await,
+        StatusCode::OK,
+    )
+    .await;
+    let risk_count_after = notifications["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["kind"] == "risk")
+        .count();
+    assert_eq!(risk_count, risk_count_after);
+}

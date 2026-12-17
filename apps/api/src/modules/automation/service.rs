@@ -342,7 +342,7 @@ pub async fn mark_all_read(pool: &PgPool, user_id: Uuid) -> Result<MarkAllResult
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn insert_notification(
+pub(crate) async fn insert_notification(
     pool: &PgPool,
     user_id: Uuid,
     project_id: Option<Uuid>,

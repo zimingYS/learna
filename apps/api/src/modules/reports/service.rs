@@ -3,6 +3,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::config::AiProviderConfig;
+use crate::modules::automation;
 use crate::modules::kb;
 use crate::modules::projects::GoalProgress;
 use crate::modules::stats::ProjectPeriodStats;
@@ -141,6 +142,7 @@ pub async fn generate_report(
         ),
     };
     let risks = collect_risks(&period, &detail.goals, today);
+    let risks_for_notifications = risks.clone();
     let base_content_md = render_markdown(
         &title,
         &period,
@@ -196,6 +198,17 @@ pub async fn generate_report(
     .await?;
     match inserted {
         Some(report) => {
+            if let Err(error) = notify_risks(
+                pool,
+                user_id,
+                project_id,
+                &risks_for_notifications,
+                period_end,
+            )
+            .await
+            {
+                tracing::warn!(%error, %user_id, %project_id, "failed to create risk notifications");
+            }
             if let Err(error) = store_report_in_kb(pool, user_id, project_id, &report).await {
                 tracing::warn!(
                     %error,
@@ -375,6 +388,57 @@ async fn store_report_in_kb(
     )
     .await?;
     repo::set_report_kb_document(pool, user_id, report.id, document.id, Utc::now()).await?;
+    Ok(())
+}
+
+/// Create one in-app risk notification per risk kind/goal, deduplicated for
+/// seven days per project (and per goal when the risk belongs to a goal).
+async fn notify_risks(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    risks: &[serde_json::Value],
+    period_end: NaiveDate,
+) -> Result<(), sqlx::Error> {
+    for risk in risks {
+        let Some(code) = risk["code"].as_str() else {
+            continue;
+        };
+        let goal_id = risk["goalId"]
+            .as_str()
+            .and_then(|raw| Uuid::parse_str(raw).ok());
+        let recent: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM notifications \
+             WHERE user_id = $1 AND project_id = $2 AND kind = 'risk' \
+               AND related_type = $3 AND related_id IS NOT DISTINCT FROM $4 \
+               AND created_at > now() - interval '7 days')",
+        )
+        .bind(user_id)
+        .bind(project_id)
+        .bind(code)
+        .bind(goal_id)
+        .fetch_one(pool)
+        .await?;
+        if recent {
+            continue;
+        }
+        let subject = goal_id
+            .map(|id| id.to_string())
+            .unwrap_or_else(|| "project".to_owned());
+        let dedupe_key = format!("risk:{project_id}:{code}:{subject}:{period_end}");
+        automation::service::insert_notification(
+            pool,
+            user_id,
+            Some(project_id),
+            "risk",
+            "学习风险提醒",
+            risk["message"].as_str().unwrap_or("发现需要关注的学习风险"),
+            Some(code),
+            goal_id,
+            &dedupe_key,
+        )
+        .await?;
+    }
     Ok(())
 }
 
