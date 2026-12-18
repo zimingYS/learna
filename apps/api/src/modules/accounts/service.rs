@@ -1,13 +1,10 @@
 use argon2::{
     Argon2,
-    password_hash::{
-        PasswordHash, PasswordHasher, PasswordVerifier, SaltString,
-        rand_core::OsRng as PasswordOsRng,
-    },
+    password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
 };
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Duration, Utc};
-use rand::{RngCore, rngs::OsRng};
+use password_hash::rand_core::{OsRng as PasswordOsRng, RngCore};
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
@@ -312,7 +309,7 @@ fn verify_password(password: &str, encoded_hash: &str) -> Result<(), AccountsErr
 
 fn random_token() -> String {
     let mut bytes = [0_u8; TOKEN_BYTES];
-    let mut rng = OsRng;
+    let mut rng = PasswordOsRng;
     rng.fill_bytes(&mut bytes);
     URL_SAFE_NO_PAD.encode(bytes)
 }
