@@ -18,6 +18,7 @@ import {
 } from "../../shared/ui/StatusBadge";
 import {
   badgeClass,
+  cardClass,
   primaryButtonClass,
   smallButtonClass,
 } from "../../shared/ui/styles";
@@ -31,6 +32,16 @@ const filters: Array<{ value: Filter; label: string }> = [
   { value: "completed", label: projectStatusLabel("completed") },
   { value: "archived", label: projectStatusLabel("archived") },
 ];
+
+function filterButtonClass(isActive: boolean): string {
+  return [
+    "shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors duration-150 active:translate-y-px",
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2",
+    isActive
+      ? "bg-slate-900 text-white shadow-sm"
+      : "border border-slate-300 bg-white text-slate-600 hover:border-slate-400 hover:bg-slate-50 hover:text-slate-950",
+  ].join(" ");
+}
 
 export function ProjectsPage() {
   const { user } = useAuth();
@@ -117,11 +128,7 @@ export function ProjectsPage() {
             type="button"
             onClick={() => setFilter(option.value)}
             aria-pressed={filter === option.value}
-            className={
-              filter === option.value
-                ? "rounded-full bg-slate-900 px-3.5 py-1.5 text-sm font-medium text-white"
-                : "rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50"
-            }
+            className={filterButtonClass(filter === option.value)}
           >
             {option.label}
           </button>
@@ -139,10 +146,10 @@ function ProjectCard({ project, timezone }: { project: Project; timezone: string
   return (
     <Link
       to={`/projects/${project.id}`}
-      className="block h-full rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+      className={`${cardClass} group block h-full transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 motion-reduce:transform-none motion-reduce:transition-none`}
     >
       <div className="flex items-start justify-between gap-3">
-        <h2 className="line-clamp-2 text-base font-semibold text-slate-950">
+        <h2 className="line-clamp-2 text-base font-semibold text-slate-950 transition-colors duration-200 group-hover:text-emerald-950">
           {project.name}
         </h2>
         <ProjectStatusBadge status={project.status} />

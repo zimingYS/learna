@@ -26,7 +26,7 @@ export function AccountPrivacySection() {
   });
 
   return (
-    <section className="max-w-2xl rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <h2 className="text-base font-semibold text-slate-950">AI 与隐私</h2>
       <p className="mt-1 text-sm leading-6 text-slate-600">
         控制账户是否允许 AI 处理数据。项目级隐私（P0/P1/P2）在项目详情页单独设置；

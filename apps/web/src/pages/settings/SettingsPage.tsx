@@ -141,8 +141,8 @@ export function SettingsPage() {
           </div>
         </nav>
 
-        <div className="min-w-0 space-y-6">
-      <section id="settings-profile" className="max-w-2xl scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="min-w-0 max-w-3xl space-y-6">
+      <section id="settings-profile" className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <form onSubmit={handleSubmit} className="space-y-5">
           {error ? <Alert>{error}</Alert> : null}
           {success ? <Alert tone="success">{success}</Alert> : null}
@@ -222,7 +222,7 @@ export function SettingsPage() {
 
           <section
             id="settings-session"
-            className="max-w-2xl scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+            className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
           >
             <h2 className="text-base font-semibold text-slate-950">登录会话</h2>
         <p className="mt-1 text-sm leading-6 text-slate-600">

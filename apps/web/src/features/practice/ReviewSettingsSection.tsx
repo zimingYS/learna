@@ -29,7 +29,7 @@ export function ReviewSettingsSection() {
 
   const current = settingsQuery.data;
   return (
-    <section className="max-w-2xl rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <h2 className="text-base font-semibold text-slate-950">FSRS 复习设置</h2>
       <p className="mt-1 text-sm leading-6 text-slate-600">
         默认每天 20 张新卡、复习 200 张，期望保留率 90%。项目可以单独覆盖每日新卡与复习上限；学习日在 04:00 重置。

@@ -32,7 +32,7 @@ export function MemorySection() {
   });
 
   return (
-    <section className="max-w-2xl rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <h2 className="text-base font-semibold text-slate-950">AI 长期记忆</h2>
       <p className="mt-1 text-sm leading-6 text-slate-600">
         只有你明确保存的内容才会作为长期偏好提供给 AI。对话本身不会自动变成事实记录。

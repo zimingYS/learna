@@ -46,7 +46,7 @@ export function ProgressBar({
 
   return (
     <div
-      className="h-2 w-full overflow-hidden rounded-full bg-slate-100"
+      className="h-2 w-full overflow-hidden rounded-full bg-slate-100 shadow-[inset_0_1px_2px_rgb(15_23_42/0.05)]"
       role="progressbar"
       aria-valuemin={0}
       aria-valuemax={100}
@@ -54,7 +54,7 @@ export function ProgressBar({
       aria-label={known ? "进度" : "进度未知"}
     >
       <div
-        className={`h-full rounded-full ${known ? toneClass : "bg-slate-300"}`}
+        className={`h-full rounded-full transition-[width] duration-500 ease-out motion-reduce:transition-none ${known ? toneClass : "bg-slate-300"}`}
         style={{ width: `${known ? clamped : 100}%` }}
       />
     </div>

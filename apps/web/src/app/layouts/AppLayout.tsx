@@ -217,7 +217,7 @@ export function AppLayout() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-950">
+    <div className="min-h-screen text-slate-950">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-slate-900 focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
@@ -225,9 +225,9 @@ export function AppLayout() {
         跳到主要内容
       </a>
 
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-slate-200 bg-white px-4 py-6 md:flex">
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-slate-200/90 bg-gradient-to-b from-white to-slate-50/80 px-4 py-6 md:flex">
         <Link to="/" className={brandLinkClass}>
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-sm font-semibold text-white">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-slate-800 to-slate-950 text-sm font-semibold text-white shadow-sm">
             L
           </span>
           <span>
@@ -279,7 +279,7 @@ export function AppLayout() {
       <div className="min-w-0 md:pl-60">
         <header className="sticky top-0 z-10 flex h-14 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur md:hidden">
           <Link to="/" className={brandLinkClass}>
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-xs font-semibold text-white">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-slate-800 to-slate-950 text-xs font-semibold text-white shadow-sm">
               L
             </span>
             <span className="text-base font-semibold tracking-tight">Learna</span>
@@ -306,7 +306,7 @@ export function AppLayout() {
       </div>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 md:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200/90 bg-white/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-10px_28px_-18px_rgba(15,23,42,0.28)] backdrop-blur-sm md:hidden"
         aria-label="主要导航"
       >
         <div className="mx-auto flex max-w-lg items-stretch gap-1">
