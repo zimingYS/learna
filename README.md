@@ -7,12 +7,12 @@
 
 ## 项目状态
 
-- 阶段：V0.3「AI 共决与反馈闭环」**已完成并发布**（2026-12-18，[GitHub Release](https://github.com/zimingYS/learna/releases/tag/v0.3)）：在 V0.2 规划规则之上实现隐私 P0/P1/P2、AI 操作 A/B/C 分级与预授权、AI 规划与目标评估、对话增强（30 条窗口/摘要/记忆/来源引用/待确认变更集卡片）、站内提醒与假期、周报/月报与风险通知。范围、实现与已知剩余项见 [V0.3 范围与进度](docs/v0.3/README.md)。
-- 当前基线：V0.3 主路径 + V0.2 规划与组织 + V0.1 个人学习闭环。
+- 阶段：V0.4「学习效果与学习科学」**已完成并发布**（2026-12-18，[GitHub Release](https://github.com/zimingYS/learna/releases/tag/v0.4)）：知识点与证据渠道、掌握度算法与 AI 主观复核、题库/卡片/作答/错题本、FSRS 复习与追赶、自评回忆只计 S、掌握度目标与 B3 预授权、计划复习载荷、简报/报告/统计接入。范围、实现与验收见 [V0.4 范围与进度](docs/v0.4/README.md)。
+- 当前基线：V0.4 主路径 + V0.3 隐私/AI 共决 + V0.2 规划与组织 + V0.1 个人学习闭环。
 - 技术栈：Rust（Axum + Tokio + SQLx）· PostgreSQL · React + TypeScript + Vite。
-- 当前实现：保留 V0.1/V0.2 全部主路径（账户、CSRF 认证、项目/阶段/目标/任务、六类目标标准、依赖/估时/缓冲/专注计时、模板、搜索与标签、统计等）；V0.3 新增隐私门禁与审计、结构化 AI 变更集与 B1/B2/B3 预授权、AI 记忆与摘要、账号级 `/ai` 全局对话、AI 目标评估与 `aiEstimated`、提醒设置、假期与通知中心、规则+AI 分析报告、AI 模板草案与计划项来源。OpenAPI 3.1（0.3.0）与前端生成类型已同步；新增 V0.3 端点仍使用通用 `V03Object` schema。
-- 验证：58 个后端测试通过（33 单元 + 4 认证 + 1 健康检查 + 4 P2 + 3 P4 + 13 V0.2/V0.3，使用真实 PostgreSQL）；`cargo fmt --check`、`cargo clippy --workspace --all-targets --offline -- -D warnings`、`npm run build` 通过；CI 与 Docker Smoke 在 V0.3 分支通过（Docker Compose 重建 + 冒烟）。V0.1 曾有 Chrome E2E 29 项检查通过；V0.3 未执行自动化浏览器 E2E。
-- 部署：Docker Compose 完整栈（Nginx + API + PostgreSQL）已构建并验证；现有数据库已应用 0008、0009 迁移，默认 Web 入口 http://127.0.0.1:18080。
+- 当前实现：保留 V0.1–V0.3 全部主路径；V0.4 新增知识点/项目关联、目标知识点与目标等级、掌握度计算与证据复核、题库/卡片/作答/错题本/FSRS 队列、JSON/CSV 导入导出、Today 复习包与设置页复习参数、项目详情掌握度概览与知识点编辑、B3 掌握度目标自动完成。OpenAPI 3.1（0.4.0）与前端生成类型已同步；新增 V0.3/V0.4 端点仍使用通用对象 schema。
+- 验证：66 个后端测试通过（38 单元 + 4 认证 + 1 健康检查 + 4 P2 + 3 P4 + 16 V0.2–V0.4，使用真实 PostgreSQL）；`cargo fmt --check`、`cargo clippy --workspace --all-targets --offline -- -D warnings`、`npm run build` 通过；V0.4 分支与 main 的 CI / Docker Smoke 通过。V0.1 曾有 Chrome E2E 29 项检查通过；V0.3/V0.4 未执行自动化浏览器 E2E。
+- 部署：Docker Compose 完整栈（Nginx + API + PostgreSQL）已构建并验证；现有数据库已应用 0008–0010 迁移，默认 Web 入口 http://127.0.0.1:18080。
 
 ## 工程质量与协作
 
@@ -125,14 +125,14 @@ npm run openapi:types
 apps/
   api/    Rust API（模块化单体，Axum + SQLx）
   web/    React + TypeScript + Vite SPA
-docs/     产品设计、版本路线与 V0.1/V0.2/V0.3 实施设计
+docs/     产品设计、版本路线与 V0.1–V0.4 实施设计
 scripts/  PoC 种子、性能采集、部署冒烟与 OpenAPI 规格生成脚本
 ```
 
 ## 下一步
 
-V0.3「AI 共决与反馈闭环」已完成，范围、实现与已知剩余项见 [V0.3](docs/v0.3/README.md)：
+V0.4「学习效果与学习科学」已完成并发布，范围、实现与验收见 [V0.4](docs/v0.4/README.md)：
 
-1. 下一步按路线进入 V0.4「学习效果与学习科学」启动前的范围细化与冻结（掌握度、题库、卡牌、FSRS、错题本）。
-2. 持续补齐 V0.3 记录中的增强项：OpenAPI 字段级契约、浏览器 E2E、真实 AI provider 集成验证与成本/速率限制。
+1. 下一步按 [版本路线](docs/versions.md) 进入 V0.5「知识体系与内容管理」启动前的范围细化与冻结（公共/项目知识库、版本、附件、OCR、共享、回收站）。
+2. 持续补齐 V0.3/V0.4 记录中的增强项：OpenAPI 字段级契约、浏览器 E2E、真实 AI provider 集成验证与成本/速率限制。
 3. 保持 PR 工作流；合并后确认 main 的 CI 四项 required checks 与 Docker Smoke 通过。
