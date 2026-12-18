@@ -152,6 +152,8 @@ pub async fn generate_report(
         today,
         stats.active_days7,
         stats.active_days7.min(7),
+        &stats.mastery,
+        &stats.review,
     );
     let mut content_md = base_content_md.clone();
     let mut citations = serde_json::json!([]);
@@ -522,6 +524,8 @@ fn render_markdown(
     today: NaiveDate,
     active_days7: i64,
     active_days_in_period: i64,
+    mastery: &crate::modules::stats::MasteryOverview,
+    review: &crate::modules::stats::ReviewOverview,
 ) -> String {
     let mut lines = Vec::new();
     lines.push(format!("# {title}"));
@@ -595,6 +599,33 @@ fn render_markdown(
             ));
         }
     }
+    lines.push(String::new());
+    lines.push("## 掌握度与复习".to_owned());
+    if mastery.knowledge_points == 0 {
+        lines.push("- 暂无知识点数据".to_owned());
+    } else {
+        lines.push(format!(
+            "- 知识点：{} 个，平均掌握度 {}，完全掌握 {} 个，需复习 {} 个",
+            mastery.knowledge_points,
+            mastery
+                .average_score
+                .map(|score| format!("{score:.1}"))
+                .unwrap_or_else(|| "未知".to_owned()),
+            mastery.fully_mastered,
+            mastery.needs_review
+        ));
+    }
+    lines.push(format!(
+        "- 复习卡：今日到期 {} 张，逾期 {} 张，今日新卡可学 {} 张，今日已复习 {} 张",
+        review.due_today, review.overdue, review.new_available, review.reviews_today
+    ));
+    lines.push(format!(
+        "- 按时复习率：{}",
+        review
+            .on_time_rate
+            .map(|rate| format!("{rate:.1}%"))
+            .unwrap_or_else(|| "暂无样本".to_owned())
+    ));
     lines.push(String::new());
     lines.push("## 风险与建议".to_owned());
     if risks.is_empty() {

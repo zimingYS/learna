@@ -1295,7 +1295,7 @@ pub async fn run_preauthorization(
                     .iter()
                     .filter(|goal| {
                         selected.contains(&goal.id)
-                            && !matches!(goal.criterion_type.as_str(), "mastery" | "ai_judgment")
+                            && goal.criterion_type != "ai_judgment"
                             && goal.completed_at.is_none()
                             && goal.progress.achieved
                     })

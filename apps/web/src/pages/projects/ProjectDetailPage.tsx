@@ -6,6 +6,7 @@ import { GoalAiEvaluations } from "../../features/ai/GoalAiEvaluations";
 import { ProjectAiControls } from "../../features/ai/ProjectAiControls";
 import { useAuth } from "../../features/auth/AuthProvider";
 import { createPlanItem, getPlan } from "../../features/planning/api";
+import { ProjectMasterySection } from "../../features/mastery/ProjectMasterySection";
 import {
   getProject,
   listProjects,
@@ -497,6 +498,8 @@ export function ProjectDetailPage() {
           </ul>
         )}
       </section>
+
+      <ProjectMasterySection projectId={projectId} goals={goals} />
 
       <div className="grid gap-6 xl:grid-cols-2">
         <ProjectPrivacySection projectId={projectId} />

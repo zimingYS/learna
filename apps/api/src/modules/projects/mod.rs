@@ -12,8 +12,9 @@ mod service;
 mod validation;
 
 pub use model::{
-    Goal, GoalChecklistItem, GoalCheckpoint, GoalCompletionResult, GoalExamAttempt, GoalOverview,
-    GoalProgress, Project, ProjectDetail, ProjectList, ProjectRef, SplitTaskResponse, Stage, Task,
+    Goal, GoalChecklistItem, GoalCheckpoint, GoalCompletionResult, GoalExamAttempt,
+    GoalKnowledgePoint, GoalOverview, GoalProgress, Project, ProjectDetail, ProjectList,
+    ProjectRef, SplitTaskResponse, Stage, Task,
 };
 pub use service::{
     complete_goal, complete_task_in_tx, fetch_project_ref, fetch_task, get_project_detail,

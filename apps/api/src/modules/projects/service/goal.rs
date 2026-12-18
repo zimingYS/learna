@@ -379,13 +379,10 @@ pub async fn complete_goal(
         ));
     }
     let goal = build::build_goal(&snapshot, goal_id).ok_or(ServiceError::NotFound)?;
-    // Mastery and AI-judged goals have no machine-verifiable completion rule:
-    // only the user can confirm them. AI estimates are advisory and never
-    // satisfy this check.
-    if current.criterion_type != "mastery"
-        && current.criterion_type != "ai_judgment"
-        && !goal.progress.achieved
-    {
+    // Mastery goals complete only when every required knowledge point reaches
+    // its target level. AI-judged goals have no machine-verifiable rule and
+    // remain user-confirmed; AI estimates are advisory and never satisfy this.
+    if current.criterion_type != "ai_judgment" && !goal.progress.achieved {
         return Err(ServiceError::conflict(
             "goal_not_achieved",
             "目标尚未达到完成标准",

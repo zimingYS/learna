@@ -2,13 +2,13 @@ use chrono::{Duration, NaiveDate, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::modules::projects;
+use crate::modules::{mastery, practice, projects};
 use crate::shared::clock::{learning_date_in_timezone, week_start_monday};
 use crate::shared::error::ServiceError;
 
 use super::model::{
-    EstimateVariance, GoalSummary, OverviewStats, PeriodStats, PlanAdjustment, PlanCompletion,
-    ProjectMinutes, ProjectPeriodStats, ProjectStats,
+    EstimateVariance, GoalSummary, MasteryOverview, OverviewStats, PeriodStats, PlanAdjustment,
+    PlanCompletion, ProjectMinutes, ProjectPeriodStats, ProjectStats, ReviewOverview,
 };
 use super::repo::{self, EstimateVarianceRow, PlanAdjustmentRow, PlanCountsRow};
 
@@ -46,6 +46,66 @@ fn estimate_variance_from_row(row: EstimateVarianceRow) -> EstimateVariance {
             .filter(|_| row.sample_count > 0)
             .map(|ratio| (ratio * 100.0).round() / 100.0),
     }
+}
+
+async fn mastery_overview(
+    pool: &PgPool,
+    user_id: Uuid,
+    timezone: &str,
+    project_id: Option<Uuid>,
+) -> Result<MasteryOverview, ServiceError> {
+    let views = match project_id {
+        Some(project_id) => {
+            mastery::service::project_mastery(pool, user_id, project_id, timezone)
+                .await?
+                .items
+        }
+        None => mastery::service::list_mastery(pool, user_id, timezone).await?,
+    };
+    let knowledge_points = views.len() as i64;
+    let average_score = if views.is_empty() {
+        None
+    } else {
+        let total: f64 = views.iter().map(|view| view.score).sum();
+        Some((total / views.len() as f64 * 10.0).round() / 10.0)
+    };
+    Ok(MasteryOverview {
+        knowledge_points,
+        average_score,
+        fully_mastered: views.iter().filter(|view| view.fully_mastered).count() as i64,
+        needs_review: views.iter().filter(|view| view.needs_review).count() as i64,
+    })
+}
+
+async fn review_overview(
+    pool: &PgPool,
+    user_id: Uuid,
+    timezone: &str,
+    project_id: Option<Uuid>,
+) -> Result<ReviewOverview, ServiceError> {
+    let (due_today, overdue, new_available, total_available) =
+        practice::service::review_load(pool, user_id, timezone, project_id).await?;
+    let reviews_today: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM review_logs rl JOIN cards c ON c.id = rl.card_id \
+         WHERE rl.user_id = $1 AND rl.reviewed_on = $2 \
+         AND ($3::uuid IS NULL OR c.project_id = $3)",
+    )
+    .bind(user_id)
+    .bind(
+        learning_date_in_timezone(timezone, Utc::now())
+            .map_err(|error| ServiceError::internal(error.to_string()))?,
+    )
+    .bind(project_id)
+    .fetch_one(pool)
+    .await?;
+    Ok(ReviewOverview {
+        due_today,
+        overdue,
+        new_available,
+        total_available,
+        reviews_today,
+        on_time_rate: None,
+    })
 }
 
 async fn overview_period(
@@ -141,6 +201,9 @@ pub async fn overview(
         })
         .collect();
 
+    let mastery = mastery_overview(pool, user_id, timezone, None).await?;
+    let review = review_overview(pool, user_id, timezone, None).await?;
+
     Ok(OverviewStats {
         timezone: timezone.to_owned(),
         generated_at: now,
@@ -148,6 +211,8 @@ pub async fn overview(
         last30_days,
         active_days7,
         goals,
+        mastery,
+        review,
     })
 }
 
@@ -183,6 +248,8 @@ pub async fn project_stats(
     .await?;
     let active_days7 =
         repo::project_active_days(pool, user_id, project_id, active7_from, current_date).await?;
+    let mastery = mastery_overview(pool, user_id, timezone, Some(project_id)).await?;
+    let review = review_overview(pool, user_id, timezone, Some(project_id)).await?;
 
     Ok(ProjectStats {
         project_id,
@@ -191,6 +258,8 @@ pub async fn project_stats(
         week,
         last30_days,
         active_days7,
+        mastery,
+        review,
     })
 }
 

@@ -4,14 +4,15 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::super::model::{
-    Goal, GoalChecklistItem, GoalCheckpoint, GoalExamAttempt, GoalOverview, GoalProgress, Project,
-    ProjectDetail, ProjectRef, Stage, Task,
+    Goal, GoalChecklistItem, GoalCheckpoint, GoalExamAttempt, GoalKnowledgePoint, GoalOverview,
+    GoalProgress, Project, ProjectDetail, ProjectRef, Stage, Task,
 };
 use super::super::progress::{ProgressContext, compute_goal_progress, rollup_progress};
 use super::super::repo::{
     self, ChecklistItemRow, CheckpointRow, DependencyRow, ExamAttemptRow, GoalRow, ProjectRow,
     StageRow, TaskRow,
 };
+use crate::modules::mastery::service::goal_mastery_data;
 
 /// All planning data for one account, loaded with the same ordering the API uses.
 pub(crate) struct Snapshot {
@@ -25,6 +26,8 @@ pub(crate) struct Snapshot {
     pub dependencies: Vec<DependencyRow>,
     pub focus_minutes: HashMap<Uuid, i64>,
     pub ai_estimates: HashMap<Uuid, i32>,
+    pub goal_mastery_progress: HashMap<Uuid, GoalProgress>,
+    pub goal_knowledge_points: HashMap<Uuid, Vec<GoalKnowledgePoint>>,
 }
 
 impl Snapshot {
@@ -46,6 +49,7 @@ impl Snapshot {
             .await?
             .into_iter()
             .collect();
+        let mastery = goal_mastery_data(pool, user_id).await?;
 
         Ok(Self {
             projects,
@@ -58,6 +62,8 @@ impl Snapshot {
             dependencies,
             focus_minutes,
             ai_estimates,
+            goal_mastery_progress: mastery.progress,
+            goal_knowledge_points: mastery.points,
         })
     }
 }
@@ -251,6 +257,7 @@ fn progress_maps(
         checklist_by_goal: &checklist_by_goal,
         latest_exam_by_goal: &latest_exam_by_goal,
         ai_estimates: &snapshot.ai_estimates,
+        mastery_progress: &snapshot.goal_mastery_progress,
     };
     let mut goal_progress = HashMap::new();
     let mut visiting = HashSet::new();
@@ -443,6 +450,11 @@ fn goal_model(
             .get(&row.id)
             .cloned()
             .unwrap_or_else(GoalProgress::unknown),
+        knowledge_points: snapshot
+            .goal_knowledge_points
+            .get(&row.id)
+            .cloned()
+            .unwrap_or_default(),
         checklist_items: snapshot
             .checklist_items
             .iter()

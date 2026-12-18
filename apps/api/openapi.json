@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Learna API",
-    "version": "0.3.0",
-    "description": "Learna V0.3 REST API 契约（AI 共决与反馈闭环：隐私 P0/P1/P2、AI 操作 A/B/C 与预授权、AI 规划与评估、对话增强、回顾分析、提醒与假期）。V0.3 新增接口的响应模型当前以通用对象占位，后续补齐字段级 schema。"
+    "version": "0.4.0",
+    "description": "Learna V0.4 REST API 契约（学习效果与学习科学：知识点与掌握度证据、题库与卡片、FSRS-4.5 复习队列与设置、错题本、导入导出，以及目标/计划/统计/报告/AI 联动）。V0.4 新增接口的响应模型当前以通用对象占位，后续补齐字段级 schema。"
   },
   "servers": [
     {
@@ -83,6 +83,14 @@
     {
       "name": "Reports",
       "description": "周报/月报与项目分析报告"
+    },
+    {
+      "name": "Mastery",
+      "description": "知识点、掌握度证据与目标知识点"
+    },
+    {
+      "name": "Practice",
+      "description": "题库、卡片、作答、错题本与 FSRS 复习"
     }
   ],
   "paths": {
@@ -5793,6 +5801,1426 @@
           }
         }
       }
+    },
+    "/knowledge-points": {
+      "get": {
+        "tags": [
+          "Mastery"
+        ],
+        "operationId": "listKnowledgePoints",
+        "summary": "获取知识点列表",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "知识点列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Mastery"
+        ],
+        "operationId": "createKnowledgePoint",
+        "summary": "创建知识点",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V04Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "知识点",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/knowledge-points/{knowledge_point_id}": {
+      "patch": {
+        "tags": [
+          "Mastery"
+        ],
+        "operationId": "updateKnowledgePoint",
+        "summary": "更新知识点",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "knowledge_point_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V04Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "知识点",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Mastery"
+        ],
+        "operationId": "deleteKnowledgePoint",
+        "summary": "删除知识点",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "knowledge_point_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "已删除"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/mastery": {
+      "get": {
+        "tags": [
+          "Mastery"
+        ],
+        "operationId": "listMastery",
+        "summary": "获取全部知识点掌握度",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "掌握度列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/knowledge-points/{knowledge_point_id}/evidence": {
+      "post": {
+        "tags": [
+          "Mastery"
+        ],
+        "operationId": "addMasteryEvidence",
+        "summary": "为知识点添加掌握度证据",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "knowledge_point_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V04Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "证据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/mastery/evidence/{evidence_id}/confirm": {
+      "post": {
+        "tags": [
+          "Mastery"
+        ],
+        "operationId": "confirmMasteryEvidence",
+        "summary": "确认待复核证据并计入掌握度",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "evidence_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "证据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/mastery/evidence/{evidence_id}/invalidate": {
+      "post": {
+        "tags": [
+          "Mastery"
+        ],
+        "operationId": "invalidateMasteryEvidence",
+        "summary": "将掌握度证据标记为无效",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "evidence_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V04Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "证据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/mastery": {
+      "get": {
+        "tags": [
+          "Mastery"
+        ],
+        "operationId": "getProjectMastery",
+        "summary": "获取项目知识点掌握度",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "项目掌握度",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/knowledge-points": {
+      "post": {
+        "tags": [
+          "Mastery"
+        ],
+        "operationId": "linkProjectKnowledgePoint",
+        "summary": "将知识点关联到项目",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V04Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "已关联"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/knowledge-points/{knowledge_point_id}": {
+      "delete": {
+        "tags": [
+          "Mastery"
+        ],
+        "operationId": "unlinkProjectKnowledgePoint",
+        "summary": "取消知识点与项目关联",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "knowledge_point_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "已取消关联"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/goals/{goal_id}/knowledge-points": {
+      "put": {
+        "tags": [
+          "Mastery"
+        ],
+        "operationId": "setGoalKnowledgePoints",
+        "summary": "设置目标的知识点、目标等级与权重",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "goal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V04Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "目标知识点",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/questions": {
+      "get": {
+        "tags": [
+          "Practice"
+        ],
+        "operationId": "listQuestions",
+        "summary": "获取题目列表（不含答案）",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "query",
+            "required": false,
+            "description": "按项目筛选",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "knowledgePointId",
+            "in": "query",
+            "required": false,
+            "description": "按知识点筛选",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "题目列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Practice"
+        ],
+        "operationId": "createQuestion",
+        "summary": "创建题目",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V04Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "题目",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/questions/{question_id}": {
+      "get": {
+        "tags": [
+          "Practice"
+        ],
+        "operationId": "getQuestion",
+        "summary": "获取题目详情（含答案与解析）",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "题目详情",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Practice"
+        ],
+        "operationId": "updateQuestion",
+        "summary": "更新题目",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V04Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "题目",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Practice"
+        ],
+        "operationId": "deleteQuestion",
+        "summary": "删除题目",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "已删除"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/questions/{question_id}/attempts": {
+      "post": {
+        "tags": [
+          "Practice"
+        ],
+        "operationId": "attemptQuestion",
+        "summary": "提交题目作答",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V04Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "作答结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/questions/export": {
+      "get": {
+        "tags": [
+          "Practice"
+        ],
+        "operationId": "exportQuestions",
+        "summary": "导出题目",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "description": "json 或 csv",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "csv"
+              ]
+            }
+          },
+          {
+            "name": "projectId",
+            "in": "query",
+            "required": false,
+            "description": "按项目筛选",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "导出内容",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/questions/import": {
+      "post": {
+        "tags": [
+          "Practice"
+        ],
+        "operationId": "importQuestions",
+        "summary": "导入题目（支持 dryRun 预览）",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V04Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "导入结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/cards": {
+      "get": {
+        "tags": [
+          "Practice"
+        ],
+        "operationId": "listCards",
+        "summary": "获取复习卡片",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "query",
+            "required": false,
+            "description": "按项目筛选",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "卡片列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Practice"
+        ],
+        "operationId": "createCard",
+        "summary": "为题目创建复习卡片",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V04Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "卡片",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/cards/{card_id}": {
+      "delete": {
+        "tags": [
+          "Practice"
+        ],
+        "operationId": "deleteCard",
+        "summary": "删除复习卡片",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "已删除"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/reviews/queue": {
+      "get": {
+        "tags": [
+          "Practice"
+        ],
+        "operationId": "getReviewQueue",
+        "summary": "获取今日复习队列",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "query",
+            "required": false,
+            "description": "按项目筛选",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "复习队列",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/reviews/catchup": {
+      "get": {
+        "tags": [
+          "Practice"
+        ],
+        "operationId": "getReviewCatchup",
+        "summary": "获取复习追赶计划",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "query",
+            "required": false,
+            "description": "按项目筛选",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "追赶计划",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/reviews/settings": {
+      "get": {
+        "tags": [
+          "Practice"
+        ],
+        "operationId": "getReviewSettings",
+        "summary": "获取账户复习设置",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "复习设置",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Practice"
+        ],
+        "operationId": "updateReviewSettings",
+        "summary": "更新账户复习设置",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V04Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "复习设置",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/review-settings": {
+      "get": {
+        "tags": [
+          "Practice"
+        ],
+        "operationId": "getProjectReviewSettings",
+        "summary": "获取项目复习设置覆盖",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "项目复习设置",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Practice"
+        ],
+        "operationId": "updateProjectReviewSettings",
+        "summary": "更新项目复习设置覆盖",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V04Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "项目复习设置",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/wrong-questions": {
+      "get": {
+        "tags": [
+          "Practice"
+        ],
+        "operationId": "listWrongQuestions",
+        "summary": "获取错题本",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "按状态筛选",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "错题本",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/wrong-questions/{question_id}": {
+      "patch": {
+        "tags": [
+          "Practice"
+        ],
+        "operationId": "updateWrongQuestion",
+        "summary": "更新错题状态",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V04Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "错题状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V04Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6878,6 +8306,9 @@
             "items": {
               "$ref": "#/components/schemas/PlanItem"
             }
+          },
+          "reviewLoad": {
+            "$ref": "#/components/schemas/V04ReviewLoad"
           }
         }
       },
@@ -7298,6 +8729,12 @@
             "items": {
               "$ref": "#/components/schemas/OverviewGoal"
             }
+          },
+          "mastery": {
+            "$ref": "#/components/schemas/V04MasteryOverview"
+          },
+          "review": {
+            "$ref": "#/components/schemas/V04ReviewOverview"
           }
         }
       },
@@ -7366,6 +8803,12 @@
           "activeDays7": {
             "type": "integer",
             "minimum": 0
+          },
+          "mastery": {
+            "$ref": "#/components/schemas/V04MasteryOverview"
+          },
+          "review": {
+            "$ref": "#/components/schemas/V04ReviewOverview"
           }
         }
       },
@@ -9528,6 +10971,97 @@
       "V03Object": {
         "type": "object",
         "additionalProperties": true
+      },
+      "V04Object": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "V04ReviewLoad": {
+        "type": "object",
+        "required": [
+          "due",
+          "overdue",
+          "newAvailable",
+          "total",
+          "estimatedMinutes"
+        ],
+        "properties": {
+          "due": {
+            "type": "integer"
+          },
+          "overdue": {
+            "type": "integer"
+          },
+          "newAvailable": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "estimatedMinutes": {
+            "type": "integer"
+          }
+        }
+      },
+      "V04MasteryOverview": {
+        "type": "object",
+        "required": [
+          "knowledgePoints",
+          "averageScore",
+          "fullyMastered",
+          "needsReview"
+        ],
+        "properties": {
+          "knowledgePoints": {
+            "type": "integer"
+          },
+          "averageScore": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "fullyMastered": {
+            "type": "integer"
+          },
+          "needsReview": {
+            "type": "integer"
+          }
+        }
+      },
+      "V04ReviewOverview": {
+        "type": "object",
+        "required": [
+          "dueToday",
+          "overdue",
+          "newAvailable",
+          "totalAvailable",
+          "reviewsToday",
+          "onTimeRate"
+        ],
+        "properties": {
+          "dueToday": {
+            "type": "integer"
+          },
+          "overdue": {
+            "type": "integer"
+          },
+          "newAvailable": {
+            "type": "integer"
+          },
+          "totalAvailable": {
+            "type": "integer"
+          },
+          "reviewsToday": {
+            "type": "integer"
+          },
+          "onTimeRate": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
       }
     },
     "responses": {

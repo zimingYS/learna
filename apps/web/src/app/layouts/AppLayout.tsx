@@ -14,6 +14,8 @@ const navigationItems: NavigationItem[] = [
   { to: "/projects", label: "项目" },
   { to: "/templates", label: "模板" },
   { to: "/search", label: "搜索" },
+  { to: "/mastery", label: "掌握度" },
+  { to: "/practice", label: "练习" },
   { to: "/ai", label: "AI" },
   { to: "/stats", label: "统计" },
   { to: "/settings", label: "设置" },
@@ -47,7 +49,7 @@ export function AppLayout() {
             <span className="block text-base font-semibold tracking-tight">
               Learna
             </span>
-            <span className="block text-xs text-slate-500">V0.3 · AI 共决与反馈闭环</span>
+            <span className="block text-xs text-slate-500">V0.4 · 学习效果与学习科学</span>
           </span>
         </Link>
 
@@ -100,7 +102,7 @@ export function AppLayout() {
       </div>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-7 gap-0.5 border-t border-slate-200 bg-white px-1 py-2 md:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-9 gap-0.5 border-t border-slate-200 bg-white px-1 py-2 md:hidden"
         aria-label="主导航"
       >
         {navigationItems.map((item) => (

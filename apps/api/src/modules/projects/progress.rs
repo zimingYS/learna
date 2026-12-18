@@ -13,6 +13,7 @@ pub struct ProgressContext<'a> {
     pub checklist_by_goal: &'a HashMap<Uuid, Vec<ChecklistItemRow>>,
     pub latest_exam_by_goal: &'a HashMap<Uuid, ExamAttemptRow>,
     pub ai_estimates: &'a HashMap<Uuid, i32>,
+    pub mastery_progress: &'a HashMap<Uuid, GoalProgress>,
 }
 
 /// Compute goal progress with memoization and cycle protection.
@@ -38,7 +39,11 @@ pub fn compute_goal_progress(
         "quantity" => quantity_progress(goal),
         "exam" => exam_progress(goal, context),
         "ai_judgment" => ai_judgment_progress(goal, context),
-        "mastery" => GoalProgress::unknown(),
+        "mastery" => context
+            .mastery_progress
+            .get(&goal.id)
+            .cloned()
+            .unwrap_or_else(GoalProgress::unknown),
         _ => GoalProgress::unknown(),
     };
 

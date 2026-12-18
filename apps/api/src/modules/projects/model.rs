@@ -85,6 +85,19 @@ impl GoalProgress {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct GoalKnowledgePoint {
+    pub knowledge_point_id: Uuid,
+    pub name: String,
+    pub target_level: i16,
+    pub weight: f64,
+    pub current_score: Option<f64>,
+    pub current_level: String,
+    pub needs_review: bool,
+    pub achieved: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Goal {
     pub id: Uuid,
     pub project_id: Uuid,
@@ -107,6 +120,7 @@ pub struct Goal {
     pub checklist_items: Vec<GoalChecklistItem>,
     pub exam_attempts: Vec<GoalExamAttempt>,
     pub checkpoints: Vec<GoalCheckpoint>,
+    pub knowledge_points: Vec<GoalKnowledgePoint>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }

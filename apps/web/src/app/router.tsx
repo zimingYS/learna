@@ -9,7 +9,9 @@ import { LoginPage } from "../pages/auth/LoginPage";
 import { RegisterPage } from "../pages/auth/RegisterPage";
 import { KnowledgeDocumentPage } from "../pages/kb/KnowledgeDocumentPage";
 import { KnowledgePage } from "../pages/kb/KnowledgePage";
+import { MasteryPage } from "../pages/mastery/MasteryPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
+import { PracticePage } from "../pages/practice/PracticePage";
 import { ProjectDetailPage } from "../pages/projects/ProjectDetailPage";
 import { ProjectsPage } from "../pages/projects/ProjectsPage";
 import { RecordEditorPage } from "../pages/records/RecordEditorPage";
@@ -49,6 +51,8 @@ export const router = createBrowserRouter([
         path: "projects/:projectId/kb/documents/:documentId",
         element: <KnowledgeDocumentPage />,
       },
+      { path: "mastery", element: <MasteryPage /> },
+      { path: "practice", element: <PracticePage /> },
       { path: "ai", element: <AiChatPage /> },
       { path: "ai/sessions/:sessionId", element: <AiChatPage /> },
       { path: "projects/:projectId/ai", element: <AiChatPage /> },
