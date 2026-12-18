@@ -1,6 +1,6 @@
 # V0.4 — 学习效果与学习科学
 
-> 状态：**实现完成，发布验证中**（2026-12-18；后端、前端、迁移与 OpenAPI 已实现，本地验证通过，待 PR 合并与 v0.4 发布）
+> 状态：**已完成并发布**（2026-12-18，[GitHub Release](https://github.com/zimingYS/learna/releases/tag/v0.4)）；后端、前端、迁移与 OpenAPI 0.4.0 已实现，本地、CI 与 Docker Smoke 验证通过。
 >
 > 领域规则以 [系统设计文档](../design.md) 的 §3.6、§3.10、§4.6、§4.14、§6.1 为准；版本目标见 [版本路线](../versions.md)。
 
@@ -90,5 +90,5 @@
 - [x] 计划/简报/报告/统计接入
 - [x] 前端页面与集成
 - [x] OpenAPI 0.4.0 与类型生成
-- [ ] 文档、版本路线、README 更新
-- [ ] 本地与 CI/Docker 验证、PR 合并、v0.4 tag 与 GitHub Release
+- [x] 文档、版本路线、README 更新
+- [x] 本地与 CI/Docker 验证、PR 合并、v0.4 tag 与 GitHub Release
