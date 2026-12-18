@@ -20,6 +20,17 @@ import {
   selectClass,
 } from "../../shared/ui/styles";
 
+const settingSections = [
+  { id: "settings-profile", label: "账户" },
+  { id: "settings-availability", label: "可用时间" },
+  { id: "settings-reminders", label: "提醒" },
+  { id: "settings-review", label: "复习" },
+  { id: "settings-privacy", label: "隐私与权限" },
+  { id: "settings-memory", label: "AI 记忆" },
+  { id: "settings-tags", label: "标签" },
+  { id: "settings-session", label: "登录会话" },
+] as const;
+
 export function SettingsPage() {
   const { user, currentLearningDate, updateAccount, logout } = useAuth();
   const navigate = useNavigate();
@@ -94,7 +105,44 @@ export function SettingsPage() {
         description={`当前学习日 ${currentLearningDate ?? "—"} · 账户时区 ${user.timezone}`}
       />
 
-      <section className="max-w-2xl rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <nav
+        aria-label="设置分区"
+        className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 lg:hidden"
+      >
+        {settingSections.map((section) => (
+          <a
+            key={section.id}
+            href={`#${section.id}`}
+            className="whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+          >
+            {section.label}
+          </a>
+        ))}
+      </nav>
+
+      <div className="grid gap-6 lg:grid-cols-[176px_minmax(0,1fr)] lg:items-start">
+        <nav
+          aria-label="设置分区"
+          className="hidden lg:sticky lg:top-8 lg:block"
+        >
+          <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">
+            设置分区
+          </p>
+          <div className="space-y-0.5">
+            {settingSections.map((section) => (
+              <a
+                key={section.id}
+                href={`#${section.id}`}
+                className="block rounded-lg px-3 py-2 text-sm text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+              >
+                {section.label}
+              </a>
+            ))}
+          </div>
+        </nav>
+
+        <div className="min-w-0 space-y-6">
+      <section id="settings-profile" className="max-w-2xl scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <form onSubmit={handleSubmit} className="space-y-5">
           {error ? <Alert>{error}</Alert> : null}
           {success ? <Alert tone="success">{success}</Alert> : null}
@@ -148,41 +196,58 @@ export function SettingsPage() {
         </form>
       </section>
 
-      <AvailabilitySection />
+          <div id="settings-availability" className="scroll-mt-24">
+            <AvailabilitySection />
+          </div>
 
-      <ReminderSection />
+          <div id="settings-reminders" className="scroll-mt-24">
+            <ReminderSection />
+          </div>
 
-      <ReviewSettingsSection />
+          <div id="settings-review" className="scroll-mt-24">
+            <ReviewSettingsSection />
+          </div>
 
-      <AccountPrivacySection />
+          <div id="settings-privacy" className="scroll-mt-24">
+            <AccountPrivacySection />
+          </div>
 
-      <MemorySection />
+          <div id="settings-memory" className="scroll-mt-24">
+            <MemorySection />
+          </div>
 
-      <TagManager />
+          <div id="settings-tags" className="scroll-mt-24">
+            <TagManager />
+          </div>
 
-      <section className="max-w-2xl rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-slate-950">登录会话</h2>
+          <section
+            id="settings-session"
+            className="max-w-2xl scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+          >
+            <h2 className="text-base font-semibold text-slate-950">登录会话</h2>
         <p className="mt-1 text-sm leading-6 text-slate-600">
           退出后，本设备上的会话会被清除，并返回登录页。
         </p>
-        <div className="mt-4 flex gap-2">
-          <button
-            type="button"
-            onClick={handleLogout}
-            disabled={pending}
-            className={dangerButtonClass}
-          >
-            {pending ? "处理中…" : "退出登录"}
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate("/")}
-            className={secondaryButtonClass}
-          >
-            返回首页
-          </button>
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                onClick={handleLogout}
+                disabled={pending}
+                className={dangerButtonClass}
+              >
+                {pending ? "处理中…" : "退出登录"}
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/")}
+                className={secondaryButtonClass}
+              >
+                返回首页
+              </button>
+            </div>
+          </section>
         </div>
-      </section>
+      </div>
     </div>
   );
 }

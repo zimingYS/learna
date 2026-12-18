@@ -52,6 +52,16 @@ function formatPlanPercent(percent: number | null): string {
   return percent === null ? "—" : `${percent}%`;
 }
 
+const projectSections = [
+  { id: "project-overview", label: "概览" },
+  { id: "project-stages", label: "阶段" },
+  { id: "project-goals", label: "目标" },
+  { id: "project-tasks", label: "任务" },
+  { id: "project-mastery", label: "掌握度" },
+  { id: "project-insights", label: "隐私与报告" },
+  { id: "project-ai", label: "AI" },
+] as const;
+
 export function ProjectDetailPage() {
   const { projectId = "" } = useParams();
   const { currentLearningDate } = useAuth();
@@ -285,7 +295,28 @@ export function ProjectDetailPage() {
         </Alert>
       ) : null}
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <nav
+        aria-label="项目分区"
+        className="sticky top-14 z-10 -mx-1 flex items-center gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white/95 px-1.5 py-1.5 shadow-sm backdrop-blur md:top-2"
+      >
+        <span className="hidden shrink-0 px-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400 sm:inline">
+          跳转
+        </span>
+        {projectSections.map((section) => (
+          <a
+            key={section.id}
+            href={`#${section.id}`}
+            className="inline-flex shrink-0 items-center rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+          >
+            {section.label}
+          </a>
+        ))}
+      </nav>
+
+      <section
+        id="project-overview"
+        className="grid scroll-mt-32 gap-4 sm:grid-cols-2 md:scroll-mt-20 xl:grid-cols-4"
+      >
         {statsQuery.isPending ? (
           Array.from({ length: 4 }, (_, index) => <LoadingState key={index} />)
         ) : statsQuery.isError ? (
@@ -364,7 +395,10 @@ export function ProjectDetailPage() {
         </section>
       ) : null}
 
-      <section className="space-y-3">
+      <section
+        id="project-stages"
+        className="scroll-mt-32 space-y-3 md:scroll-mt-20"
+      >
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold text-slate-950">阶段</h2>
@@ -411,7 +445,10 @@ export function ProjectDetailPage() {
         )}
       </section>
 
-      <section className="space-y-3">
+      <section
+        id="project-goals"
+        className="scroll-mt-32 space-y-3 md:scroll-mt-20"
+      >
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold text-slate-950">目标</h2>
@@ -446,7 +483,10 @@ export function ProjectDetailPage() {
         )}
       </section>
 
-      <section className="space-y-3">
+      <section
+        id="project-tasks"
+        className="scroll-mt-32 space-y-3 md:scroll-mt-20"
+      >
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold text-slate-950">任务</h2>
@@ -499,15 +539,22 @@ export function ProjectDetailPage() {
         )}
       </section>
 
-      <ProjectMasterySection projectId={projectId} goals={goals} />
+      <div id="project-mastery" className="scroll-mt-32 md:scroll-mt-20">
+        <ProjectMasterySection projectId={projectId} goals={goals} />
+      </div>
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div
+        id="project-insights"
+        className="grid scroll-mt-32 gap-6 md:scroll-mt-20 xl:grid-cols-2"
+      >
         <ProjectPrivacySection projectId={projectId} />
         <ProjectReportsSection projectId={projectId} />
       </div>
 
-      <GoalAiEvaluations projectId={projectId} goals={goals} />
-      <ProjectAiControls projectId={projectId} />
+      <div id="project-ai" className="scroll-mt-32 space-y-6 md:scroll-mt-20">
+        <GoalAiEvaluations projectId={projectId} goals={goals} />
+        <ProjectAiControls projectId={projectId} />
+      </div>
 
       <ProjectEditDialog
         open={editOpen}

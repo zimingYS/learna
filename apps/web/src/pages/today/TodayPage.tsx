@@ -129,7 +129,7 @@ export function TodayPage() {
         key={item.id}
         className="flex flex-col gap-3 rounded-xl border border-slate-200 px-4 py-3 sm:flex-row sm:items-start sm:justify-between"
       >
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className={`${badgeClass} bg-slate-100 text-slate-600`}>
               {item.project.name}
@@ -188,7 +188,7 @@ export function TodayPage() {
           ) : null}
         </div>
         {planned ? (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
             <button
               type="button"
               disabled={pending || focusPending || blocked}
@@ -316,7 +316,7 @@ export function TodayPage() {
         </section>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
