@@ -1,13 +1,79 @@
 @import "tailwindcss";
 
+@theme {
+  --shadow-sm:
+    0 1px 2px 0 rgb(15 23 42 / 0.04),
+    0 8px 20px -14px rgb(15 23 42 / 0.16);
+  --shadow-md:
+    0 2px 6px -2px rgb(15 23 42 / 0.06),
+    0 16px 30px -18px rgb(15 23 42 / 0.22);
+  --shadow-2xl: 0 24px 64px -24px rgb(15 23 42 / 0.28);
+}
+
 html {
   color-scheme: light;
+  -webkit-tap-highlight-color: transparent;
 }
 
 @layer base {
   :where(a, button, input, select, textarea, summary):focus-visible {
     outline: 2px solid #10b981;
     outline-offset: 2px;
+  }
+
+  ::selection {
+    background: rgb(16 185 129 / 0.18);
+    color: #020617;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="range"],
+  progress {
+    accent-color: #059669;
+  }
+}
+
+@layer components {
+  .l-select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%2364748b' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
+    background-position: right 0.75rem center;
+    background-repeat: no-repeat;
+    background-size: 1rem 1rem;
+  }
+
+  .l-chip-check {
+    display: inline-grid;
+    flex: none;
+    width: 0.875rem;
+    height: 0.875rem;
+    appearance: none;
+    place-content: center;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.25rem;
+    background-color: #ffffff;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease;
+  }
+
+  .l-chip-check::before {
+    width: 0.25rem;
+    height: 0.45rem;
+    content: "";
+    border: solid #ffffff;
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-0.5px) rotate(45deg) scale(0);
+    transition: transform 120ms ease;
+  }
+
+  .l-chip-check:checked {
+    border-color: #059669;
+    background-color: #059669;
+  }
+
+  .l-chip-check:checked::before {
+    transform: translateY(-0.5px) rotate(45deg) scale(1);
   }
 }
 
@@ -17,11 +83,28 @@ html {
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
-  background: #f8fafc;
+  background-color: #f8fafc;
+  background-image:
+    radial-gradient(60rem 32rem at 100% -6%, rgb(16 185 129 / 0.065), transparent 65%),
+    radial-gradient(48rem 28rem at 0% 0%, rgb(15 23 42 / 0.035), transparent 70%);
   color: #0f172a;
   font-family:
     "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui,

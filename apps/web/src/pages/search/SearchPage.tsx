@@ -145,14 +145,29 @@ export function SearchPage() {
           <label className="sr-only" htmlFor="search-query">
             搜索关键词
           </label>
-          <input
-            id="search-query"
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            maxLength={100}
-            placeholder="输入关键词，例如：复盘、函数、错题…"
-            className={inputClass}
-          />
+          <div className="relative min-w-0 sm:flex-1">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.75}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-4-4" />
+            </svg>
+            <input
+              id="search-query"
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              maxLength={100}
+              placeholder="输入关键词，例如：复盘、函数、错题…"
+              className={`${inputClass} pl-10`}
+            />
+          </div>
           <button type="submit" className={primaryButtonClass}>
             搜索
           </button>
@@ -164,24 +179,27 @@ export function SearchPage() {
         <div>
           <p className="mb-2 text-xs font-medium text-slate-600">实体类型（不选则搜索全部）</p>
           <div className="flex flex-wrap gap-2">
-            {ENTITY_TYPES.map((entity) => (
-              <label
-                key={entity.value}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium ${
-                  types.includes(entity.value)
-                    ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                    : "border-slate-300 bg-white text-slate-600"
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  checked={types.includes(entity.value)}
-                  onChange={() => toggleType(entity.value)}
-                  className="h-3.5 w-3.5 accent-emerald-600"
-                />
-                {entity.label}
-              </label>
-            ))}
+            {ENTITY_TYPES.map((entity) => {
+              const checked = types.includes(entity.value);
+              return (
+                <label
+                  key={entity.value}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
+                    checked
+                      ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                      : "border-slate-300 bg-white text-slate-600 hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleType(entity.value)}
+                    className="l-chip-check"
+                  />
+                  {entity.label}
+                </label>
+              );
+            })}
           </div>
         </div>
 

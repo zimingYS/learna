@@ -109,7 +109,7 @@ export function Modal({
   }[size];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/45 px-4 py-8 sm:items-center">
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/40 px-4 py-8 backdrop-blur-[2px] sm:items-center">
       <div
         ref={dialogRef}
         role="dialog"

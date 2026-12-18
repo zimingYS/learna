@@ -17,11 +17,11 @@ export function PageHeader({
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700">
           {eyebrow}
         </p>
-        <h1 className="mt-2 break-words text-3xl font-semibold tracking-tight text-slate-950">
+        <h1 className="mt-2 text-balance break-words text-3xl font-semibold leading-tight tracking-tight text-slate-950">
           {title}
         </h1>
         {description ? (
-          <div className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+          <div className="mt-2 max-w-2xl text-pretty text-sm leading-6 text-slate-600">
             {description}
           </div>
         ) : null}

@@ -71,7 +71,7 @@ export function ReminderSection() {
   };
 
   return (
-    <section className="max-w-2xl rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <h2 className="text-base font-semibold text-slate-950">提醒</h2>
       <p className="mt-1 text-sm leading-6 text-slate-600">
         所有提醒只在本应用内展示。默认每日简报开启，任务提醒默认关闭；勿扰时段内的普通提醒会被抑制。

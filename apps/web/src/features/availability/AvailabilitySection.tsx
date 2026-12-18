@@ -144,7 +144,7 @@ export function AvailabilitySection() {
   }
 
   return (
-    <section className={`${cardClass} max-w-3xl`}>
+    <section className={cardClass}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-slate-950">每周可用时间</h2>

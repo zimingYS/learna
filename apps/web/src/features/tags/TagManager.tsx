@@ -298,7 +298,7 @@ export function TagManager() {
   const tagPending = createTagMutation.isPending || updateTagMutation.isPending;
 
   return (
-    <section id="tags" className={`${cardClass} max-w-4xl scroll-mt-24`}>
+    <section id="tags" className={`${cardClass} scroll-mt-24`}>
       <div>
         <h2 className="text-base font-semibold text-slate-950">标签与分类</h2>
         <p className="mt-1 text-sm leading-6 text-slate-600">
