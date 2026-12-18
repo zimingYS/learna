@@ -41,6 +41,11 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # TypeScript 7 is not yet supported by openapi-typescript's peer range.
+      - dependency-name: "typescript"
+        update-types:
+          - "version-update:semver-major"
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -107,3 +112,8 @@ updates:
     commit-message:
       prefix: "deps"
       include: "scope"
+    ignore:
+      # Stay on the Node major that .nvmrc and the frontend engines target.
+      - dependency-name: "node"
+        update-types:
+          - "version-update:semver-major"
