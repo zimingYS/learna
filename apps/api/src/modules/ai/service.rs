@@ -7,14 +7,14 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::config::AiProviderConfig;
-use crate::modules::{kb, planning, privacy, projects, records};
+use crate::modules::{attachments, kb, planning, privacy, projects, records, reports, sharing};
 use crate::shared::clock::current_learning_date;
 use crate::shared::error::ServiceError;
 use crate::shared::id::new_id;
 use crate::shared::parse::parse_learning_date;
 
 use super::actions;
-use super::context::{BuiltContext, build_context};
+use super::context::{BuiltContext, ContextExtras, build_context};
 use super::model::{
     ChatMessage, ChatRequest, ChatSessionDetail, ChatSessionList, Citation, ParseRecordRequest,
     ParseRecordResponse,
@@ -237,6 +237,7 @@ async fn build_account_context(
             id: project.id,
             label: project.name.clone(),
             href: format!("/projects/{}", project.id),
+            version: None,
         });
         lines.push(format!(
             "[{index}] 项目「{}」（类型 {}）",
@@ -250,6 +251,7 @@ async fn build_account_context(
                 id: goal.id,
                 label: goal.title.clone(),
                 href: format!("/projects/{}#goals", project.id),
+                version: None,
             });
             let progress = goal
                 .progress
@@ -474,7 +476,25 @@ pub async fn prepare_chat(
     let plan_items = recent_plan_items(pool, user_id, timezone, today, project_id).await?;
     let record_entries = recent_record_entries(pool, user_id, today, project_id).await?;
     let documents = kb::service::list_ai_documents(pool, user_id, project_id).await?;
-    let context = build_context(&detail, &plan_items, &record_entries, &documents, today);
+    let reports = reports::service::list_reports(pool, user_id, project_id)
+        .await?
+        .items;
+    let attachment_texts =
+        attachments::service::list_ai_attachments(pool, user_id, project_id).await?;
+    let shared_entries = sharing::repo::list_ai_shared_entries(pool, user_id, project_id).await?;
+    let extras = ContextExtras {
+        reports: &reports,
+        attachments: &attachment_texts,
+        shared_entries: &shared_entries,
+    };
+    let context = build_context(
+        &detail,
+        &plan_items,
+        &record_entries,
+        &documents,
+        &extras,
+        today,
+    );
 
     let mut categories: Vec<&'static str> = Vec::new();
     p0::merge_categories(&mut categories, &context.redactions);
@@ -553,6 +573,7 @@ pub async fn generate_report_analysis(
         id: detail.project.id,
         label: detail.project.name.clone(),
         href: format!("/projects/{}", detail.project.id),
+        version: None,
     }];
     let mut source_lines = vec![format!("[1] 项目「{}」", detail.project.name)];
     for goal in detail.goals.iter().take(20) {
@@ -563,6 +584,7 @@ pub async fn generate_report_analysis(
             id: goal.id,
             label: goal.title.clone(),
             href: format!("/projects/{}#goals", detail.project.id),
+            version: None,
         });
         source_lines.push(format!("[{index}] 目标「{}」", goal.title));
     }
@@ -701,6 +723,7 @@ mod tests {
                 id: first_id,
                 label: "数学".to_owned(),
                 href: "/projects/x".to_owned(),
+                version: None,
             },
             Citation {
                 index: 2,
@@ -708,6 +731,7 @@ mod tests {
                 id: second_id,
                 label: "目标".to_owned(),
                 href: "/projects/x#goals".to_owned(),
+                version: None,
             },
         ];
 

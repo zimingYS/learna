@@ -1,10 +1,13 @@
 use chrono::NaiveDate;
 use uuid::Uuid;
 
+use crate::modules::attachments::model::AiAttachmentRow;
 use crate::modules::kb::KbDocument;
 use crate::modules::planning::PlanItem;
 use crate::modules::projects::ProjectDetail;
 use crate::modules::records::ArchiveEntry;
+use crate::modules::reports::AnalysisReport;
+use crate::modules::sharing::repo::AiSharedEntryRow;
 
 use super::model::Citation;
 use super::p0;
@@ -15,9 +18,20 @@ const MAX_TASKS: usize = 100;
 const MAX_PLAN_ITEMS: usize = 100;
 const MAX_RECORD_ENTRIES: usize = 100;
 const MAX_KB_DOCS: usize = 20;
+const MAX_REPORTS: usize = 10;
+const MAX_ATTACHMENTS: usize = 20;
+const MAX_SHARED_ENTRIES: usize = 40;
 const MAX_KB_CONTENT_CHARS: usize = 2_000;
 const MAX_LABEL_CHARS: usize = 80;
 const MAX_SHORT_TEXT_CHARS: usize = 200;
+
+/// V0.5 context sources beyond the original project/planning/records/KB set.
+#[derive(Default)]
+pub struct ContextExtras<'a> {
+    pub reports: &'a [AnalysisReport],
+    pub attachments: &'a [AiAttachmentRow],
+    pub shared_entries: &'a [AiSharedEntryRow],
+}
 
 #[derive(Debug, Clone)]
 pub struct BuiltContext {
@@ -54,6 +68,7 @@ impl Builder {
         id: Uuid,
         label: &str,
         href: String,
+        version: Option<i32>,
         raw_line: String,
     ) -> bool {
         if self.full {
@@ -77,6 +92,7 @@ impl Builder {
             id,
             label: clip_chars(label, MAX_LABEL_CHARS),
             href,
+            version,
         });
         self.prompt.push_str(&line);
         self.used_chars += line_chars;
@@ -97,6 +113,7 @@ pub fn build_context(
     plan_items: &[PlanItem],
     record_entries: &[(NaiveDate, ArchiveEntry)],
     documents: &[KbDocument],
+    extras: &ContextExtras<'_>,
     today: NaiveDate,
 ) -> BuiltContext {
     let mut builder = Builder::new(today);
@@ -107,6 +124,7 @@ pub fn build_context(
         project.id,
         &project.name,
         format!("/projects/{}", project.id),
+        None,
         format!(
             "project id={} name=\"{}\" status={} description=\"{}\"",
             project.id,
@@ -156,6 +174,7 @@ pub fn build_context(
             goal.id,
             &goal.title,
             format!("/projects/{}#goals", project.id),
+            None,
             line,
         ) {
             break;
@@ -199,6 +218,7 @@ pub fn build_context(
             task.id,
             &task.title,
             format!("/projects/{}#tasks", project.id),
+            None,
             line,
         ) {
             break;
@@ -222,7 +242,7 @@ pub fn build_context(
             clip_chars(&item.task.title, MAX_SHORT_TEXT_CHARS)
         );
         let label = format!("{} {}", item.planned_for, item.task.title);
-        if !builder.push_source("plan_item", item.id, &label, "/".to_owned(), line) {
+        if !builder.push_source("plan_item", item.id, &label, "/".to_owned(), None, line) {
             break;
         }
     }
@@ -251,6 +271,7 @@ pub fn build_context(
             entry.id,
             &label,
             format!("/archives/{date}"),
+            None,
             line,
         ) {
             break;
@@ -268,10 +289,14 @@ pub fn build_context(
             .then_with(|| left.id.cmp(&right.id))
     });
     for document in docs.into_iter().take(MAX_KB_DOCS) {
+        let version = document.current_version;
         let line = format!(
-            "kb_document id={} title=\"{}\" content=\"{}\"",
+            "kb_document id={} title=\"{}\" version={} content=\"{}\"",
             document.id,
             clip_chars(&document.title, MAX_SHORT_TEXT_CHARS),
+            version
+                .map(|value| format!("v{value}"))
+                .unwrap_or_else(|| "unknown".to_owned()),
             clip_chars(&document.content_md, MAX_KB_CONTENT_CHARS)
         );
         if !builder.push_source(
@@ -279,6 +304,82 @@ pub fn build_context(
             document.id,
             &document.title,
             format!("/projects/{}/kb/documents/{}", project.id, document.id),
+            version,
+            line,
+        ) {
+            break;
+        }
+    }
+
+    let mut reports: Vec<_> = extras.reports.iter().collect();
+    reports.sort_by(|left, right| {
+        right
+            .created_at
+            .cmp(&left.created_at)
+            .then_with(|| left.id.cmp(&right.id))
+    });
+    for report in reports.into_iter().take(MAX_REPORTS) {
+        let line = format!(
+            "analysis_report id={} title=\"{}\" type={} period={}..{} content=\"{}\"",
+            report.id,
+            clip_chars(&report.title, MAX_SHORT_TEXT_CHARS),
+            report.report_type,
+            report.period_start,
+            report.period_end,
+            clip_chars(&report.content_md, MAX_KB_CONTENT_CHARS)
+        );
+        if !builder.push_source(
+            "analysis_report",
+            report.id,
+            &report.title,
+            format!("/projects/{}/reports", project.id),
+            None,
+            line,
+        ) {
+            break;
+        }
+    }
+
+    for attachment in extras.attachments.iter().take(MAX_ATTACHMENTS) {
+        let Some(text) = attachment.extracted_text.as_deref() else {
+            continue;
+        };
+        if text.trim().is_empty() {
+            continue;
+        }
+        let line = format!(
+            "attachment id={} fileName=\"{}\" extractedText=\"{}\"",
+            attachment.id,
+            clip_chars(&attachment.file_name, MAX_SHORT_TEXT_CHARS),
+            clip_chars(text, MAX_KB_CONTENT_CHARS)
+        );
+        if !builder.push_source(
+            "attachment",
+            attachment.id,
+            &attachment.file_name,
+            format!("/projects/{}/kb", project.id),
+            None,
+            line,
+        ) {
+            break;
+        }
+    }
+
+    for entry in extras.shared_entries.iter().take(MAX_SHARED_ENTRIES) {
+        let line = format!(
+            "shared_record id={} sourceProject=\"{}\" date={} minutes={} content=\"{}\"",
+            entry.entry_id,
+            clip_chars(&entry.source_project_name, MAX_SHORT_TEXT_CHARS),
+            entry.learned_on,
+            entry.minutes,
+            clip_chars(&entry.content, MAX_SHORT_TEXT_CHARS)
+        );
+        if !builder.push_source(
+            "shared_record",
+            entry.entry_id,
+            &entry.source_project_name,
+            format!("/projects/{}", project.id),
+            None,
             line,
         ) {
             break;
@@ -337,11 +438,15 @@ mod tests {
         let now = Utc::now();
         let document = KbDocument {
             id: Uuid::now_v7(),
-            project_id: detail.project.id,
+            project_id: Some(detail.project.id),
             folder_id: None,
             title: "联系方式".to_owned(),
             content_md: "请联系 13812345678".to_owned(),
             ai_excluded: false,
+            scope: "project".to_owned(),
+            draft_revision: 1,
+            current_version_id: None,
+            current_version: Some(1),
             created_at: now,
             updated_at: now,
         };
@@ -351,12 +456,15 @@ mod tests {
             &[],
             &[],
             std::slice::from_ref(&document),
+            &ContextExtras::default(),
             NaiveDate::from_ymd_opt(2026, 12, 17).unwrap(),
         );
 
         assert_eq!(context.sources.len(), 2);
         assert_eq!(context.sources[0].index, 1);
         assert_eq!(context.sources[1].kind, "kb_document");
+        assert_eq!(context.sources[1].version, Some(1));
+        assert!(context.prompt.contains("version=v1"));
         assert!(!context.prompt.contains("13812345678"));
         assert!(context.prompt.contains("[REDACTED]"));
         assert!(context.redactions.contains(&"phone_number"));
@@ -388,21 +496,29 @@ mod tests {
         };
         let visible_document = KbDocument {
             id: Uuid::now_v7(),
-            project_id,
+            project_id: Some(project_id),
             folder_id: None,
             title: "可见文档".to_owned(),
             content_md: "可见文档正文".to_owned(),
             ai_excluded: false,
+            scope: "project".to_owned(),
+            draft_revision: 1,
+            current_version_id: None,
+            current_version: Some(1),
             created_at: now,
             updated_at: now,
         };
         let hidden_document = KbDocument {
             id: Uuid::now_v7(),
-            project_id,
+            project_id: Some(project_id),
             folder_id: None,
             title: "隐藏文档".to_owned(),
             content_md: "隐藏文档正文".to_owned(),
             ai_excluded: true,
+            scope: "project".to_owned(),
+            draft_revision: 1,
+            current_version_id: None,
+            current_version: Some(1),
             created_at: now,
             updated_at: now,
         };
@@ -412,6 +528,7 @@ mod tests {
             &[],
             &[(today, visible_entry), (today, hidden_entry)],
             &[visible_document, hidden_document],
+            &ContextExtras::default(),
             today,
         );
 

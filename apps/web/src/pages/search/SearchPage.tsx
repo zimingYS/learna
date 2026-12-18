@@ -29,6 +29,8 @@ const ENTITY_TYPES: Array<{ value: SearchEntityType; label: string }> = [
   { value: "task", label: "任务" },
   { value: "record_entry", label: "记录" },
   { value: "kb_document", label: "知识库文档" },
+  { value: "analysis_report", label: "分析报告" },
+  { value: "attachment", label: "附件" },
 ];
 
 const ENTITY_LABELS: Record<SearchEntityType, string> = {
@@ -38,6 +40,8 @@ const ENTITY_LABELS: Record<SearchEntityType, string> = {
   task: "任务",
   record_entry: "记录",
   kb_document: "知识库文档",
+  analysis_report: "分析报告",
+  attachment: "附件",
 };
 
 const ENTITY_BADGE_CLASSES: Record<SearchEntityType, string> = {
@@ -47,6 +51,8 @@ const ENTITY_BADGE_CLASSES: Record<SearchEntityType, string> = {
   task: "bg-amber-100 text-amber-800",
   record_entry: "bg-rose-100 text-rose-800",
   kb_document: "bg-slate-100 text-slate-700",
+  analysis_report: "bg-indigo-100 text-indigo-800",
+  attachment: "bg-teal-100 text-teal-800",
 };
 
 interface AppliedSearch {
@@ -60,7 +66,11 @@ function resultPath(item: SearchResultItem): string {
   if (item.entityType === "project") {
     return `/projects/${item.id}`;
   }
+  if (item.entityType === "attachment") {
+    return "/attachments";
+  }
   if (item.entityType === "kb_document") {
+    if (!item.projectId) return `/knowledge/documents/${item.id}`;
     return `/projects/${item.projectId}/kb/documents/${item.id}`;
   }
   return `/projects/${item.projectId}`;

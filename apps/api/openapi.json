@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Learna API",
-    "version": "0.4.0",
-    "description": "Learna V0.4 REST API 契约（学习效果与学习科学：知识点与掌握度证据、题库与卡片、FSRS-4.5 复习队列与设置、错题本、导入导出，以及目标/计划/统计/报告/AI 联动）。V0.4 新增接口的响应模型当前以通用对象占位，后续补齐字段级 schema。"
+    "version": "0.5.0",
+    "description": "Learna V0.5 REST API 契约（知识体系与内容管理：公共/项目知识库、不可变版本与引用批注、统一附件与提取文本、档案共享/复制/ZIP 导出、搜索与 AI 上下文扩展）。V0.5 新增接口的响应模型目前以通用对象占位，字段级契约见前端领域类型与 Rust 模型。"
   },
   "servers": [
     {
@@ -91,6 +91,14 @@
     {
       "name": "Practice",
       "description": "题库、卡片、作答、错题本与 FSRS 复习"
+    },
+    {
+      "name": "Attachments",
+      "description": "统一附件库、关联与提取文本"
+    },
+    {
+      "name": "Sharing",
+      "description": "档案共享、批注、显式复制与 ZIP 导出"
     }
   ],
   "paths": {
@@ -1679,6 +1687,15 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "confirm",
+            "in": "query",
+            "required": false,
+            "description": "公共文档被项目引用时必须先读取引用方列表并传 true 确认删除",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -3901,6 +3918,15 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "includeArchived",
+            "in": "query",
+            "required": false,
+            "description": "是否包含归档项目内容（默认排除，结果中始终带 archived 标记）",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -7221,6 +7247,1774 @@
           }
         }
       }
+    },
+    "/kb/public/tree": {
+      "get": {
+        "tags": [
+          "Knowledge Base"
+        ],
+        "operationId": "getPublicKbTree",
+        "summary": "读取公共知识库树",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "公共知识库文件夹与文档",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/kb/public/folders": {
+      "post": {
+        "tags": [
+          "Knowledge Base"
+        ],
+        "operationId": "createPublicFolder",
+        "summary": "在公共知识库创建文件夹",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V05Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "已创建的公共文件夹",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/kb/public/documents": {
+      "post": {
+        "tags": [
+          "Knowledge Base"
+        ],
+        "operationId": "createPublicDocument",
+        "summary": "在公共知识库创建文档草稿",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V05Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "已创建的公共文档",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/kb/recycle": {
+      "get": {
+        "tags": [
+          "Knowledge Base"
+        ],
+        "operationId": "listKbRecycleBin",
+        "summary": "列出知识库回收站文档",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "回收站文档",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/kb/recycle/{document_id}/restore": {
+      "post": {
+        "tags": [
+          "Knowledge Base"
+        ],
+        "operationId": "restoreKbDocument",
+        "summary": "从回收站恢复文档",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已恢复文档",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/kb/recycle/{document_id}": {
+      "delete": {
+        "tags": [
+          "Knowledge Base"
+        ],
+        "operationId": "purgeKbDocument",
+        "summary": "彻底删除回收站中的文档",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "已彻底删除"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/kb/references": {
+      "post": {
+        "tags": [
+          "Knowledge Base"
+        ],
+        "operationId": "addKbReference",
+        "summary": "把公共文档引用到项目知识库",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V05Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "引用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/kb/references/{document_id}": {
+      "delete": {
+        "tags": [
+          "Knowledge Base"
+        ],
+        "operationId": "removeKbReference",
+        "summary": "移除项目对公共文档的引用",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "已移除引用"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/kb/documents/{document_id}/annotations": {
+      "get": {
+        "tags": [
+          "Knowledge Base"
+        ],
+        "operationId": "listKbAnnotations",
+        "summary": "列出项目内对公共文档的批注",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "批注列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Knowledge Base"
+        ],
+        "operationId": "createKbAnnotation",
+        "summary": "为引用的公共文档添加项目批注",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V05Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "批注",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/kb/annotations/{annotation_id}": {
+      "patch": {
+        "tags": [
+          "Knowledge Base"
+        ],
+        "operationId": "updateKbAnnotation",
+        "summary": "修改公共文档批注",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "annotation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V05Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "批注",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Knowledge Base"
+        ],
+        "operationId": "deleteKbAnnotation",
+        "summary": "删除公共文档批注",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "annotation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "已删除批注"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/kb/documents/{document_id}/references": {
+      "get": {
+        "tags": [
+          "Knowledge Base"
+        ],
+        "operationId": "listKbDocumentReferences",
+        "summary": "列出引用该公共文档的项目（删除前确认）",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "引用方项目列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/kb/documents/{document_id}/versions": {
+      "get": {
+        "tags": [
+          "Knowledge Base"
+        ],
+        "operationId": "listKbDocumentVersions",
+        "summary": "读取文档不可变版本列表",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "版本列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/kb/documents/{document_id}/publish": {
+      "post": {
+        "tags": [
+          "Knowledge Base"
+        ],
+        "operationId": "publishKbDocument",
+        "summary": "发布草稿并生成新版本（并发检查 expectedVersion）",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V05Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "新版本",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/kb/documents/{document_id}/versions/restore": {
+      "post": {
+        "tags": [
+          "Knowledge Base"
+        ],
+        "operationId": "restoreKbDocumentVersion",
+        "summary": "以旧版本内容生成新版本",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V05Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "新版本",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/kb/documents/{document_id}/make-public": {
+      "post": {
+        "tags": [
+          "Knowledge Base"
+        ],
+        "operationId": "makeKbDocumentPublic",
+        "summary": "把项目私有文档显式转为公共文档并保留项目引用",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已转为公共文档",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/attachments": {
+      "get": {
+        "tags": [
+          "Attachments"
+        ],
+        "operationId": "listAttachments",
+        "summary": "按项目或关联实体列出附件",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "query",
+            "required": false,
+            "description": "按项目筛选",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityType",
+            "in": "query",
+            "required": false,
+            "description": "按关联实体类型筛选",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityId",
+            "in": "query",
+            "required": false,
+            "description": "按关联实体 ID 筛选",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "附件列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Attachments"
+        ],
+        "operationId": "uploadAttachment",
+        "summary": "上传附件（JSON Base64，原始字节不可变，按 sha256 去重）",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V05Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "附件元数据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/attachments/{attachment_id}": {
+      "get": {
+        "tags": [
+          "Attachments"
+        ],
+        "operationId": "getAttachment",
+        "summary": "获取附件元数据",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "attachment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "附件元数据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Attachments"
+        ],
+        "operationId": "deleteAttachment",
+        "summary": "删除附件",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "attachment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "已删除"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/attachments/{attachment_id}/download": {
+      "get": {
+        "tags": [
+          "Attachments"
+        ],
+        "operationId": "downloadAttachment",
+        "summary": "下载附件原始字节（仅所有者）",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "attachment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "二进制附件内容"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/attachments/{attachment_id}/text": {
+      "get": {
+        "tags": [
+          "Attachments"
+        ],
+        "operationId": "getAttachmentText",
+        "summary": "读取提取文本与提取状态",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "attachment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "提取文本",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Attachments"
+        ],
+        "operationId": "setAttachmentText",
+        "summary": "人工补充/替换提取文本",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "attachment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V05Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "提取文本",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/attachments/{attachment_id}/links": {
+      "post": {
+        "tags": [
+          "Attachments"
+        ],
+        "operationId": "linkAttachment",
+        "summary": "把附件关联到项目/任务/记录条目/文档版本/会话",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "attachment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V05Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "附件关联",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/archive-shares": {
+      "post": {
+        "tags": [
+          "Sharing"
+        ],
+        "operationId": "createArchiveShare",
+        "summary": "创建同账户档案共享（最小单位为记录条目）",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V05Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "共享",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/archive-shares": {
+      "get": {
+        "tags": [
+          "Sharing"
+        ],
+        "operationId": "listArchiveShares",
+        "summary": "列出项目的档案共享",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "includeRevoked",
+            "in": "query",
+            "required": false,
+            "description": "是否包含已撤销共享",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "共享列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/archive-shares/{share_id}": {
+      "delete": {
+        "tags": [
+          "Sharing"
+        ],
+        "operationId": "revokeArchiveShare",
+        "summary": "撤销档案共享",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "share_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "已撤销"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/archive-shares/{share_id}/annotations": {
+      "post": {
+        "tags": [
+          "Sharing"
+        ],
+        "operationId": "createArchiveAnnotation",
+        "summary": "为目标项目的共享条目添加批注",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "share_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V05Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "批注",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/shared-entries": {
+      "get": {
+        "tags": [
+          "Sharing"
+        ],
+        "operationId": "listSharedEntries",
+        "summary": "读取目标项目可见的共享条目（含批注）",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "共享条目列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/archive-annotations": {
+      "get": {
+        "tags": [
+          "Sharing"
+        ],
+        "operationId": "listArchiveAnnotations",
+        "summary": "列出目标项目的档案批注",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "entryId",
+            "in": "query",
+            "required": false,
+            "description": "按共享条目筛选",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "批注列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/archive-annotations/{annotation_id}": {
+      "delete": {
+        "tags": [
+          "Sharing"
+        ],
+        "operationId": "deleteArchiveAnnotation",
+        "summary": "删除目标项目档案批注",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "annotation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "已删除批注"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/archive-copies": {
+      "post": {
+        "tags": [
+          "Sharing"
+        ],
+        "operationId": "copySharedEntry",
+        "summary": "显式复制共享条目到目标项目学习日",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V05Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "复制结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/exports": {
+      "get": {
+        "tags": [
+          "Sharing"
+        ],
+        "operationId": "listExports",
+        "summary": "列出档案导出任务",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "导出列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Sharing"
+        ],
+        "operationId": "createExport",
+        "summary": "创建手动 ZIP 归档导出",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V05Object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "导出任务",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V05Object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/exports/{export_id}": {
+      "delete": {
+        "tags": [
+          "Sharing"
+        ],
+        "operationId": "deleteExport",
+        "summary": "删除导出任务与临时文件",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "export_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "已删除"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/exports/{export_id}/download": {
+      "get": {
+        "tags": [
+          "Sharing"
+        ],
+        "operationId": "downloadExport",
+        "summary": "下载 ZIP 导出（24 小时内有效）",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "export_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ZIP 归档文件"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8819,6 +10613,7 @@
           "projectId",
           "parentId",
           "name",
+          "scope",
           "createdAt",
           "updatedAt"
         ],
@@ -8828,7 +10623,10 @@
             "format": "uuid"
           },
           "projectId": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "parentId": {
@@ -8840,6 +10638,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "public",
+              "project"
+            ]
           },
           "createdAt": {
             "type": "string",
@@ -8859,6 +10664,8 @@
           "folderId",
           "title",
           "aiExcluded",
+          "scope",
+          "currentVersion",
           "createdAt",
           "updatedAt"
         ],
@@ -8868,7 +10675,10 @@
             "format": "uuid"
           },
           "projectId": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "folderId": {
@@ -8883,6 +10693,19 @@
           },
           "aiExcluded": {
             "type": "boolean"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "public",
+              "project"
+            ]
+          },
+          "currentVersion": {
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "createdAt": {
             "type": "string",
@@ -8903,6 +10726,10 @@
           "title",
           "aiExcluded",
           "contentMd",
+          "scope",
+          "draftRevision",
+          "currentVersionId",
+          "currentVersion",
           "createdAt",
           "updatedAt"
         ],
@@ -8912,7 +10739,10 @@
             "format": "uuid"
           },
           "projectId": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "folderId": {
@@ -8931,6 +10761,29 @@
           "contentMd": {
             "type": "string"
           },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "public",
+              "project"
+            ]
+          },
+          "draftRevision": {
+            "type": "integer"
+          },
+          "currentVersionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "currentVersion": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -8945,7 +10798,8 @@
         "type": "object",
         "required": [
           "folders",
-          "documents"
+          "documents",
+          "references"
         ],
         "properties": {
           "folders": {
@@ -8958,6 +10812,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/KbDocumentSummary"
+            }
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V05Object"
             }
           }
         }
@@ -9099,7 +10959,10 @@
           "task",
           "plan_item",
           "record_entry",
-          "kb_document"
+          "kb_document",
+          "analysis_report",
+          "attachment",
+          "shared_record"
         ]
       },
       "Citation": {
@@ -9128,6 +10991,13 @@
           },
           "href": {
             "type": "string"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
           }
         }
       },
@@ -9146,7 +11016,10 @@
             "format": "uuid"
           },
           "projectId": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "title": {
@@ -10702,7 +12575,9 @@
           "goal",
           "task",
           "record_entry",
-          "kb_document"
+          "kb_document",
+          "analysis_report",
+          "attachment"
         ]
       },
       "TagScope": {
@@ -10921,6 +12796,7 @@
           "projectName",
           "title",
           "snippet",
+          "archived",
           "updatedAt"
         ],
         "properties": {
@@ -10932,17 +12808,26 @@
             "format": "uuid"
           },
           "projectId": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "projectName": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "title": {
             "type": "string"
           },
           "snippet": {
             "type": "string"
+          },
+          "archived": {
+            "type": "boolean"
           },
           "updatedAt": {
             "type": "string",
@@ -11060,6 +12945,137 @@
               "number",
               "null"
             ]
+          }
+        }
+      },
+      "V05Object": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "KbDocumentVersion": {
+        "type": "object",
+        "required": [
+          "id",
+          "documentId",
+          "version",
+          "contentMd",
+          "attachmentId",
+          "isCurrent",
+          "changeNote",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "contentMd": {
+            "type": "string"
+          },
+          "attachmentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "isCurrent": {
+            "type": "boolean"
+          },
+          "changeNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "V05KbAnnotation": {
+        "type": "object",
+        "required": [
+          "id",
+          "projectId",
+          "documentId",
+          "body",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "body": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "V05KbDocumentRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "projectId",
+          "documentId",
+          "title",
+          "currentVersion",
+          "updatedAt",
+          "sourceAvailable"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "currentVersion": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sourceAvailable": {
+            "type": "boolean"
           }
         }
       }

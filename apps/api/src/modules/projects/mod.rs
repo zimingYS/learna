@@ -17,8 +17,8 @@ pub use model::{
     ProjectRef, SplitTaskResponse, Stage, Task,
 };
 pub use service::{
-    complete_goal, complete_task_in_tx, fetch_project_ref, fetch_task, get_project_detail,
-    list_goal_overviews, list_projects, reopen_goal,
+    complete_goal, complete_task_in_tx, ensure_project_writable, fetch_project_ref, fetch_task,
+    get_project_detail, list_goal_overviews, list_projects, reopen_goal,
 };
 
 // Narrow transaction helpers for modules that must materialize a project

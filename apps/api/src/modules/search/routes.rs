@@ -20,6 +20,7 @@ struct SearchQuery {
     types: Option<String>,
     project_id: Option<String>,
     tag_id: Option<String>,
+    include_archived: Option<bool>,
 }
 
 pub fn router() -> Router<AppState> {
@@ -41,6 +42,7 @@ async fn search(
         query.types.as_deref(),
         project_id,
         tag_id,
+        query.include_archived.unwrap_or(false),
     )
     .await
     .map_err(|error| error.into_api_error(request_id.as_str()))?;

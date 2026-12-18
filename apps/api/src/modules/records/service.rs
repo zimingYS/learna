@@ -184,12 +184,8 @@ async fn ensure_projects_owned(
 ) -> Result<(), ServiceError> {
     let mut checked = HashSet::new();
     for entry in entries {
-        if checked.insert(entry.project_id)
-            && projects::fetch_project_ref(pool, user_id, entry.project_id)
-                .await?
-                .is_none()
-        {
-            return Err(ServiceError::NotFound);
+        if checked.insert(entry.project_id) {
+            projects::ensure_project_writable(pool, user_id, entry.project_id).await?;
         }
     }
     Ok(())
@@ -250,6 +246,8 @@ async fn load_record(
             content: entry.content,
             minutes: entry.minutes,
             ai_excluded: entry.ai_excluded,
+            copied_from_entry_id: entry.copied_from_entry_id,
+            copied_from_project_id: entry.copied_from_project_id,
         });
     }
 
@@ -308,6 +306,8 @@ pub async fn create_record(
             &entry.content,
             entry.minutes,
             entry.ai_excluded,
+            None,
+            None,
             now,
         )
         .await?;
@@ -357,6 +357,33 @@ pub async fn update_record(
         return Err(ServiceError::NotFound);
     }
 
+    let existing_entries =
+        repo::list_record_entries_tx(&mut transaction, user_id, record_id).await?;
+    let existing_by_project: HashMap<Uuid, Uuid> = existing_entries
+        .iter()
+        .map(|entry| (entry.project_id, entry.id))
+        .collect();
+    let new_projects: HashSet<Uuid> = prepared
+        .entries
+        .iter()
+        .map(|entry| entry.project_id)
+        .collect();
+    let mut affected: Vec<Uuid> = existing_entries
+        .iter()
+        .filter(|entry| !new_projects.contains(&entry.project_id))
+        .map(|entry| entry.id)
+        .collect();
+    for entry in &prepared.entries {
+        if entry.ai_excluded
+            && let Some(existing_id) = existing_by_project.get(&entry.project_id)
+        {
+            affected.push(*existing_id);
+        }
+    }
+    affected.sort();
+    affected.dedup();
+    repo::revoke_shares_for_entries_tx(&mut transaction, &affected, now).await?;
+
     let revision_no = repo::next_revision_no_tx(&mut transaction, record_id).await?;
     repo::insert_revision_tx(
         &mut transaction,
@@ -369,20 +396,39 @@ pub async fn update_record(
         now,
     )
     .await?;
-    repo::delete_entries_tx(&mut transaction, record_id).await?;
+
+    for entry in &existing_entries {
+        if !new_projects.contains(&entry.project_id) {
+            repo::delete_entry_tx(&mut transaction, entry.id).await?;
+        }
+    }
 
     for entry in &prepared.entries {
-        repo::insert_entry_tx(
-            &mut transaction,
-            entry.id,
-            record_id,
-            entry.project_id,
-            &entry.content,
-            entry.minutes,
-            entry.ai_excluded,
-            now,
-        )
-        .await?;
+        if let Some(existing_id) = existing_by_project.get(&entry.project_id) {
+            repo::update_entry_tx(
+                &mut transaction,
+                *existing_id,
+                &entry.content,
+                entry.minutes,
+                entry.ai_excluded,
+                now,
+            )
+            .await?;
+        } else {
+            repo::insert_entry_tx(
+                &mut transaction,
+                entry.id,
+                record_id,
+                entry.project_id,
+                &entry.content,
+                entry.minutes,
+                entry.ai_excluded,
+                None,
+                None,
+                now,
+            )
+            .await?;
+        }
     }
 
     let updated = repo::update_record_tx(
@@ -516,6 +562,8 @@ pub async fn create_focus_record_tx(
         &entry.content,
         minutes,
         entry.ai_excluded,
+        None,
+        None,
         now,
     )
     .await?;
@@ -531,6 +579,83 @@ pub async fn create_focus_record_tx(
     )
     .await?;
     Ok(record_id)
+}
+
+/// Copy a shared entry into a project as a new record on an explicit study day.
+#[allow(clippy::too_many_arguments)]
+pub async fn create_copied_record(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    learned_on: NaiveDate,
+    content: &str,
+    minutes: i32,
+    copied_from_entry_id: Uuid,
+    copied_from_project_id: Uuid,
+) -> Result<Record, ServiceError> {
+    projects::ensure_project_writable(pool, user_id, project_id).await?;
+    let content = content.trim().to_owned();
+    if content.is_empty() {
+        return Err(ServiceError::validation("content", "内容不能为空"));
+    }
+    if minutes <= 0 {
+        return Err(ServiceError::validation(
+            "minutes",
+            "minutes 必须是大于 0 的整数",
+        ));
+    }
+    let now = Utc::now();
+    let record_id = new_id();
+    let entry_id = new_id();
+    let entry = PreparedEntry {
+        id: entry_id,
+        project_id,
+        content: content.clone(),
+        minutes,
+        ai_excluded: false,
+    };
+    let snapshot = revision_snapshot(minutes, std::slice::from_ref(&entry));
+
+    let mut transaction = pool.begin().await?;
+    let archive_id =
+        repo::ensure_archive_tx(&mut transaction, user_id, new_id(), learned_on, now).await?;
+    repo::insert_record_tx(
+        &mut transaction,
+        user_id,
+        record_id,
+        archive_id,
+        minutes,
+        "manual",
+        now,
+        now,
+    )
+    .await?;
+    repo::insert_entry_tx(
+        &mut transaction,
+        entry_id,
+        record_id,
+        project_id,
+        &content,
+        minutes,
+        false,
+        Some(copied_from_entry_id),
+        Some(copied_from_project_id),
+        now,
+    )
+    .await?;
+    repo::insert_revision_tx(
+        &mut transaction,
+        new_id(),
+        record_id,
+        1,
+        "created",
+        &snapshot,
+        user_id,
+        now,
+    )
+    .await?;
+    transaction.commit().await?;
+    load_record(pool, user_id, record_id).await
 }
 
 #[cfg(test)]

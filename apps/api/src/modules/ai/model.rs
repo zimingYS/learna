@@ -13,6 +13,9 @@ pub struct Citation {
     pub id: Uuid,
     pub label: String,
     pub href: String,
+    /// Published KB document version this citation points at, when applicable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]

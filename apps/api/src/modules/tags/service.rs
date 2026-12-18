@@ -17,13 +17,15 @@ pub const MAX_TAGS_PER_ACCOUNT: i64 = 500;
 pub const MAX_TAG_CATEGORIES_PER_ACCOUNT: i64 = 100;
 pub const MAX_TAGS_PER_ENTITY: i64 = 20;
 
-const ENTITY_TYPES: [&str; 6] = [
+const ENTITY_TYPES: [&str; 8] = [
     "project",
     "stage",
     "goal",
     "task",
     "record_entry",
     "kb_document",
+    "analysis_report",
+    "attachment",
 ];
 
 pub async fn list_categories(
@@ -296,7 +298,7 @@ pub async fn attach_tag(
         .await?
         .ok_or(ServiceError::NotFound)?;
     if let Some(tag_project_id) = tag.project_id
-        && tag_project_id != entity_project_id
+        && entity_project_id != Some(tag_project_id)
     {
         return Err(ServiceError::conflict(
             "tag_scope_mismatch",
@@ -371,7 +373,7 @@ fn validate_entity_type(raw: &str) -> Result<&'static str, ServiceError> {
         .ok_or_else(|| {
             ServiceError::validation(
                 "entityType",
-                "实体类型必须为 project、stage、goal、task、record_entry 或 kb_document",
+                "实体类型必须为 project、stage、goal、task、record_entry、kb_document、analysis_report 或 attachment",
             )
         })
 }
@@ -405,7 +407,7 @@ async fn require_entity(
     user_id: Uuid,
     entity_type: &str,
     entity_id: Uuid,
-) -> Result<Uuid, ServiceError> {
+) -> Result<Option<Uuid>, ServiceError> {
     repo::resolve_entity_project(pool, user_id, entity_type, entity_id)
         .await?
         .ok_or(ServiceError::NotFound)

@@ -72,6 +72,39 @@ export async function apiRequest<T>(
   return (await response.json()) as T;
 }
 
+/** Download a binary endpoint through the same authentication/error handling path as JSON APIs. */
+export async function apiDownload(path: string): Promise<{ blob: Blob; fileName: string | null }> {
+  const response = await fetch(`${API_BASE_PATH}${path}`, {
+    method: "GET",
+    headers: { Accept: "*/*" },
+    credentials: "include",
+  });
+
+  if (!response.ok) {
+    const error = await apiErrorFromResponse(response);
+    if (error.status === 401 && error.code === "unauthorized") {
+      unauthorizedHandler?.();
+    }
+    throw error;
+  }
+
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const utf8Match = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+  const plainMatch = /filename="?([^";]+)"?/i.exec(disposition);
+  let fileName: string | null = null;
+  if (utf8Match) {
+    try {
+      fileName = decodeURIComponent(utf8Match[1]);
+    } catch {
+      fileName = utf8Match[1];
+    }
+  } else if (plainMatch) {
+    fileName = plainMatch[1];
+  }
+
+  return { blob: await response.blob(), fileName };
+}
+
 export interface HealthResponse {
   status: "ok";
 }
