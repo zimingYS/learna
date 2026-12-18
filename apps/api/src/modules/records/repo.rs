@@ -22,6 +22,8 @@ pub struct RecordEntryRow {
     pub content: String,
     pub minutes: i32,
     pub ai_excluded: bool,
+    pub copied_from_entry_id: Option<Uuid>,
+    pub copied_from_project_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -105,12 +107,15 @@ pub async fn insert_entry_tx(
     content: &str,
     minutes: i32,
     ai_excluded: bool,
+    copied_from_entry_id: Option<Uuid>,
+    copied_from_project_id: Option<Uuid>,
     now: DateTime<Utc>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO record_entries \
-         (id, session_id, project_id, content, minutes, ai_excluded, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $7)",
+         (id, session_id, project_id, content, minutes, ai_excluded, \
+          copied_from_entry_id, copied_from_project_id, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)",
     )
     .bind(id)
     .bind(session_id)
@@ -118,10 +123,66 @@ pub async fn insert_entry_tx(
     .bind(content)
     .bind(minutes)
     .bind(ai_excluded)
+    .bind(copied_from_entry_id)
+    .bind(copied_from_project_id)
     .bind(now)
     .execute(&mut *connection)
     .await?;
     Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn update_entry_tx(
+    connection: &mut PgConnection,
+    id: Uuid,
+    content: &str,
+    minutes: i32,
+    ai_excluded: bool,
+    updated_at: DateTime<Utc>,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query(
+        "UPDATE record_entries SET content = $2, minutes = $3, ai_excluded = $4, \
+                updated_at = $5 \
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(content)
+    .bind(minutes)
+    .bind(ai_excluded)
+    .bind(updated_at)
+    .execute(&mut *connection)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+pub async fn delete_entry_tx(connection: &mut PgConnection, id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM record_entries WHERE id = $1")
+        .bind(id)
+        .execute(&mut *connection)
+        .await?;
+    Ok(())
+}
+
+/// Revoke every active share containing one of the given source entries.
+pub async fn revoke_shares_for_entries_tx(
+    connection: &mut PgConnection,
+    entry_ids: &[Uuid],
+    now: DateTime<Utc>,
+) -> Result<u64, sqlx::Error> {
+    if entry_ids.is_empty() {
+        return Ok(0);
+    }
+    let result = sqlx::query(
+        "UPDATE archive_shares SET revoked_at = $2, updated_at = $2 \
+         WHERE revoked_at IS NULL AND id IN ( \
+             SELECT share_id FROM archive_share_entries WHERE entry_id = ANY($1) \
+         )",
+    )
+    .bind(entry_ids)
+    .bind(now)
+    .execute(&mut *connection)
+    .await?;
+    Ok(result.rows_affected())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -200,17 +261,6 @@ pub async fn update_record_tx(
     Ok(result.rows_affected() > 0)
 }
 
-pub async fn delete_entries_tx(
-    connection: &mut PgConnection,
-    record_id: Uuid,
-) -> Result<(), sqlx::Error> {
-    sqlx::query("DELETE FROM record_entries WHERE session_id = $1")
-        .bind(record_id)
-        .execute(&mut *connection)
-        .await?;
-    Ok(())
-}
-
 pub async fn find_record(
     pool: &PgPool,
     user_id: Uuid,
@@ -235,7 +285,8 @@ pub async fn list_record_entries(
     record_id: Uuid,
 ) -> Result<Vec<RecordEntryRow>, sqlx::Error> {
     sqlx::query_as::<_, RecordEntryRow>(
-        "SELECT e.id, e.project_id, e.content, e.minutes, e.ai_excluded \
+        "SELECT e.id, e.project_id, e.content, e.minutes, e.ai_excluded, \
+                e.copied_from_entry_id, e.copied_from_project_id \
          FROM record_entries e \
          JOIN record_sessions s ON s.id = e.session_id \
          WHERE e.session_id = $1 AND s.user_id = $2 \
@@ -244,6 +295,25 @@ pub async fn list_record_entries(
     .bind(record_id)
     .bind(user_id)
     .fetch_all(pool)
+    .await
+}
+
+pub async fn list_record_entries_tx(
+    connection: &mut PgConnection,
+    user_id: Uuid,
+    record_id: Uuid,
+) -> Result<Vec<RecordEntryRow>, sqlx::Error> {
+    sqlx::query_as::<_, RecordEntryRow>(
+        "SELECT e.id, e.project_id, e.content, e.minutes, e.ai_excluded, \
+                e.copied_from_entry_id, e.copied_from_project_id \
+         FROM record_entries e \
+         JOIN record_sessions s ON s.id = e.session_id \
+         WHERE e.session_id = $1 AND s.user_id = $2 \
+         ORDER BY e.created_at ASC, e.id ASC",
+    )
+    .bind(record_id)
+    .bind(user_id)
+    .fetch_all(&mut *connection)
     .await
 }
 

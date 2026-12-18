@@ -7,16 +7,19 @@ use super::model::{SearchResponse, SearchResultItem};
 use super::repo;
 
 const MAX_QUERY_CHARS: usize = 100;
-const ENTITY_TYPES: [&str; 6] = [
+const ENTITY_TYPES: [&str; 8] = [
     "project",
     "stage",
     "goal",
     "task",
     "record_entry",
     "kb_document",
+    "analysis_report",
+    "attachment",
 ];
 
-/// Search the current account's projects, stages, goals, tasks, record entries and KB documents.
+/// Search the current account's learning entities and current KB versions.
+#[allow(clippy::too_many_arguments)]
 pub async fn search(
     pool: &PgPool,
     user_id: Uuid,
@@ -24,6 +27,7 @@ pub async fn search(
     types: Option<&str>,
     project_id: Option<Uuid>,
     tag_id: Option<Uuid>,
+    include_archived: bool,
 ) -> Result<SearchResponse, ServiceError> {
     let query = query.unwrap_or("").trim();
     if query.is_empty() {
@@ -38,8 +42,16 @@ pub async fn search(
 
     let types = parse_types(types)?;
     let pattern = format!("%{}%", escape_like(query));
-    let items: Vec<SearchResultItem> =
-        repo::search(pool, user_id, &pattern, project_id, tag_id, types).await?;
+    let items: Vec<SearchResultItem> = repo::search(
+        pool,
+        user_id,
+        &pattern,
+        project_id,
+        tag_id,
+        types,
+        include_archived,
+    )
+    .await?;
 
     Ok(SearchResponse {
         query: query.to_owned(),
@@ -62,7 +74,7 @@ fn parse_types(raw: Option<&str>) -> Result<Option<Vec<String>>, ServiceError> {
         if !ENTITY_TYPES.contains(&value.as_str()) {
             return Err(ServiceError::validation(
                 "types",
-                "实体类型必须为 project、stage、goal、task、record_entry 或 kb_document",
+                "实体类型必须为 project、stage、goal、task、record_entry、kb_document、analysis_report 或 attachment",
             ));
         }
         if !types.contains(&value) {

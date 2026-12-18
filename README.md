@@ -7,12 +7,12 @@
 
 ## 项目状态
 
-- 阶段：V0.4「学习效果与学习科学」**已完成并发布**（2026-12-18，[GitHub Release](https://github.com/zimingYS/learna/releases/tag/v0.4)）：知识点与证据渠道、掌握度算法与 AI 主观复核、题库/卡片/作答/错题本、FSRS 复习与追赶、自评回忆只计 S、掌握度目标与 B3 预授权、计划复习载荷、简报/报告/统计接入。范围、实现与验收见 [V0.4 范围与进度](docs/v0.4/README.md)。
-- 当前基线：V0.4 主路径 + V0.3 隐私/AI 共决 + V0.2 规划与组织 + V0.1 个人学习闭环。
+- 阶段：V0.5「知识体系与内容管理」**已完成并发布**（2026-12-18，[GitHub Release](https://github.com/zimingYS/learna/releases/tag/v0.5)）：公共知识库与项目知识库引用/批注、草稿与不可变版本、统一附件库与提取文本、档案共享/复制/导出、搜索分析报告与附件、AI 上下文带文档版本引用与共享条目。范围、实现与验收见 [V0.5 范围与进度](docs/v0.5/README.md)。
+- 当前基线：V0.5 主路径 + V0.4 学习科学 + V0.3 隐私/AI 共决 + V0.2 规划与组织 + V0.1 个人学习闭环。
 - 技术栈：Rust（Axum + Tokio + SQLx）· PostgreSQL · React + TypeScript + Vite。
-- 当前实现：保留 V0.1–V0.3 全部主路径；V0.4 新增知识点/项目关联、目标知识点与目标等级、掌握度计算与证据复核、题库/卡片/作答/错题本/FSRS 队列、JSON/CSV 导入导出、Today 复习包与设置页复习参数、项目详情掌握度概览与知识点编辑、B3 掌握度目标自动完成。OpenAPI 3.1（0.4.0）与前端生成类型已同步；新增 V0.3/V0.4 端点仍使用通用对象 schema。
-- 验证：66 个后端测试通过（38 单元 + 4 认证 + 1 健康检查 + 4 P2 + 3 P4 + 16 V0.2–V0.4，使用真实 PostgreSQL）；`cargo fmt --check`、`cargo clippy --workspace --all-targets --offline -- -D warnings`、`npm run build` 通过；V0.4 分支与 main 的 CI / Docker Smoke 通过。V0.1 曾有 Chrome E2E 29 项检查通过；V0.3/V0.4 未执行自动化浏览器 E2E。
-- 部署：Docker Compose 完整栈（Nginx + API + PostgreSQL）已构建并验证；现有数据库已应用 0008–0010 迁移，默认 Web 入口 http://127.0.0.1:18080。
+- 当前实现：保留 V0.1–V0.4 全部主路径；V0.5 新增公共/项目知识库、文档版本与发布/恢复、引用与批注、回收站、附件上传/提取/关联、档案共享/批注/复制/ZIP 导出、分析报告与附件搜索、文档版本与共享条目的 AI 上下文。OpenAPI 3.1（0.5.0）与前端生成类型已同步；新增 V0.3–V0.5 端点仍使用通用对象 schema。
+- 验证：71 个后端测试通过（39 单元 + 4 认证 + 1 健康检查 + 4 P2 + 3 P4 + 20 V0.2–V0.5，使用真实 PostgreSQL）；`cargo fmt --check`、`cargo clippy --workspace --all-targets --offline -- -D warnings`、`npm run build` 通过；V0.5 分支与 main 的 CI / Docker Smoke 通过。V0.1 曾有 Chrome E2E 29 项检查通过；V0.3–V0.5 未执行自动化浏览器 E2E。
+- 部署：Docker Compose 完整栈（Nginx + API + PostgreSQL）已构建并验证；现有数据库已应用 0008–0011 迁移，默认 Web 入口 http://127.0.0.1:18080。
 
 ## 工程质量与协作
 
@@ -109,6 +109,8 @@ npm run openapi:types
 - [总体系统设计](docs/design.md)
 - [V0.2 规划与组织：范围、实现与验证](docs/v0.2/README.md)
 - [V0.3 AI 共决与反馈闭环：范围、实现与验证](docs/v0.3/README.md)
+- [V0.4 学习效果与学习科学：范围、实现与验证](docs/v0.4/README.md)
+- [V0.5 知识体系与内容管理：范围、实现与验证](docs/v0.5/README.md)
 - [V0.1 MVP 冻结范围](docs/mvp.md)
 - [版本路线](docs/versions.md)
 - [V0.1 实施设计索引](docs/v0.1/README.md)
@@ -125,14 +127,14 @@ npm run openapi:types
 apps/
   api/    Rust API（模块化单体，Axum + SQLx）
   web/    React + TypeScript + Vite SPA
-docs/     产品设计、版本路线与 V0.1–V0.4 实施设计
+docs/     产品设计、版本路线与 V0.1–V0.5 实施设计
 scripts/  PoC 种子、性能采集、部署冒烟与 OpenAPI 规格生成脚本
 ```
 
 ## 下一步
 
-V0.4「学习效果与学习科学」已完成并发布，范围、实现与验收见 [V0.4](docs/v0.4/README.md)：
+V0.5「知识体系与内容管理」已完成并发布，范围、实现与验收见 [V0.5](docs/v0.5/README.md)：
 
-1. 下一步按 [版本路线](docs/versions.md) 进入 V0.5「知识体系与内容管理」启动前的范围细化与冻结（公共/项目知识库、版本、附件、OCR、共享、回收站）。
-2. 持续补齐 V0.3/V0.4 记录中的增强项：OpenAPI 字段级契约、浏览器 E2E、真实 AI provider 集成验证与成本/速率限制。
+1. 下一步按 [版本路线](docs/versions.md) 进入 V0.6「多端与随处学习」启动前的范围细化与冻结（移动端/桌面端、系统通知、附件格式扩展、离线草稿与同步）。
+2. 持续补齐 V0.3–V0.5 记录中的增强项：OpenAPI 字段级契约、浏览器 E2E、真实 AI provider 集成验证与成本/速率限制、真实 OCR/转写与对象存储。
 3. 保持 PR 工作流；合并后确认 main 的 CI 四项 required checks 与 Docker Smoke 通过。

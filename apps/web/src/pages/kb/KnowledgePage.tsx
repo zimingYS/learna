@@ -4,10 +4,13 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { useAuth } from "../../features/auth/AuthProvider";
 import {
+  addKbReference,
   createDocument,
   createFolder,
   deleteFolder,
   getKbTree,
+  getPublicKbTree,
+  removeKbReference,
   searchKb,
   updateFolder,
   type KbFolder,
@@ -48,11 +51,16 @@ export function KnowledgePage() {
   const [documentFolderId, setDocumentFolderId] = useState<string | null>(null);
   const [folderToDelete, setFolderToDelete] = useState<KbFolder | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [referenceDocumentId, setReferenceDocumentId] = useState("");
 
   const treeQuery = useQuery({
     queryKey: ["kb", "tree", projectId],
     queryFn: () => getKbTree(projectId),
     enabled: Boolean(projectId),
+  });
+  const publicTreeQuery = useQuery({
+    queryKey: ["kb", "publicTree"],
+    queryFn: getPublicKbTree,
   });
 
   const searchResultsQuery = useQuery({
@@ -114,9 +122,25 @@ export function KnowledgePage() {
       navigate(`/projects/${projectId}/kb/documents/${document.id}`);
     },
   });
+  const addReferenceMutation = useMutation({
+    mutationFn: (documentId: string) => addKbReference(projectId, documentId),
+    onSuccess: () => {
+      setReferenceDocumentId("");
+      void invalidateTree();
+    },
+  });
+  const removeReferenceMutation = useMutation({
+    mutationFn: (documentId: string) => removeKbReference(projectId, documentId),
+    onSuccess: () => void invalidateTree(),
+  });
 
   const folders = treeQuery.data?.folders ?? [];
   const documents = treeQuery.data?.documents ?? [];
+  const references = treeQuery.data?.references ?? [];
+  const referencedDocumentIds = new Set(references.map((reference) => reference.documentId));
+  const availablePublicDocuments = (publicTreeQuery.data?.documents ?? []).filter(
+    (document) => !referencedDocumentIds.has(document.id),
+  );
   const selectedFolder = folders.find((folder) => folder.id === selectedFolderId) ?? null;
 
   useEffect(() => {
@@ -189,9 +213,12 @@ export function KnowledgePage() {
       <PageHeader
         eyebrow="项目知识库"
         title="知识库"
-        description="项目私有文档：文件夹、Markdown 笔记与关键词搜索。这里的内容只属于当前项目。"
+        description="项目私有文档与引用的公共文档：文件夹、Markdown 笔记、版本发布与关键词搜索。"
         actions={
           <>
+            <Link to="/knowledge" className={secondaryButtonClass}>
+              公共知识库
+            </Link>
             <Link to={`/projects/${projectId}`} className={secondaryButtonClass}>
               返回项目
             </Link>
@@ -240,6 +267,89 @@ export function KnowledgePage() {
           </aside>
 
           <section className="min-w-0 space-y-4">
+            <div className={`${cardClass} space-y-3`}>
+              <header>
+                <h2 className="text-base font-semibold text-slate-950">引用的公共文档</h2>
+                <p className="mt-1 text-xs leading-5 text-slate-500">
+                  引用不会复制文档；公共文档更新当前版本后，项目内看到的就是最新版本，批注只属于当前项目。
+                </p>
+              </header>
+              {references.length === 0 ? (
+                <p className="text-sm text-slate-600">尚未引用任何公共文档。</p>
+              ) : (
+                <ul className="divide-y divide-slate-100">
+                  {references.map((reference) => (
+                    <li
+                      key={reference.id}
+                      className="flex flex-wrap items-center justify-between gap-2 py-2"
+                    >
+                      <div>
+                        <Link
+                          to={`/projects/${projectId}/kb/documents/${reference.documentId}`}
+                          className="font-medium text-emerald-700 hover:underline"
+                        >
+                          {reference.title}
+                        </Link>
+                        <span className="ml-2 text-xs text-slate-500">
+                          {reference.currentVersion === null
+                            ? "尚未发布版本"
+                            : `v${reference.currentVersion}`}
+                          {reference.sourceAvailable ? "" : " · 原文档不可用"}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="rounded-lg px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                        disabled={removeReferenceMutation.isPending}
+                        onClick={() => removeReferenceMutation.mutate(reference.documentId)}
+                      >
+                        移除引用
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {removeReferenceMutation.error ? (
+                <p role="alert" className="text-xs text-rose-700">
+                  {errorMessage(removeReferenceMutation.error)}
+                </p>
+              ) : null}
+              <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                <label className="sr-only" htmlFor="add-public-reference">
+                  选择要引用的公共文档
+                </label>
+                <select
+                  id="add-public-reference"
+                  className={`${inputClass} sm:max-w-md`}
+                  value={referenceDocumentId}
+                  onChange={(event) => setReferenceDocumentId(event.target.value)}
+                >
+                  <option value="">
+                    {publicTreeQuery.isPending ? "加载公共文档…" : "选择要引用的公共文档"}
+                  </option>
+                  {availablePublicDocuments.map((document) => (
+                    <option key={document.id} value={document.id}>
+                      {document.title}
+                      {document.currentVersion !== null ? ` · v${document.currentVersion}` : " · 仅草稿"}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className={secondaryButtonClass}
+                  disabled={!referenceDocumentId || addReferenceMutation.isPending}
+                  onClick={() => addReferenceMutation.mutate(referenceDocumentId)}
+                >
+                  {addReferenceMutation.isPending ? "引用中…" : "引用"}
+                </button>
+              </div>
+              {addReferenceMutation.error ? (
+                <p role="alert" className="text-xs text-rose-700">
+                  {errorMessage(addReferenceMutation.error)}
+                </p>
+              ) : null}
+            </div>
+
             <form
               onSubmit={handleSearch}
               className={`${cardClass} flex flex-col gap-2 p-4 sm:flex-row sm:items-center`}

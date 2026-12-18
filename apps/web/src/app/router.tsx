@@ -8,7 +8,11 @@ import { ArchivePage } from "../pages/archives/ArchivePage";
 import { LoginPage } from "../pages/auth/LoginPage";
 import { RegisterPage } from "../pages/auth/RegisterPage";
 import { KnowledgeDocumentPage } from "../pages/kb/KnowledgeDocumentPage";
+import { KnowledgeHubPage } from "../pages/kb/KnowledgeHubPage";
 import { KnowledgePage } from "../pages/kb/KnowledgePage";
+import { PublicDocumentPage } from "../pages/kb/PublicDocumentPage";
+import { AttachmentsPage } from "../pages/attachments/AttachmentsPage";
+import { SharingPage } from "../pages/sharing/SharingPage";
 import { MasteryPage } from "../pages/mastery/MasteryPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
 import { PracticePage } from "../pages/practice/PracticePage";
@@ -46,6 +50,10 @@ export const router = createBrowserRouter([
       { path: "projects/:projectId", element: <ProjectDetailPage /> },
       { path: "templates", element: <TemplatesPage /> },
       { path: "search", element: <SearchPage /> },
+      { path: "knowledge", element: <KnowledgeHubPage /> },
+      { path: "knowledge/documents/:documentId", element: <PublicDocumentPage /> },
+      { path: "attachments", element: <AttachmentsPage /> },
+      { path: "sharing", element: <SharingPage /> },
       { path: "projects/:projectId/kb", element: <KnowledgePage /> },
       {
         path: "projects/:projectId/kb/documents/:documentId",

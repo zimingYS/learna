@@ -274,58 +274,84 @@ pub async fn project_exists(
         .await
 }
 
+/// Returns `None` when the entity does not exist, `Some(project_id)` when it
+/// exists (a public KB document or account-level attachment has no project).
 pub async fn resolve_entity_project(
     pool: &PgPool,
     user_id: Uuid,
     entity_type: &str,
     entity_id: Uuid,
-) -> Result<Option<Uuid>, sqlx::Error> {
+) -> Result<Option<Option<Uuid>>, sqlx::Error> {
     match entity_type {
         "project" => {
-            sqlx::query_scalar("SELECT id FROM projects WHERE id = $1 AND user_id = $2")
+            sqlx::query_scalar::<_, Uuid>("SELECT id FROM projects WHERE id = $1 AND user_id = $2")
                 .bind(entity_id)
                 .bind(user_id)
                 .fetch_optional(pool)
                 .await
+                .map(|row| row.map(Some))
         }
-        "stage" => {
-            sqlx::query_scalar("SELECT project_id FROM stages WHERE id = $1 AND user_id = $2")
-                .bind(entity_id)
-                .bind(user_id)
-                .fetch_optional(pool)
-                .await
-        }
-        "goal" => {
-            sqlx::query_scalar("SELECT project_id FROM goals WHERE id = $1 AND user_id = $2")
-                .bind(entity_id)
-                .bind(user_id)
-                .fetch_optional(pool)
-                .await
-        }
-        "task" => {
-            sqlx::query_scalar("SELECT project_id FROM tasks WHERE id = $1 AND user_id = $2")
-                .bind(entity_id)
-                .bind(user_id)
-                .fetch_optional(pool)
-                .await
-        }
-        "record_entry" => {
-            sqlx::query_scalar(
-                "SELECT e.project_id FROM record_entries e \
-                 JOIN record_sessions s ON s.id = e.session_id \
-                 WHERE e.id = $1 AND s.user_id = $2",
+        "stage" => sqlx::query_scalar::<_, Uuid>(
+            "SELECT project_id FROM stages WHERE id = $1 AND user_id = $2",
+        )
+        .bind(entity_id)
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await
+        .map(|row| row.map(Some)),
+        "goal" => sqlx::query_scalar::<_, Uuid>(
+            "SELECT project_id FROM goals WHERE id = $1 AND user_id = $2",
+        )
+        .bind(entity_id)
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await
+        .map(|row| row.map(Some)),
+        "task" => sqlx::query_scalar::<_, Uuid>(
+            "SELECT project_id FROM tasks WHERE id = $1 AND user_id = $2",
+        )
+        .bind(entity_id)
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await
+        .map(|row| row.map(Some)),
+        "record_entry" => sqlx::query_scalar::<_, Uuid>(
+            "SELECT e.project_id FROM record_entries e \
+             JOIN record_sessions s ON s.id = e.session_id \
+             WHERE e.id = $1 AND s.user_id = $2",
+        )
+        .bind(entity_id)
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await
+        .map(|row| row.map(Some)),
+        "kb_document" => {
+            sqlx::query_scalar::<_, Option<Uuid>>(
+                "SELECT project_id FROM kb_documents WHERE id = $1 AND user_id = $2 \
+             AND deleted_at IS NULL",
             )
             .bind(entity_id)
             .bind(user_id)
             .fetch_optional(pool)
             .await
         }
-        "kb_document" => {
-            sqlx::query_scalar("SELECT project_id FROM kb_documents WHERE id = $1 AND user_id = $2")
-                .bind(entity_id)
-                .bind(user_id)
-                .fetch_optional(pool)
-                .await
+        "analysis_report" => sqlx::query_scalar::<_, Uuid>(
+            "SELECT project_id FROM analysis_reports WHERE id = $1 AND user_id = $2",
+        )
+        .bind(entity_id)
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await
+        .map(|row| row.map(Some)),
+        "attachment" => {
+            sqlx::query_scalar::<_, Option<Uuid>>(
+                "SELECT project_id FROM attachments WHERE id = $1 AND user_id = $2 \
+             AND deleted_at IS NULL",
+            )
+            .bind(entity_id)
+            .bind(user_id)
+            .fetch_optional(pool)
+            .await
         }
         _ => Ok(None),
     }

@@ -9,10 +9,11 @@ use uuid::Uuid;
 pub struct SearchResultItem {
     pub entity_type: String,
     pub id: Uuid,
-    pub project_id: Uuid,
-    pub project_name: String,
+    pub project_id: Option<Uuid>,
+    pub project_name: Option<String>,
     pub title: String,
     pub snippet: String,
+    pub archived: bool,
     pub updated_at: DateTime<Utc>,
 }
 

@@ -8,8 +8,8 @@ use tower_http::trace::TraceLayer;
 use crate::config::AppConfig;
 use crate::infra::telemetry::attach_request_id;
 use crate::modules::{
-    accounts, ai, automation, availability, focus, kb, mastery, planning, practice, privacy,
-    projects, records, reports, search, stats, tags, templates,
+    accounts, ai, attachments, automation, availability, focus, kb, mastery, planning, practice,
+    privacy, projects, records, reports, search, sharing, stats, tags, templates,
 };
 
 /// Shared application state passed to route handlers.
@@ -46,6 +46,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(automation::routes::router())
         .merge(reports::routes::router())
         .merge(availability::routes::router())
+        .merge(attachments::routes::router())
         .merge(projects::routes::router())
         .merge(mastery::routes::router())
         .merge(practice::routes::router())
@@ -56,6 +57,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(stats::routes::router())
         .merge(tags::routes::router())
         .merge(search::routes::router())
+        .merge(sharing::routes::router())
         .merge(kb::routes::router())
         .merge(ai::routes::router())
         .layer(axum::middleware::from_fn_with_state(

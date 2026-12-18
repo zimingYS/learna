@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 
 import { useAuth } from "../auth/AuthProvider";
 import { formatDateTime } from "../../shared/lib/date";
@@ -34,6 +34,10 @@ interface DocumentEditorProps {
   onDelete: () => void;
   onCancelDelete: () => void;
   onBack: () => void;
+  eyebrow?: string;
+  backLabel?: string;
+  extra?: ReactNode;
+  deleteMessage?: string;
 }
 
 const labelClass = "block text-sm font-medium text-slate-700";
@@ -49,6 +53,10 @@ export function DocumentEditor({
   onDelete,
   onCancelDelete,
   onBack,
+  eyebrow = "知识库文档",
+  backLabel = "返回知识库",
+  extra = null,
+  deleteMessage,
 }: DocumentEditorProps) {
   const { user } = useAuth();
   const timeZone = user?.timezone ?? "UTC";
@@ -99,11 +107,13 @@ export function DocumentEditor({
   return (
     <form onSubmit={handleSubmit} className="mx-auto max-w-4xl space-y-5">
       <PageHeader
-        eyebrow="知识库文档"
+        eyebrow={eyebrow}
         title={title.trim() || "未命名文档"}
         description={
           <>
             最后更新 {formatDateTime(document.updatedAt, timeZone)} · 文件夹：{selectedFolderLabel}
+            {document.currentVersion !== null ? ` · 已发布 v${document.currentVersion}` : " · 尚未发布版本"}
+            {document.scope === "public" ? " · 公共文档" : ""}
             {aiExcluded ? (
               <span className="ml-2 inline-flex align-middle">
                 <AiExcludedBadge />
@@ -114,7 +124,7 @@ export function DocumentEditor({
         actions={
           <>
             <button type="button" className={secondaryButtonClass} onClick={handleBack}>
-              返回知识库
+              {backLabel}
             </button>
             <button
               type="button"
@@ -148,6 +158,8 @@ export function DocumentEditor({
           projectId={document.projectId}
         />
       </div>
+
+      {extra}
 
       <section className={`${cardClass} space-y-4`}>
         <div>
@@ -237,7 +249,10 @@ export function DocumentEditor({
       <ConfirmDialog
         open={confirmDeleteOpen}
         title="删除文档"
-        message={`确认删除文档“${document.title}”？删除后不可恢复，正文与元数据都会被移除。`}
+        message={
+          deleteMessage ??
+          `确认删除文档“${document.title}”？文档将移入回收站，可在回收站恢复；回收站中彻底删除后才会移除正文与历史版本。`
+        }
         confirmLabel="删除"
         pending={deleting}
         error={deleteError}

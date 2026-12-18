@@ -280,6 +280,28 @@ pub async fn fetch_project_ref(
     Ok(build::build_project_ref(&snapshot, project_id))
 }
 
+/// Reject writes to an archived project. Missing projects return `NotFound`.
+pub async fn ensure_project_writable(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<(), ServiceError> {
+    let status: Option<String> =
+        sqlx::query_scalar("SELECT status FROM projects WHERE id = $1 AND user_id = $2")
+            .bind(project_id)
+            .bind(user_id)
+            .fetch_optional(pool)
+            .await?;
+    match status.as_deref() {
+        None => Err(ServiceError::NotFound),
+        Some("archived") => Err(ServiceError::conflict(
+            "project_archived",
+            "项目已归档，内容为只读；请先取消归档",
+        )),
+        Some(_) => Ok(()),
+    }
+}
+
 pub async fn complete_task_in_tx(
     connection: &mut PgConnection,
     user_id: Uuid,

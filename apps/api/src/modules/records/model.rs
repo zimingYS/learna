@@ -13,6 +13,8 @@ pub struct RecordEntry {
     pub content: String,
     pub minutes: i32,
     pub ai_excluded: bool,
+    pub copied_from_entry_id: Option<Uuid>,
+    pub copied_from_project_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize)]

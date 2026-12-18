@@ -5,6 +5,8 @@ use axum::body::{Body, to_bytes};
 use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::http::{Request, StatusCode};
 use axum::response::Response;
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use chrono::{Duration, NaiveDate};
 use learna_api::app::{AppState, build_app};
 use learna_api::config::{AiProviderConfig, AppConfig};
@@ -3400,4 +3402,657 @@ async fn v04_ai_subjective_review_and_review_load_stats_report_are_consistent() 
     assert!(overview["mastery"]["averageScore"].as_f64().unwrap() > 0.0);
     assert_eq!(overview["review"]["reviewsToday"], 0);
     assert!(overview["review"]["newAvailable"].as_i64().unwrap() >= 1);
+}
+
+#[tokio::test]
+async fn v05_attachments_kb_versions_public_references_and_annotations() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app_with_mock_ai(pool);
+    let session = register(&app, "v05-kb").await;
+    let project = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V05 KB {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+    let other = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V05 KB Other {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let other_id = other["id"].as_str().unwrap().to_owned();
+
+    let text = format!("附件提取内容 {}", Uuid::now_v7());
+    let attachment = expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/attachments",
+            Some(&session),
+            Some(json!({
+                "fileName": "notes.txt",
+                "mimeType": "text/plain",
+                "contentBase64": STANDARD.encode(text.as_bytes()),
+                "projectId": project_id,
+                "privacyLevel": "p1",
+            })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(attachment["extractionStatus"], "success");
+    let attachment_id = attachment["id"].as_str().unwrap().to_owned();
+    let extracted = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/attachments/{attachment_id}/text"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(extracted["extractedText"].as_str().unwrap().contains(&text));
+
+    let document = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_id}/kb/documents"),
+            Some(&session),
+            Some(json!({ "title": "版本测试", "contentMd": "v1 内容" })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(document["currentVersion"], 1);
+    let document_id = document["id"].as_str().unwrap().to_owned();
+
+    let updated = expect_status(
+        send_json(
+            &app,
+            "PATCH",
+            &format!("/api/v1/kb/documents/{document_id}"),
+            Some(&session),
+            Some(json!({ "contentMd": "v2 草稿" })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(updated["contentMd"], "v2 草稿");
+    assert_eq!(updated["currentVersion"], 1);
+
+    let published = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/kb/documents/{document_id}/publish"),
+            Some(&session),
+            Some(json!({
+                "expectedVersion": 1,
+                "changeNote": "v2",
+                "attachmentId": attachment_id,
+            })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(published["version"], 2);
+    assert_eq!(published["attachmentId"], attachment_id);
+
+    expect_error(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/kb/documents/{document_id}/publish"),
+            Some(&session),
+            Some(json!({ "expectedVersion": 1 })),
+        )
+        .await,
+        StatusCode::CONFLICT,
+        "kb_version_conflict",
+    )
+    .await;
+
+    expect_status(
+        send_json(
+            &app,
+            "PATCH",
+            &format!("/api/v1/kb/documents/{document_id}"),
+            Some(&session),
+            Some(json!({ "contentMd": "v3 草稿" })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    let third = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/kb/documents/{document_id}/publish"),
+            Some(&session),
+            Some(json!({ "expectedVersion": 2 })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(third["version"], 3);
+
+    let restored = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/kb/documents/{document_id}/versions/restore"),
+            Some(&session),
+            Some(json!({ "version": 1, "expectedVersion": 3 })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(restored["version"], 4);
+    assert_eq!(restored["contentMd"], "v1 内容");
+
+    let current = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/kb/documents/{document_id}"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(current["currentVersion"], 4);
+    assert_eq!(current["contentMd"], "v1 内容");
+    let versions = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/kb/documents/{document_id}/versions"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(versions["items"].as_array().unwrap().len(), 4);
+
+    let public_doc = expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/kb/public/documents",
+            Some(&session),
+            Some(json!({ "title": "公共文档", "contentMd": "公共正文" })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(public_doc["scope"], "public");
+    assert_eq!(public_doc["projectId"], Value::Null);
+    let public_doc_id = public_doc["id"].as_str().unwrap().to_owned();
+
+    let tree = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{other_id}/kb/references"),
+            Some(&session),
+            Some(json!({ "documentId": public_doc_id })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(
+        tree["references"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|reference| reference["documentId"] == public_doc_id)
+    );
+
+    let annotation = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{other_id}/kb/documents/{public_doc_id}/annotations"),
+            Some(&session),
+            Some(json!({ "body": "重要批注" })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(annotation["body"], "重要批注");
+
+    let annotations = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/projects/{other_id}/kb/documents/{public_doc_id}/annotations"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(annotations["items"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn v05_archive_sharing_copy_export_and_revocation() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app_with_mock_ai(pool);
+    let session = register(&app, "v05-share").await;
+    let source = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V05 Share Source {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let source_id = source["id"].as_str().unwrap().to_owned();
+    let target = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V05 Share Target {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let target_id = target["id"].as_str().unwrap().to_owned();
+
+    let content = format!("共享条目内容 {}", Uuid::now_v7());
+    let record = expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/records",
+            Some(&session),
+            Some(json!({
+                "totalMinutes": 30,
+                "entries": [{
+                    "projectId": source_id,
+                    "content": content,
+                    "minutes": 30,
+                }],
+            })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let entry_id = record["entries"][0]["id"].as_str().unwrap().to_owned();
+
+    let share = expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/archive-shares",
+            Some(&session),
+            Some(json!({
+                "sourceProjectId": source_id,
+                "targetProjectId": target_id,
+                "entryIds": [entry_id],
+                "aiRead": true,
+            })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let share_id = share["id"].as_str().unwrap().to_owned();
+
+    let shared = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/projects/{target_id}/shared-entries"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    let items = shared["items"].as_array().unwrap();
+    assert!(items.iter().any(|item| item["entryId"] == entry_id));
+    let shared_item = items
+        .iter()
+        .find(|item| item["entryId"] == entry_id)
+        .unwrap();
+    assert_eq!(shared_item["content"], content);
+    assert_eq!(shared_item["aiRead"], true);
+
+    let annotation = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/archive-shares/{share_id}/annotations"),
+            Some(&session),
+            Some(json!({ "entryId": entry_id, "body": "重点批注" })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(annotation["body"], "重点批注");
+
+    let shared = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/projects/{target_id}/shared-entries"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(
+        shared["items"][0]["annotations"][0]["body"],
+        Value::from("重点批注")
+    );
+
+    let copied = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{target_id}/archive-copies"),
+            Some(&session),
+            Some(json!({
+                "entryId": entry_id,
+                "learnedOn": session.today.to_string(),
+            })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let copied_record_id = copied["recordId"].as_str().unwrap().to_owned();
+    let copied_record = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/records/{copied_record_id}"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(copied_record["entries"][0]["copiedFromEntryId"], entry_id);
+    assert_eq!(
+        copied_record["entries"][0]["copiedFromProjectId"],
+        source_id
+    );
+
+    let export = expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/exports",
+            Some(&session),
+            Some(json!({ "projectId": source_id })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let export_id = export["id"].as_str().unwrap().to_owned();
+    let download = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/exports/{export_id}/download"),
+        Some(&session),
+        None,
+    )
+    .await;
+    assert_eq!(download.status(), StatusCode::OK);
+    let bytes = to_bytes(download.into_body(), 1_000_000)
+        .await
+        .expect("export download readable");
+    assert!(bytes.starts_with(b"PK\x03\x04"));
+    assert!(String::from_utf8_lossy(&bytes).contains("manifest.json"));
+
+    let response = send_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/archive-shares/{share_id}"),
+        Some(&session),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+    let shared = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/projects/{target_id}/shared-entries"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(shared["items"].as_array().unwrap().is_empty());
+    assert!(
+        shared["unavailable"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["entryId"] == entry_id)
+    );
+}
+
+#[tokio::test]
+async fn v05_search_finds_report_and_attachment() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app_with_mock_ai(pool);
+    let session = register(&app, "v05-search").await;
+    let marker = format!("V05Search{}", Uuid::now_v7().simple());
+    let project = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("{marker} Project") }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+
+    expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/attachments",
+            Some(&session),
+            Some(json!({
+                "fileName": format!("{marker}.txt"),
+                "mimeType": "text/plain",
+                "contentBase64": STANDARD.encode(format!("attachment {marker}").as_bytes()),
+                "projectId": project_id,
+            })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+
+    let report = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_id}/reports"),
+            Some(&session),
+            Some(json!({ "reportType": "weekly" })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert!(report["title"].as_str().unwrap().contains(&marker));
+
+    let search = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/search?q={marker}&types=analysis_report,attachment"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    let entity_types: Vec<&str> = search["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["entityType"].as_str().unwrap())
+        .collect();
+    assert!(entity_types.contains(&"attachment"), "{search}");
+    assert!(entity_types.contains(&"analysis_report"), "{search}");
+    for item in search["items"].as_array().unwrap() {
+        assert_eq!(item["projectId"], project_id);
+        assert_eq!(item["archived"], false);
+    }
+}
+
+#[tokio::test]
+async fn v05_archive_readonly_and_p0_share_rejected() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app_with_mock_ai(pool);
+    let session = register(&app, "v05-privacy").await;
+    let source = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V05 Privacy Source {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let source_id = source["id"].as_str().unwrap().to_owned();
+    let target = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V05 Privacy Target {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let target_id = target["id"].as_str().unwrap().to_owned();
+
+    let record = expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/records",
+            Some(&session),
+            Some(json!({
+                "totalMinutes": 20,
+                "entries": [{
+                    "projectId": source_id,
+                    "content": "P0 私密学习记录",
+                    "minutes": 20,
+                    "aiExcluded": true,
+                }],
+            })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let p0_entry_id = record["entries"][0]["id"].as_str().unwrap().to_owned();
+
+    expect_error(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/archive-shares",
+            Some(&session),
+            Some(json!({
+                "sourceProjectId": source_id,
+                "targetProjectId": target_id,
+                "entryIds": [p0_entry_id],
+                "aiRead": true,
+            })),
+        )
+        .await,
+        StatusCode::BAD_REQUEST,
+        "validation_error",
+    )
+    .await;
+
+    expect_status(
+        send_json(
+            &app,
+            "PATCH",
+            &format!("/api/v1/projects/{source_id}"),
+            Some(&session),
+            Some(json!({ "status": "archived" })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+
+    expect_error(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{source_id}/kb/documents"),
+            Some(&session),
+            Some(json!({ "title": "归档写入", "contentMd": "不应写入" })),
+        )
+        .await,
+        StatusCode::CONFLICT,
+        "project_archived",
+    )
+    .await;
+
+    expect_status(
+        send_json(
+            &app,
+            "PATCH",
+            &format!("/api/v1/projects/{source_id}"),
+            Some(&session),
+            Some(json!({ "status": "active" })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{source_id}/kb/documents"),
+            Some(&session),
+            Some(json!({ "title": "恢复写入", "contentMd": "归档已取消" })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
 }
