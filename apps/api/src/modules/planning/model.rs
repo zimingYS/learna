@@ -35,11 +35,22 @@ pub struct PlanCapacity {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ReviewLoad {
+    pub due: i64,
+    pub overdue: i64,
+    pub new_available: i64,
+    pub total: i64,
+    pub estimated_minutes: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PlanResponse {
     pub date: NaiveDate,
     pub items: Vec<PlanItem>,
     pub capacity: PlanCapacity,
     pub overdue_items: Vec<PlanItem>,
+    pub review_load: ReviewLoad,
 }
 
 #[derive(Debug, Default, Deserialize)]

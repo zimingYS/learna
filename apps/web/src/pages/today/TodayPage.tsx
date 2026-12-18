@@ -380,6 +380,20 @@ export function TodayPage() {
             </div>
           ) : null}
 
+          {planQuery.data?.reviewLoad ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3">
+              <p className="text-sm text-slate-700">
+                今日复习包：到期 {planQuery.data.reviewLoad.due} 张 · 逾期{" "}
+                {planQuery.data.reviewLoad.overdue} 张 · 可学新卡{" "}
+                {planQuery.data.reviewLoad.newAvailable} 张 · 预计{" "}
+                {planQuery.data.reviewLoad.estimatedMinutes} 分钟
+              </p>
+              <Link to="/practice" className="text-sm font-medium text-sky-700 hover:underline">
+                去复习 →
+              </Link>
+            </div>
+          ) : null}
+
           <div className="mt-4 space-y-3">
             {planError ? <Alert>{planError}</Alert> : null}
             {focusError ? <Alert>{focusError}</Alert> : null}

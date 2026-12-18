@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { applyV02 } from "./openapi-v02.mjs";
 import { applyV03 } from "./openapi-v03.mjs";
+import { applyV04 } from "./openapi-v04.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const outputPath = resolve(root, "apps", "api", "openapi.json");
@@ -1385,6 +1386,7 @@ const document = {
 
 applyV02(document);
 applyV03(document);
+applyV04(document);
 
 mkdirSync(dirname(outputPath), { recursive: true });
 writeFileSync(outputPath, `${JSON.stringify(document, null, 2)}\n`, "utf8");

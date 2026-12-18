@@ -7,4 +7,4 @@ mod repo;
 pub mod routes;
 pub mod service;
 
-pub use model::ProjectPeriodStats;
+pub use model::{MasteryOverview, ProjectPeriodStats, ReviewOverview};

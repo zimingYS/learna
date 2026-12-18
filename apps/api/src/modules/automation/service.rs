@@ -494,7 +494,28 @@ async fn create_daily_brief_notifications(
             .bind(date)
             .fetch_one(pool)
             .await?;
-            if planned > 0 || due_goals > 0 || overdue > 0 {
+            let review_due: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM cards WHERE user_id = $1 AND state <> 'new' AND due_date <= $2",
+            )
+            .bind(user_id)
+            .bind(date)
+            .fetch_one(pool)
+            .await?;
+            let review_overdue: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM cards WHERE user_id = $1 AND state <> 'new' AND due_date < $2",
+            )
+            .bind(user_id)
+            .bind(date)
+            .fetch_one(pool)
+            .await?;
+            let review_new: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM cards WHERE user_id = $1 AND state = 'new' AND due_date <= $2",
+            )
+            .bind(user_id)
+            .bind(date)
+            .fetch_one(pool)
+            .await?;
+            if planned > 0 || due_goals > 0 || overdue > 0 || review_due > 0 || review_new > 0 {
                 insert_notification(
                     pool,
                     user_id,
@@ -502,7 +523,7 @@ async fn create_daily_brief_notifications(
                     "daily_brief",
                     "今日简报",
                     &format!(
-                        "今天有 {planned} 个待办计划项、{due_goals} 个目标今天截止；另有 {overdue} 个逾期计划项，请优先处理。"
+                        "今天有 {planned} 个待办计划项、{due_goals} 个目标今天截止；另有 {overdue} 个逾期计划项；复习卡到期 {review_due} 张（逾期 {review_overdue} 张），可学新卡 {review_new} 张。"
                     ),
                     None,
                     None,

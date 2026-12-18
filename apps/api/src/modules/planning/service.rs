@@ -3,6 +3,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::modules::availability;
+use crate::modules::practice;
 use crate::modules::projects::{self, ProjectRef, Task};
 use crate::shared::clock::current_learning_date;
 use crate::shared::error::{ServiceError, is_unique_violation};
@@ -10,7 +11,7 @@ use crate::shared::id::new_id;
 use crate::shared::parse::parse_learning_date;
 
 use super::model::{
-    CreatePlanItemRequest, PlanCapacity, PlanItem, PlanResponse, UpdatePlanItemRequest,
+    CreatePlanItemRequest, PlanCapacity, PlanItem, PlanResponse, ReviewLoad, UpdatePlanItemRequest,
 };
 use super::repo::{self, PlanItemRow};
 
@@ -122,13 +123,23 @@ pub async fn get_plan(
     let configured = available.is_some();
     let available_minutes = i32::from(available.unwrap_or(0));
     let planned_minutes = repo::planned_minutes_for_date(pool, user_id, date).await?;
-    let remaining_minutes = i64::from(available_minutes) - planned_minutes;
+    let (review_due, review_overdue, review_new, review_total) =
+        practice::service::review_load(pool, user_id, timezone, project_id).await?;
+    let review_minutes = review_total;
+    let remaining_minutes = i64::from(available_minutes) - planned_minutes - review_minutes;
     let capacity = PlanCapacity {
         configured,
         available_minutes,
         planned_minutes,
         remaining_minutes,
-        overloaded: configured && planned_minutes > i64::from(available_minutes),
+        overloaded: configured && planned_minutes + review_minutes > i64::from(available_minutes),
+    };
+    let review_load = ReviewLoad {
+        due: review_due,
+        overdue: review_overdue,
+        new_available: review_new,
+        total: review_total,
+        estimated_minutes: review_minutes,
     };
 
     Ok(PlanResponse {
@@ -136,6 +147,7 @@ pub async fn get_plan(
         items,
         capacity,
         overdue_items,
+        review_load,
     })
 }
 

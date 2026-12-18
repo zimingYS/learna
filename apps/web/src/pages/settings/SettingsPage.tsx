@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../features/auth/AuthProvider";
 import { COMMON_TIMEZONES } from "../../features/auth/timezone";
 import { ReminderSection } from "../../features/automation/ReminderSection";
+import { ReviewSettingsSection } from "../../features/practice/ReviewSettingsSection";
 import { AvailabilitySection } from "../../features/availability/AvailabilitySection";
 import { AccountPrivacySection } from "../../features/privacy/AccountPrivacySection";
 import { MemorySection } from "../../features/privacy/MemorySection";
@@ -150,6 +151,8 @@ export function SettingsPage() {
       <AvailabilitySection />
 
       <ReminderSection />
+
+      <ReviewSettingsSection />
 
       <AccountPrivacySection />
 

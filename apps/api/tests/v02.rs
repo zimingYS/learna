@@ -580,8 +580,8 @@ async fn v02_goal_criteria_progress_completion_and_priority() {
     assert!(mastery["progress"]["percent"].is_null());
     assert_eq!(mastery["progress"]["totalCount"], 1);
 
-    // V0.3: mastery/AI-judged goals can only be confirmed by the user and
-    // remain unknown progress (no machine-verifiable achieved flag).
+    // V0.4: a mastery goal without knowledge points or evidence has unknown
+    // progress and cannot be completed until every required point is achieved.
     let response = send_json(
         &app,
         "POST",
@@ -590,18 +590,7 @@ async fn v02_goal_criteria_progress_completion_and_priority() {
         None,
     )
     .await;
-    let completed_mastery = expect_status(response, StatusCode::OK).await;
-    assert!(completed_mastery["goal"]["completedAt"].is_string());
-    assert_eq!(completed_mastery["goal"]["progress"]["achieved"], false);
-    let response = send_json(
-        &app,
-        "POST",
-        &format!("/api/v1/goals/{mastery_id}/reopen"),
-        Some(&session),
-        None,
-    )
-    .await;
-    expect_status(response, StatusCode::OK).await;
+    expect_error(response, StatusCode::CONFLICT, "goal_not_achieved").await;
 
     let detail = project_detail(&app, &session, &project_id).await;
     assert_eq!(detail["subprojects"].as_array().unwrap().len(), 1);
@@ -2858,4 +2847,557 @@ async fn v03_vacation_releases_non_hard_plans_and_blocks_new_planning() {
     )
     .await;
     expect_error(blocked, StatusCode::CONFLICT, "vacation_day").await;
+}
+
+#[tokio::test]
+async fn v04_knowledge_points_mastery_evidence_and_goal_progress() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app(pool);
+    let session = register(&app, "v04mastery").await;
+    let pid = Uuid::now_v7();
+    let project = create_project(
+        &app,
+        &session,
+        json!({
+            "name": format!("V04 mastery {pid}"),
+            "projectType": "skill",
+        }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+    let goal = create_goal(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "Mastery goal", "criterionType": "mastery" }),
+    )
+    .await;
+    let goal_id = goal["id"].as_str().unwrap().to_owned();
+
+    // Without knowledge points or evidence the goal cannot be completed.
+    expect_error(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/goals/{goal_id}/complete"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::CONFLICT,
+        "goal_not_achieved",
+    )
+    .await;
+
+    let kp = expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/knowledge-points",
+            Some(&session),
+            Some(json!({
+                "name": format!("KP {}", Uuid::now_v7()),
+                "description": "V04 test point",
+            })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let kp_id = kp["id"].as_str().unwrap().to_owned();
+
+    let linked = expect_status(
+        send_json(
+            &app,
+            "PUT",
+            &format!("/api/v1/goals/{goal_id}/knowledge-points"),
+            Some(&session),
+            Some(json!({
+                "items": [{ "knowledgePointId": kp_id, "targetLevel": 2, "weight": 1.0 }]
+            })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(linked.as_array().unwrap().len(), 1);
+    assert_eq!(linked[0]["currentLevel"], "未学习");
+
+    let detail = project_detail(&app, &session, &project_id).await;
+    let goal_view = find_by_id(&detail["goals"], &goal_id);
+    assert_eq!(goal_view["progress"]["computableCount"], 1);
+    assert_eq!(goal_view["progress"]["percent"], 0);
+    assert_eq!(goal_view["progress"]["achieved"], false);
+
+    let evidence = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/knowledge-points/{kp_id}/evidence"),
+            Some(&session),
+            Some(json!({
+                "channel": "T",
+                "scorePercent": 100,
+                "quality": 1.0,
+                "objective": true,
+                "source": "manual",
+                "sourceLabel": "V04 test",
+                "occurredOn": session.today.to_string(),
+            })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(evidence["mastery"]["score"], 70.0);
+    assert_eq!(evidence["mastery"]["level"], "熟练");
+    assert_eq!(evidence["mastery"]["fullyMastered"], false);
+
+    let detail = project_detail(&app, &session, &project_id).await;
+    let goal_view = find_by_id(&detail["goals"], &goal_id);
+    assert_eq!(goal_view["progress"]["percent"], 100);
+    assert_eq!(goal_view["progress"]["achieved"], true);
+
+    let completed = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/goals/{goal_id}/complete"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(completed["goal"]["completedAt"].is_string());
+
+    expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/goals/{goal_id}/reopen"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn v04_questions_cards_attempts_fsrs_review_queue_and_import() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app(pool);
+    let session = register(&app, "v04practice").await;
+    let pid = Uuid::now_v7();
+    let project = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V04 practice {pid}") }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+
+    let question = expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/questions",
+            Some(&session),
+            Some(json!({
+                "projectId": project_id,
+                "questionType": "single_choice",
+                "body": "2 + 2 = ?",
+                "options": ["3", "4"],
+                "answer": "4",
+                "explanation": "Basic addition",
+            })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let question_id = question["id"].as_str().unwrap().to_owned();
+
+    let list = expect_status(
+        send_json(&app, "GET", "/api/v1/questions", Some(&session), None).await,
+        StatusCode::OK,
+    )
+    .await;
+    let item = find_by_id(&list["items"], &question_id);
+    assert!(item.get("answer").is_none());
+    assert_eq!(item["hasCard"], false);
+
+    let card = expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/cards",
+            Some(&session),
+            Some(json!({ "questionId": question_id })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let card_id = card["id"].as_str().unwrap().to_owned();
+    assert_eq!(card["state"], "new");
+
+    let queue = expect_status(
+        send_json(&app, "GET", "/api/v1/reviews/queue", Some(&session), None).await,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(
+        queue["newCards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["cardId"] == card_id)
+    );
+
+    let attempt = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/questions/{question_id}/attempts"),
+            Some(&session),
+            Some(json!({ "answer": "4", "durationSeconds": 12 })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(attempt["feedback"]["correct"], true);
+    assert_eq!(attempt["feedback"]["scorePercent"], 100.0);
+    assert_eq!(attempt["feedback"]["answer"], "4");
+    assert_eq!(attempt["card"]["state"], "review");
+    assert_eq!(attempt["card"]["reps"], 1);
+    assert!(attempt["nextDueDate"].as_str().is_some());
+    assert_ne!(attempt["nextDueDate"], session.today.to_string());
+
+    let queue = expect_status(
+        send_json(&app, "GET", "/api/v1/reviews/queue", Some(&session), None).await,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(
+        !queue["due"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["cardId"] == card_id)
+    );
+
+    let wrong_question = expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/questions",
+            Some(&session),
+            Some(json!({
+                "projectId": project_id,
+                "questionType": "true_false",
+                "body": "The sky is green.",
+                "answer": true,
+                "explanation": "It is blue.",
+            })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let wrong_id = wrong_question["id"].as_str().unwrap().to_owned();
+    expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/cards",
+            Some(&session),
+            Some(json!({ "questionId": wrong_id })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let wrong_attempt = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/questions/{wrong_id}/attempts"),
+            Some(&session),
+            Some(json!({ "answer": false })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(wrong_attempt["feedback"]["correct"], false);
+
+    let wrong_list = expect_status(
+        send_json(&app, "GET", "/api/v1/wrong-questions", Some(&session), None).await,
+        StatusCode::OK,
+    )
+    .await;
+    let wrong = wrong_list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["questionId"] == wrong_id.as_str())
+        .expect("wrong question entry");
+    assert_eq!(wrong["status"], "open");
+    assert_eq!(wrong["wrongCount"], 1);
+    let corrected = expect_status(
+        send_json(
+            &app,
+            "PATCH",
+            &format!("/api/v1/wrong-questions/{wrong_id}"),
+            Some(&session),
+            Some(json!({ "status": "corrected", "note": "reviewed" })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(corrected["status"], "corrected");
+
+    let settings = expect_status(
+        send_json(
+            &app,
+            "PUT",
+            "/api/v1/reviews/settings",
+            Some(&session),
+            Some(json!({ "newCardsPerDay": 5, "reviewsPerDay": 50 })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(settings["newCardsPerDay"], 5);
+    assert_eq!(settings["desiredRetention"], 0.9);
+    let project_settings = expect_status(
+        send_json(
+            &app,
+            "PUT",
+            &format!("/api/v1/projects/{project_id}/review-settings"),
+            Some(&session),
+            Some(json!({ "newCardsPerDay": 3 })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(project_settings["effectiveNewCardsPerDay"], 3);
+    assert_eq!(project_settings["effectiveReviewsPerDay"], 50);
+
+    let exported = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/questions/export?format=json&projectId={project_id}"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(exported["schemaVersion"], 1);
+    assert_eq!(exported["format"], "json");
+    let preview = expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/questions/import",
+            Some(&session),
+            Some(json!({
+                "projectId": project_id,
+                "format": "json",
+                "payload": exported["content"],
+                "dryRun": true,
+            })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(preview["total"], 2);
+    assert_eq!(preview["duplicates"], 2);
+    assert_eq!(preview["valid"], 0);
+    assert_eq!(preview["imported"], 0);
+    assert_eq!(preview["dryRun"], true);
+}
+
+#[tokio::test]
+async fn v04_ai_subjective_review_and_review_load_stats_report_are_consistent() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app(pool);
+    let session = register(&app, "v04integration").await;
+    let pid = Uuid::now_v7();
+    let project = create_project(
+        &app,
+        &session,
+        json!({
+            "name": format!("V04 integration {pid}"),
+            "projectType": "skill",
+        }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+    let goal = create_goal(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "AI reviewed mastery", "criterionType": "mastery" }),
+    )
+    .await;
+    let goal_id = goal["id"].as_str().unwrap().to_owned();
+    let kp = expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/knowledge-points",
+            Some(&session),
+            Some(json!({ "name": format!("KP {}", Uuid::now_v7()) })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let kp_id = kp["id"].as_str().unwrap().to_owned();
+    expect_status(
+        send_json(
+            &app,
+            "PUT",
+            &format!("/api/v1/goals/{goal_id}/knowledge-points"),
+            Some(&session),
+            Some(json!({ "items": [{ "knowledgePointId": kp_id, "targetLevel": 2, "weight": 1.0 }] })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+
+    // AI subjective evidence below the 0.70 confidence threshold stays pending and does not move mastery.
+    let pending = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/knowledge-points/{kp_id}/evidence"),
+            Some(&session),
+            Some(json!({
+                "channel": "T",
+                "scorePercent": 80,
+                "quality": 1.0,
+                "source": "ai_subjective",
+                "confidence": 0.5,
+                "occurredOn": session.today.to_string(),
+            })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(pending["evidence"]["status"], "pending_review");
+    assert_eq!(pending["mastery"]["score"], 0.0);
+    let evidence_id = pending["evidence"]["id"].as_str().unwrap().to_owned();
+    let confirmed = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/mastery/evidence/{evidence_id}/confirm"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(confirmed["evidence"]["status"], "valid");
+    assert!((confirmed["mastery"]["score"].as_f64().unwrap() - 56.0).abs() < 0.01);
+
+    let question = expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/questions",
+            Some(&session),
+            Some(json!({
+                "projectId": project_id,
+                "knowledgePointId": kp_id,
+                "questionType": "single_choice",
+                "body": "1 + 1 = ?",
+                "options": ["1", "2"],
+                "answer": "2",
+                "explanation": "Arithmetic.",
+            })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/cards",
+            Some(&session),
+            Some(json!({ "questionId": question["id"] })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+
+    let plan = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/plan?date={}", session.today),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(plan["reviewLoad"]["newAvailable"].as_i64().unwrap() >= 1);
+    assert!(plan["reviewLoad"]["estimatedMinutes"].as_i64().unwrap() >= 1);
+
+    let report = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_id}/reports"),
+            Some(&session),
+            Some(json!({ "reportType": "weekly" })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    assert!(
+        report["contentMd"]
+            .as_str()
+            .unwrap()
+            .contains("掌握度与复习")
+    );
+
+    let overview = expect_status(
+        send_json(&app, "GET", "/api/v1/stats/overview", Some(&session), None).await,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(overview["mastery"]["knowledgePoints"].as_i64().unwrap() >= 1);
+    assert!(overview["mastery"]["averageScore"].as_f64().unwrap() > 0.0);
+    assert_eq!(overview["review"]["reviewsToday"], 0);
+    assert!(overview["review"]["newAvailable"].as_i64().unwrap() >= 1);
 }
