@@ -310,3 +310,13 @@ pub async fn complete_task_in_tx(
 ) -> Result<bool, sqlx::Error> {
     repo::complete_task_in_tx(connection, user_id, task_id, completed_at).await
 }
+
+pub async fn set_task_resume_point_tx(
+    connection: &mut PgConnection,
+    user_id: Uuid,
+    task_id: Uuid,
+    resume_point: &str,
+    updated_at: DateTime<Utc>,
+) -> Result<bool, sqlx::Error> {
+    repo::set_task_resume_point_tx(connection, user_id, task_id, resume_point, updated_at).await
+}

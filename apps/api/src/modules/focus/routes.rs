@@ -21,6 +21,14 @@ pub fn router() -> Router<AppState> {
         .route("/focus-sessions/current", get(current_focus))
         .route("/focus-sessions", post(start_focus))
         .route(
+            "/focus-sessions/{focus_session_id}/pause",
+            post(pause_focus),
+        )
+        .route(
+            "/focus-sessions/{focus_session_id}/resume",
+            post(resume_focus),
+        )
+        .route(
             "/focus-sessions/{focus_session_id}/complete",
             post(complete_focus),
         )
@@ -72,6 +80,34 @@ async fn complete_focus(
     .await
     .map_err(|error| error.into_api_error(request_id.as_str()))?;
     Ok(Json(response))
+}
+
+async fn pause_focus(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    current_user: CurrentUser,
+    Path(session_id): Path<String>,
+) -> Result<Json<FocusSession>, ApiError> {
+    let session_id = parse_uuid(&session_id, "focusSessionId")
+        .map_err(|error| error.into_api_error(request_id.as_str()))?;
+    let session = service::pause_focus(state.pool(), current_user.user.id, session_id)
+        .await
+        .map_err(|error| error.into_api_error(request_id.as_str()))?;
+    Ok(Json(session))
+}
+
+async fn resume_focus(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    current_user: CurrentUser,
+    Path(session_id): Path<String>,
+) -> Result<Json<FocusSession>, ApiError> {
+    let session_id = parse_uuid(&session_id, "focusSessionId")
+        .map_err(|error| error.into_api_error(request_id.as_str()))?;
+    let session = service::resume_focus(state.pool(), current_user.user.id, session_id)
+        .await
+        .map_err(|error| error.into_api_error(request_id.as_str()))?;
+    Ok(Json(session))
 }
 
 async fn cancel_focus(

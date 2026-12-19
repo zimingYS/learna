@@ -4232,3 +4232,322 @@ async fn v02_plan_item_pin_is_exclusive_and_guards() {
     .await;
     expect_error(response, StatusCode::CONFLICT, "plan_item_overdue").await;
 }
+
+#[tokio::test]
+async fn v03_focus_pause_outcomes_idempotency_and_quick_record() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app(pool.clone());
+    let session = register(&app, "focus3").await;
+
+    let project = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V03 focus {}", Uuid::now_v7()) }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+
+    let task_continue = create_task(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "继续学习", "estimatedMinutes": 30 }),
+    )
+    .await;
+    let task_continue_id = task_continue["id"].as_str().unwrap().to_owned();
+
+    let task_blocked = create_task(
+        &app,
+        &session,
+        &project_id,
+        json!({
+            "title": "依赖任务",
+            "dependsOnTaskIds": [task_continue_id],
+        }),
+    )
+    .await;
+    let task_blocked_id = task_blocked["id"].as_str().unwrap().to_owned();
+
+    let task_done = create_task(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "直接完成", "estimatedMinutes": 10 }),
+    )
+    .await;
+    let task_done_id = task_done["id"].as_str().unwrap().to_owned();
+
+    let plan_continue = create_plan_item(&app, &session, &task_continue_id, session.today).await;
+    let plan_continue_id = plan_continue["id"].as_str().unwrap().to_owned();
+    let plan_done = create_plan_item(&app, &session, &task_done_id, session.today).await;
+    let plan_done_id = plan_done["id"].as_str().unwrap().to_owned();
+
+    // Pause, resume, then finish as "continue": the task stays incomplete and
+    // the resume point is saved without completing the plan item.
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/focus-sessions",
+        Some(&session),
+        Some(json!({ "taskId": task_continue_id, "mode": "timer" })),
+    )
+    .await;
+    let focus = expect_status(response, StatusCode::CREATED).await;
+    let focus_id = focus["id"].as_str().unwrap().to_owned();
+    assert!(focus["pausedAt"].is_null());
+    assert_eq!(focus["pausedSeconds"], 0);
+    assert_eq!(focus["dependenciesMet"], true);
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/focus-sessions/{focus_id}/pause"),
+        Some(&session),
+        None,
+    )
+    .await;
+    let paused = expect_status(response, StatusCode::OK).await;
+    assert!(paused["pausedAt"].is_string());
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/focus-sessions/{focus_id}/pause"),
+        Some(&session),
+        None,
+    )
+    .await;
+    expect_error(response, StatusCode::CONFLICT, "focus_session_paused").await;
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/focus-sessions/{focus_id}/resume"),
+        Some(&session),
+        None,
+    )
+    .await;
+    let resumed = expect_status(response, StatusCode::OK).await;
+    assert!(resumed["pausedAt"].is_null());
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/focus-sessions/{focus_id}/resume"),
+        Some(&session),
+        None,
+    )
+    .await;
+    expect_error(response, StatusCode::CONFLICT, "focus_session_not_paused").await;
+
+    let continue_request = format!("continue-{}", Uuid::now_v7());
+    let continue_payload = json!({
+        "outcome": "continue",
+        "requestId": continue_request,
+        "stopPoint": "从第 3 节继续",
+        "note": "继续学习",
+    });
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/focus-sessions/{focus_id}/complete"),
+        Some(&session),
+        Some(continue_payload.clone()),
+    )
+    .await;
+    let completed = expect_status(response, StatusCode::OK).await;
+    assert_eq!(completed["session"]["status"], "completed");
+    assert_eq!(completed["session"]["outcome"], "continue");
+    assert_eq!(completed["record"]["entries"][0]["content"], "继续学习");
+    assert_eq!(completed["record"]["entries"][0]["projectId"], project_id);
+    let continue_record_id = completed["record"]["id"].as_str().unwrap().to_owned();
+
+    // Retrying the same completion request is idempotent and does not create
+    // a second record.
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/focus-sessions/{focus_id}/complete"),
+        Some(&session),
+        Some(continue_payload),
+    )
+    .await;
+    let retried = expect_status(response, StatusCode::OK).await;
+    assert_eq!(retried["record"]["id"], continue_record_id);
+
+    let detail = project_detail(&app, &session, &project_id).await;
+    let continue_task = find_by_id(&detail["tasks"], &task_continue_id);
+    assert!(continue_task["completedAt"].is_null());
+    assert_eq!(continue_task["resumePoint"], "从第 3 节继续");
+
+    let plan = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/plan?date={}", session.today),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(
+        find_by_id(&plan["items"], &plan_continue_id)["status"],
+        "planned"
+    );
+
+    // A blocked task cannot be completed, but a "stuck" outcome records the
+    // question and keeps the task incomplete.
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/focus-sessions",
+        Some(&session),
+        Some(json!({ "taskId": task_blocked_id })),
+    )
+    .await;
+    let focus_blocked = expect_status(response, StatusCode::CREATED).await;
+    let focus_blocked_id = focus_blocked["id"].as_str().unwrap().to_owned();
+    assert_eq!(focus_blocked["dependenciesMet"], false);
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/focus-sessions/{focus_blocked_id}/complete"),
+        Some(&session),
+        Some(json!({
+            "outcome": "completed",
+            "requestId": format!("blocked-{}", Uuid::now_v7()),
+            "minutes": 5,
+        })),
+    )
+    .await;
+    expect_error(
+        response,
+        StatusCode::CONFLICT,
+        "task_dependencies_incomplete",
+    )
+    .await;
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/focus-sessions/{focus_blocked_id}/complete"),
+        Some(&session),
+        Some(json!({
+            "outcome": "stuck",
+            "requestId": format!("stuck-{}", Uuid::now_v7()),
+            "question": "为什么这里需要可变借用？",
+            "minutes": 5,
+        })),
+    )
+    .await;
+    let stuck = expect_status(response, StatusCode::OK).await;
+    assert_eq!(stuck["session"]["outcome"], "stuck");
+    assert_eq!(
+        stuck["record"]["entries"][0]["content"],
+        "卡住了：为什么这里需要可变借用？"
+    );
+
+    let blocked_detail = project_detail(&app, &session, &project_id).await;
+    assert!(find_by_id(&blocked_detail["tasks"], &task_blocked_id)["completedAt"].is_null());
+    let question_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM learning_questions WHERE project_id = $1::uuid AND question = $2",
+    )
+    .bind(&project_id)
+    .bind("为什么这里需要可变借用？")
+    .fetch_one(&pool)
+    .await
+    .expect("count learning questions");
+    assert_eq!(question_count, 1);
+
+    // Completing focus with the "completed" outcome marks the task done and
+    // the matching plan item done.
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/focus-sessions",
+        Some(&session),
+        Some(json!({ "taskId": task_done_id })),
+    )
+    .await;
+    let focus_done = expect_status(response, StatusCode::CREATED).await;
+    let focus_done_id = focus_done["id"].as_str().unwrap().to_owned();
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/focus-sessions/{focus_done_id}/complete"),
+        Some(&session),
+        Some(json!({
+            "outcome": "completed",
+            "requestId": format!("done-{}", Uuid::now_v7()),
+            "minutes": 7,
+        })),
+    )
+    .await;
+    let done = expect_status(response, StatusCode::OK).await;
+    assert_eq!(done["session"]["status"], "completed");
+    assert_eq!(done["session"]["outcome"], "completed");
+    assert_eq!(done["record"]["totalMinutes"], 7);
+
+    let done_detail = project_detail(&app, &session, &project_id).await;
+    let done_task = find_by_id(&done_detail["tasks"], &task_done_id);
+    assert!(done_task["completedAt"].is_string());
+    assert_eq!(done_task["actualMinutes"], 7);
+    let plan = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/plan?date={}", session.today),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(find_by_id(&plan["items"], &plan_done_id)["status"], "done");
+
+    // A quick record with a requestId is idempotent on retry.
+    let quick_request = format!("quick-{}", Uuid::now_v7());
+    let quick_payload = json!({
+        "totalMinutes": 12,
+        "requestId": quick_request,
+        "entries": [{
+            "projectId": project_id,
+            "content": "快速记录",
+            "minutes": 12,
+        }],
+    });
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/records",
+        Some(&session),
+        Some(quick_payload.clone()),
+    )
+    .await;
+    let quick = expect_status(response, StatusCode::CREATED).await;
+    let quick_id = quick["id"].as_str().unwrap().to_owned();
+    let response = send_json(
+        &app,
+        "POST",
+        "/api/v1/records",
+        Some(&session),
+        Some(quick_payload),
+    )
+    .await;
+    let retried = expect_status(response, StatusCode::CREATED).await;
+    assert_eq!(retried["id"], quick_id);
+
+    let record_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM record_sessions WHERE client_request_id = $1")
+            .bind(&quick_request)
+            .fetch_one(&pool)
+            .await
+            .expect("count quick records");
+    assert_eq!(record_count, 1);
+}

@@ -103,6 +103,7 @@ pub struct TaskRow {
     pub goal_id: Option<Uuid>,
     pub title: String,
     pub notes: String,
+    pub resume_point: String,
     pub completed_at: Option<DateTime<Utc>>,
     pub priority: Option<i16>,
     pub estimated_minutes: Option<i32>,
@@ -797,7 +798,7 @@ pub async fn delete_checkpoint(
 
 pub async fn list_tasks(pool: &PgPool, user_id: Uuid) -> Result<Vec<TaskRow>, sqlx::Error> {
     sqlx::query_as::<_, TaskRow>(
-        "SELECT id, user_id, project_id, goal_id, title, notes, completed_at, priority, \
+        "SELECT id, user_id, project_id, goal_id, title, notes, resume_point, completed_at, priority, \
                 estimated_minutes, buffer_minutes, is_required, weight, split_at, split_from_task_id, \
                 created_at, updated_at \
          FROM tasks WHERE user_id = $1 ORDER BY created_at ASC, id ASC",
@@ -828,7 +829,7 @@ pub async fn insert_task(
             (id, user_id, project_id, goal_id, title, notes, priority, estimated_minutes, \
              buffer_minutes, is_required, weight, created_at, updated_at) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12) \
-         RETURNING id, user_id, project_id, goal_id, title, notes, completed_at, priority, \
+         RETURNING id, user_id, project_id, goal_id, title, notes, resume_point, completed_at, priority, \
                    estimated_minutes, buffer_minutes, is_required, weight, split_at, \
                    split_from_task_id, created_at, updated_at",
     )
@@ -868,7 +869,7 @@ pub async fn update_task(
                 estimated_minutes = $7, buffer_minutes = $8, is_required = $9, weight = $10, \
                 updated_at = $11 \
          WHERE id = $1 AND user_id = $2 \
-         RETURNING id, user_id, project_id, goal_id, title, notes, completed_at, priority, \
+         RETURNING id, user_id, project_id, goal_id, title, notes, resume_point, completed_at, priority, \
                    estimated_minutes, buffer_minutes, is_required, weight, split_at, \
                    split_from_task_id, created_at, updated_at",
     )
@@ -894,12 +895,33 @@ pub async fn complete_task_in_tx(
     completed_at: DateTime<Utc>,
 ) -> Result<bool, sqlx::Error> {
     let result = sqlx::query(
-        "UPDATE tasks SET completed_at = COALESCE(completed_at, $3), updated_at = $3 \
+        "UPDATE tasks SET completed_at = COALESCE(completed_at, $3), resume_point = '', \
+                updated_at = $3 \
          WHERE id = $1 AND user_id = $2",
     )
     .bind(task_id)
     .bind(user_id)
     .bind(completed_at)
+    .execute(connection)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+pub async fn set_task_resume_point_tx(
+    connection: &mut PgConnection,
+    user_id: Uuid,
+    task_id: Uuid,
+    resume_point: &str,
+    updated_at: DateTime<Utc>,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query(
+        "UPDATE tasks SET resume_point = $3, updated_at = $4 \
+         WHERE id = $1 AND user_id = $2",
+    )
+    .bind(task_id)
+    .bind(user_id)
+    .bind(resume_point)
+    .bind(updated_at)
     .execute(connection)
     .await?;
     Ok(result.rows_affected() > 0)

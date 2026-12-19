@@ -64,6 +64,25 @@ pub async fn list_plan_items_for_date(
     .await
 }
 
+pub async fn complete_planned_for_task_tx(
+    connection: &mut PgConnection,
+    user_id: Uuid,
+    task_id: Uuid,
+    completed_at: DateTime<Utc>,
+) -> Result<Vec<PlanItemRow>, sqlx::Error> {
+    sqlx::query_as::<_, PlanItemRow>(
+        "UPDATE plan_items SET status = 'done', completed_at = $3, pinned_at = NULL, \
+                updated_at = $3 \
+         WHERE user_id = $1 AND task_id = $2 AND status = 'planned' \
+         RETURNING id, task_id, planned_for, status, completed_at, pinned_at, created_at, updated_at",
+    )
+    .bind(user_id)
+    .bind(task_id)
+    .bind(completed_at)
+    .fetch_all(connection)
+    .await
+}
+
 pub async fn complete_in_tx(
     connection: &mut PgConnection,
     user_id: Uuid,

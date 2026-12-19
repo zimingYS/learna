@@ -497,13 +497,23 @@ export function TodayPage() {
     if (activeFocus) {
       return (
         <section
-          className={`${cardClass} border-emerald-200/80 bg-gradient-to-br from-emerald-50/80 via-white to-white`}
+          className={`${cardClass} ${
+            activeFocus.pausedAt
+              ? "border-amber-200/80 bg-gradient-to-br from-amber-50/60 via-white to-white"
+              : "border-emerald-200/80 bg-gradient-to-br from-emerald-50/80 via-white to-white"
+          }`}
         >
           <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className={`${badgeClass} bg-emerald-100 text-emerald-800`}>
-                  专注进行中
+                <span
+                  className={`${badgeClass} ${
+                    activeFocus.pausedAt
+                      ? "bg-amber-100 text-amber-800"
+                      : "bg-emerald-100 text-emerald-800"
+                  }`}
+                >
+                  {activeFocus.pausedAt ? "专注已暂停" : "专注进行中"}
                 </span>
                 <span className={`${badgeClass} bg-white text-slate-600`}>
                   {activeFocus.projectName}
@@ -517,7 +527,9 @@ export function TodayPage() {
               </h2>
               <p className="mt-2 text-sm leading-6 text-slate-600">
                 开始于 {formatTime(activeFocus.startedAt, user?.timezone ?? "UTC")}
-                ，先回到当前专注；完成后会记入今天的学习记录。
+                {activeFocus.pausedAt
+                  ? "，计时已暂停；回到当前专注后可以继续计时。"
+                  : "，先回到当前专注；结束后会记入今天的学习记录。"}
               </p>
             </div>
             <button
@@ -529,7 +541,7 @@ export function TodayPage() {
               }
               className={primaryButtonClass}
             >
-              继续专注
+              {activeFocus.pausedAt ? "回到专注" : "继续专注"}
             </button>
           </div>
         </section>

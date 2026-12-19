@@ -440,6 +440,7 @@ const schemas = {
     properties: {
       totalMinutes: { type: "integer", minimum: 1 },
       createdVia: { type: "string", enum: ["manual", "ai_assisted"] },
+      requestId: { type: "string", minLength: 1, maxLength: 128 },
       entries: { type: "array", minItems: 1, items: s("RecordEntryInput") },
     },
   },
