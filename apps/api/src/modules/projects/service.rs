@@ -252,6 +252,25 @@ pub(super) fn validate_project_description(raw: Option<&str>) -> Result<String, 
     v::optional_text(raw, "description", "项目描述", 5000)
 }
 
+pub(super) fn validate_project_outcome(raw: Option<&str>) -> Result<String, ServiceError> {
+    v::optional_text(raw, "outcome", "目标成果", 1000)
+}
+
+pub(super) fn validate_project_current_level(raw: Option<&str>) -> Result<String, ServiceError> {
+    v::optional_text(raw, "currentLevel", "当前独立水平", 1000)
+}
+
+pub(super) fn validate_weekly_minutes(raw: Option<i32>) -> Result<Option<i32>, ServiceError> {
+    match raw {
+        None => Ok(None),
+        Some(value) if (1..=10080).contains(&value) => Ok(Some(value)),
+        Some(_) => Err(ServiceError::validation(
+            "weeklyMinutes",
+            "每周可用时间必须在 1 到 10080 分钟之间",
+        )),
+    }
+}
+
 /// Build a public task by id, enriching it with dependencies, focus minutes and
 /// inherited priority. Returns `None` when the task does not exist for this user.
 pub async fn fetch_task(

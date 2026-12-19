@@ -7,6 +7,7 @@ import {
   ProjectStatusBadge,
 } from "../../shared/ui/StatusBadge";
 import { badgeClass } from "../../shared/ui/styles";
+import { formatMinutes } from "../../shared/lib/date";
 import type { GoalProgress, Project } from "./api";
 import {
   effectivePriorityLabel,
@@ -79,6 +80,36 @@ export function ProjectHeader({
                 {parentName || "查看父项目"}
               </Link>
             </p>
+          ) : null}
+          {project.outcome ? (
+            <div className="mt-3 max-w-3xl rounded-2xl border border-emerald-200/70 bg-emerald-50/70 px-4 py-3">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-700">
+                目标成果
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-emerald-950">
+                {project.outcome}
+              </p>
+            </div>
+          ) : null}
+          {project.currentLevel || project.weeklyMinutes != null ? (
+            <dl className="mt-3 flex max-w-3xl flex-wrap gap-x-10 gap-y-3">
+              {project.currentLevel ? (
+                <div className="min-w-0 max-w-xl">
+                  <dt className="text-xs font-medium text-slate-500">现在能独立做到</dt>
+                  <dd className="mt-0.5 whitespace-pre-wrap text-sm leading-6 text-slate-700">
+                    {project.currentLevel}
+                  </dd>
+                </div>
+              ) : null}
+              {project.weeklyMinutes != null ? (
+                <div>
+                  <dt className="text-xs font-medium text-slate-500">每周可投入</dt>
+                  <dd className="mt-0.5 text-sm leading-6 text-slate-700">
+                    {formatMinutes(project.weeklyMinutes)}
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
           ) : null}
           {project.description ? (
             <p className="mt-2 max-w-3xl whitespace-pre-wrap text-sm leading-6 text-slate-600">

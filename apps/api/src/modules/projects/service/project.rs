@@ -8,7 +8,10 @@ use super::super::model::{CreateProjectRequest, Project, ProjectDetail, UpdatePr
 use super::super::repo;
 use super::super::validation as v;
 use super::build;
-use super::{validate_project_description, validate_project_name, validate_project_parent};
+use super::{
+    validate_project_current_level, validate_project_description, validate_project_name,
+    validate_project_outcome, validate_project_parent, validate_weekly_minutes,
+};
 
 fn validate_project_status(raw: &str) -> Result<&'static str, ServiceError> {
     v::validate_enum(
@@ -52,6 +55,9 @@ pub async fn create_project(
 ) -> Result<Project, ServiceError> {
     let name = validate_project_name(request.name.as_deref())?;
     let description = validate_project_description(request.description.as_deref())?;
+    let outcome = validate_project_outcome(request.outcome.as_deref())?;
+    let current_level = validate_project_current_level(request.current_level.as_deref())?;
+    let weekly_minutes = validate_weekly_minutes(request.weekly_minutes)?;
     let project_type = validate_project_type(request.project_type.as_deref().unwrap_or("other"))?;
     let start_date = v::parse_optional_date(request.start_date.as_deref(), "startDate")?;
     let due_date = v::parse_optional_date(request.due_date.as_deref(), "dueDate")?;
@@ -70,6 +76,9 @@ pub async fn create_project(
         id,
         &name,
         &description,
+        &outcome,
+        &current_level,
+        weekly_minutes,
         project_type,
         request.parent_project_id,
         start_date,
@@ -120,6 +129,18 @@ pub async fn update_project(
         Some(raw) => validate_project_description(Some(raw))?,
         None => current.description.clone(),
     };
+    let outcome = match request.outcome.as_deref() {
+        Some(raw) => validate_project_outcome(Some(raw))?,
+        None => current.outcome.clone(),
+    };
+    let current_level = match request.current_level.as_deref() {
+        Some(raw) => validate_project_current_level(Some(raw))?,
+        None => current.current_level.clone(),
+    };
+    let weekly_minutes = match request.weekly_minutes {
+        Some(value) => validate_weekly_minutes(value)?,
+        None => current.weekly_minutes,
+    };
     let status = match request.status.as_deref() {
         Some(raw) => validate_project_status(raw)?.to_owned(),
         None => current.status.clone(),
@@ -160,6 +181,9 @@ pub async fn update_project(
         project_id,
         &name,
         &description,
+        &outcome,
+        &current_level,
+        weekly_minutes,
         &status,
         ai_excluded,
         &project_type,

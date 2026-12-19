@@ -21,6 +21,7 @@ import { ProjectCreateDialog } from "../../features/projects/ProjectCreateDialog
 import { ProjectEditDialog } from "../../features/projects/ProjectEditDialog";
 import { ProjectGoalCard } from "../../features/projects/ProjectGoalCard";
 import { ProjectHeader } from "../../features/projects/ProjectHeader";
+import { summarizeProjectNextStep } from "../../features/projects/nextStep";
 import { ProjectPrivacySection } from "../../features/privacy/ProjectPrivacySection";
 import { ProjectTaskRow } from "../../features/projects/ProjectTaskRow";
 import { ProjectReportsSection } from "../../features/reports/ProjectReportsSection";
@@ -32,7 +33,7 @@ import { projectTypeLabels } from "../../features/projects/labels";
 import { getProjectStats } from "../../features/stats/api";
 import { EntityTags } from "../../features/tags/EntityTags";
 import { TemplateEditorDialog } from "../../features/templates/TemplateEditorDialog";
-import { formatMinutes } from "../../shared/lib/date";
+import { formatDateTime, formatMinutes } from "../../shared/lib/date";
 import { errorMessage, notFoundMessage } from "../../shared/lib/errors";
 import { MetricCard } from "../../shared/ui/MetricCard";
 import { ProgressBar, ProjectStatusBadge } from "../../shared/ui/StatusBadge";
@@ -43,6 +44,7 @@ import {
   LoadingState,
 } from "../../shared/ui/states";
 import {
+  badgeClass,
   primaryButtonClass,
   secondaryButtonClass,
   smallButtonClass,
@@ -64,8 +66,9 @@ const projectSections = [
 
 export function ProjectDetailPage() {
   const { projectId = "" } = useParams();
-  const { currentLearningDate } = useAuth();
+  const { currentLearningDate, user } = useAuth();
   const queryClient = useQueryClient();
+  const timezone = user?.timezone ?? "UTC";
   const today = currentLearningDate ?? "";
 
   const [editOpen, setEditOpen] = useState(false);
@@ -197,6 +200,13 @@ export function ProjectDetailPage() {
       a.title.localeCompare(b.title, "zh-CN"),
   );
   const stats = statsQuery.data;
+  const {
+    nextTask,
+    nextStage,
+    blockedCount,
+    remainingTaskCount,
+    latestCompletedTask,
+  } = summarizeProjectNextStep(stages, goals, tasks, plannedTaskIds);
 
   function handleAddToPlan(task: Task) {
     if (!today) {
@@ -295,6 +305,130 @@ export function ProjectDetailPage() {
         </Alert>
       ) : null}
 
+      <section
+        id="project-overview"
+        className="relative scroll-mt-32 overflow-hidden rounded-2xl border border-emerald-200/80 bg-white p-5 shadow-sm md:scroll-mt-20"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-emerald-500 via-emerald-400/60 to-transparent"
+        />
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-700">
+              下一步
+            </p>
+            {nextTask ? (
+              <>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <h2 className="text-xl font-semibold tracking-tight text-slate-950">
+                    {nextTask.title}
+                  </h2>
+                  {nextTask.resumePoint.trim() ? (
+                    <span className={`${badgeClass} bg-amber-100 text-amber-800`}>
+                      上次停在这里
+                    </span>
+                  ) : null}
+                  {plannedTaskIds.has(nextTask.id) ? (
+                    <span className={`${badgeClass} bg-sky-100 text-sky-800`}>
+                      已安排今日
+                    </span>
+                  ) : null}
+                </div>
+                <p className="mt-2 text-sm leading-6 text-slate-600">
+                  {nextStage ? `当前阶段：${nextStage.name}` : "尚未设置阶段"}
+                  {nextTask.estimatedMinutes != null
+                    ? ` · 预计 ${formatMinutes(nextTask.estimatedMinutes)}`
+                    : " · 还没估时"}
+                </p>
+                {nextTask.resumePoint.trim() ? (
+                  <p className="mt-3 max-w-2xl rounded-xl bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-900">
+                    上次停在这里：
+                    <span className="whitespace-pre-wrap">{nextTask.resumePoint}</span>
+                  </p>
+                ) : null}
+                {nextTask.notes ? (
+                  <p className="mt-2 line-clamp-2 max-w-2xl text-xs leading-5 text-slate-500">
+                    {nextTask.notes}
+                  </p>
+                ) : null}
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  {plannedTaskIds.has(nextTask.id) ? (
+                    <Link to="/" className={secondaryButtonClass}>
+                      去今日开始
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={addToPlan.isPending}
+                      onClick={() => handleAddToPlan(nextTask)}
+                      className={primaryButtonClass}
+                    >
+                      {addToPlan.isPending && addToPlan.variables === nextTask.id
+                        ? "安排中…"
+                        : "加入今日计划"}
+                    </button>
+                  )}
+                  <a href="#project-tasks" className={smallButtonClass}>
+                    查看全部任务
+                  </a>
+                </div>
+              </>
+            ) : remainingTaskCount > 0 ? (
+              <>
+                <h2 className="mt-2 text-xl font-semibold tracking-tight text-slate-950">
+                  下一步被前置任务阻塞
+                </h2>
+                <p className="mt-2 text-sm leading-6 text-slate-600">
+                  还有 {blockedCount} 项任务等待前置任务完成；完成后这里会自动给出下一项。
+                </p>
+                <div className="mt-4">
+                  <a href="#project-tasks" className={smallButtonClass}>
+                    查看任务
+                  </a>
+                </div>
+              </>
+            ) : (
+              <>
+                <h2 className="mt-2 text-xl font-semibold tracking-tight text-slate-950">
+                  {tasks.length === 0 ? "还没有下一步" : "任务都已完成"}
+                </h2>
+                <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+                  {tasks.length === 0
+                    ? "先把目标拆成一个今天能开始的小任务，再把它加入今日计划。"
+                    : "可以确认目标是否达成，或者再拆一个下一步继续推进。"}
+                </p>
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTaskDialog({})}
+                    className={primaryButtonClass}
+                  >
+                    新建任务
+                  </button>
+                  {tasks.length > 0 ? (
+                    <a href="#project-goals" className={smallButtonClass}>
+                      查看目标
+                    </a>
+                  ) : null}
+                </div>
+              </>
+            )}
+          </div>
+          {latestCompletedTask ? (
+            <div className="shrink-0 border-t border-slate-100 pt-3 text-xs text-slate-500 lg:max-w-56 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
+              <p className="font-medium text-slate-700">最近完成</p>
+              <p className="mt-1 line-clamp-2 leading-5">{latestCompletedTask.title}</p>
+              {latestCompletedTask.completedAt ? (
+                <p className="mt-1 text-slate-400">
+                  {formatDateTime(latestCompletedTask.completedAt, timezone)}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </section>
+
       <nav
         aria-label="项目分区"
         className="sticky top-14 z-10 -mx-1 flex items-center gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white/95 px-1.5 py-1.5 shadow-sm backdrop-blur md:top-2"
@@ -313,10 +447,7 @@ export function ProjectDetailPage() {
         ))}
       </nav>
 
-      <section
-        id="project-overview"
-        className="grid scroll-mt-32 gap-4 sm:grid-cols-2 md:scroll-mt-20 xl:grid-cols-4"
-      >
+      <section aria-label="项目统计" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {statsQuery.isPending ? (
           Array.from({ length: 4 }, (_, index) => <LoadingState key={index} />)
         ) : statsQuery.isError ? (

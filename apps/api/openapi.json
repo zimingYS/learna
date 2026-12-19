@@ -9381,6 +9381,9 @@
           "id",
           "name",
           "description",
+          "outcome",
+          "currentLevel",
+          "weeklyMinutes",
           "status",
           "aiExcluded",
           "projectType",
@@ -9406,6 +9409,20 @@
           },
           "description": {
             "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "currentLevel": {
+            "type": "string"
+          },
+          "weeklyMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 10080
           },
           "status": {
             "$ref": "#/components/schemas/ProjectStatus"
@@ -9879,6 +9896,22 @@
           "description": {
             "type": "string"
           },
+          "outcome": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "currentLevel": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "weeklyMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 10080
+          },
           "projectType": {
             "$ref": "#/components/schemas/ProjectType"
           },
@@ -9927,6 +9960,22 @@
           },
           "description": {
             "type": "string"
+          },
+          "outcome": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "currentLevel": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "weeklyMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 10080
           },
           "status": {
             "$ref": "#/components/schemas/ProjectStatus"

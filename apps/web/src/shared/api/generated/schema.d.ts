@@ -2535,6 +2535,9 @@ export interface components {
             id: string;
             name: string;
             description: string;
+            outcome: string;
+            currentLevel: string;
+            weeklyMinutes: number | null;
             status: components["schemas"]["ProjectStatus"];
             aiExcluded: boolean;
             projectType: components["schemas"]["ProjectType"];
@@ -2649,6 +2652,9 @@ export interface components {
         CreateProjectInput: {
             name: string;
             description?: string;
+            outcome?: string;
+            currentLevel?: string;
+            weeklyMinutes?: number | null;
             projectType?: components["schemas"]["ProjectType"];
             /** Format: uuid */
             parentProjectId?: string | null;
@@ -2663,6 +2669,9 @@ export interface components {
         UpdateProjectInput: {
             name?: string;
             description?: string;
+            outcome?: string;
+            currentLevel?: string;
+            weeklyMinutes?: number | null;
             status?: components["schemas"]["ProjectStatus"];
             aiExcluded?: boolean;
             projectType?: components["schemas"]["ProjectType"];
