@@ -2483,6 +2483,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plan/qa-mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 切换某学习日为答疑日或普通学习日 */
+        put: operations["setQaMode"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/learning-questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出疑问、尝试记录与能力证据 */
+        get: operations["listQuestions"];
+        put?: never;
+        /** 创建待解决疑问（可带来源任务与资料引用） */
+        post: operations["createQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/learning-questions/{question_id}/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 追加一次尝试记录 */
+        post: operations["addQuestionAttempt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/learning-questions/{question_id}/materials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 更新疑问的资料引用 */
+        put: operations["updateQuestionMaterials"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/learning-questions/{question_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 解决疑问，可记录验证题/验证说明并写入能力证据 */
+        post: operations["resolveQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/learning-questions/{question_id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重新打开已解决的疑问（保留能力证据） */
+        post: operations["reopenQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2772,6 +2875,8 @@ export interface components {
             capacity: components["schemas"]["PlanCapacity"];
             overdueItems: components["schemas"]["PlanItem"][];
             reviewLoad?: components["schemas"]["V04ReviewLoad"];
+            qaMode: boolean;
+            openQuestionCount: number;
         };
         CreatePlanItemRequest: {
             /** Format: uuid */
@@ -3579,6 +3684,101 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             sourceAvailable: boolean;
+        };
+        MaterialRef: {
+            /** @enum {string} */
+            kind: "kb_document" | "attachment";
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** Format: uuid */
+            projectId: string | null;
+            version: number | null;
+            location: string;
+        };
+        MaterialRefInput: {
+            /** @enum {string} */
+            kind: "kb_document" | "attachment";
+            /** Format: uuid */
+            id: string;
+            location?: string | null;
+        };
+        QuestionAttempt: {
+            /** Format: uuid */
+            id: string;
+            note: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        Question: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            projectName: string;
+            /** Format: uuid */
+            taskId: string | null;
+            taskTitle: string | null;
+            question: string;
+            attemptedMethods: string;
+            /** @enum {string} */
+            status: "open" | "resolved";
+            answerExplanation: string;
+            verificationQuestion: string;
+            verificationNote: string;
+            materialRefs: components["schemas"]["MaterialRef"][];
+            attempts: components["schemas"]["QuestionAttempt"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            resolvedAt: string | null;
+        };
+        AbilityEvidence: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            projectName: string;
+            /** Format: uuid */
+            taskId: string | null;
+            /** Format: uuid */
+            questionId: string | null;
+            /** @enum {string} */
+            kind: "independent" | "recall";
+            description: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        QaOverview: {
+            questions: components["schemas"]["Question"][];
+            evidence: components["schemas"]["AbilityEvidence"][];
+        };
+        CreateQuestionRequest: {
+            /** Format: uuid */
+            projectId: string;
+            /** Format: uuid */
+            taskId?: string | null;
+            question: string;
+            attemptedMethods?: string | null;
+            materialRefs?: components["schemas"]["MaterialRefInput"][];
+        };
+        AddQuestionAttemptRequest: {
+            note: string;
+        };
+        UpdateQuestionMaterialsRequest: {
+            refs: components["schemas"]["MaterialRefInput"][];
+        };
+        ResolveQuestionRequest: {
+            answerExplanation: string;
+            verificationQuestion?: string | null;
+            verificationNote?: string | null;
+            independentlyVerified?: boolean;
+        };
+        SetQaModeRequest: {
+            date?: string | null;
+            enabled?: boolean;
         };
     };
     responses: {
@@ -8594,6 +8794,204 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    setQaMode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetQaModeRequest"];
+            };
+        };
+        responses: {
+            /** @description 更新后的当日计划 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listQuestions: {
+        parameters: {
+            query?: {
+                status?: "open" | "resolved";
+                projectId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 疑问与能力证据 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QaOverview"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateQuestionRequest"];
+            };
+        };
+        responses: {
+            /** @description 已创建的疑问 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Question"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    addQuestionAttempt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddQuestionAttemptRequest"];
+            };
+        };
+        responses: {
+            /** @description 已更新的疑问 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Question"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateQuestionMaterials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateQuestionMaterialsRequest"];
+            };
+        };
+        responses: {
+            /** @description 已更新的疑问 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Question"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    resolveQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveQuestionRequest"];
+            };
+        };
+        responses: {
+            /** @description 已解决的疑问 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Question"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    reopenQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已重新打开的疑问 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Question"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
 }

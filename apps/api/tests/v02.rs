@@ -4610,3 +4610,276 @@ async fn v05_project_onboarding_profile_create_update_and_validation() {
     .await;
     expect_error(invalid, StatusCode::BAD_REQUEST, "validation_error").await;
 }
+
+#[tokio::test]
+async fn v06_question_materials_attempts_resolve_and_qa_day() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app(pool);
+    let session = register(&app, "qa-day").await;
+
+    let project = create_project(
+        &app,
+        &session,
+        json!({ "name": "QA Day 项目", "outcome": "验证答疑日流程" }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+    let task = create_task(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "实现一个问题页" }),
+    )
+    .await;
+    let task_id = task["id"].as_str().unwrap().to_owned();
+
+    let plan = expect_status(
+        send_json(&app, "GET", "/api/v1/plan", Some(&session), None).await,
+        StatusCode::OK,
+    )
+    .await;
+    let date = plan["date"].as_str().unwrap().to_owned();
+    let plan_item = expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/plan-items",
+            Some(&session),
+            Some(json!({ "taskId": task_id, "plannedFor": date })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let plan_item_id = plan_item["id"].as_str().unwrap().to_owned();
+
+    let document = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_id}/kb/documents"),
+            Some(&session),
+            Some(json!({
+                "title": "清理函数笔记",
+                "contentMd": "useEffect 清理函数会在下一次执行前运行。",
+                "aiExcluded": false,
+            })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let document_id = document["id"].as_str().unwrap().to_owned();
+    expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/kb/documents/{document_id}/publish"),
+            Some(&session),
+            Some(json!({ "changeNote": "初版" })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+
+    let question = expect_status(
+        send_json(
+            &app,
+            "POST",
+            "/api/v1/learning-questions",
+            Some(&session),
+            Some(json!({
+                "projectId": project_id,
+                "taskId": task_id,
+                "question": "为什么清理函数会在每次渲染后执行？",
+                "attemptedMethods": "打印了依赖数组",
+                "materialRefs": [
+                    { "kind": "kb_document", "id": document_id, "location": "第一段" }
+                ],
+            })),
+        )
+        .await,
+        StatusCode::CREATED,
+    )
+    .await;
+    let question_id = question["id"].as_str().unwrap().to_owned();
+    assert_eq!(question["status"], "open");
+    assert_eq!(question["materialRefs"][0]["title"], "清理函数笔记");
+    assert_eq!(question["materialRefs"][0]["version"], 2);
+    assert_eq!(question["materialRefs"][0]["location"], "第一段");
+
+    let plan = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/plan?date={date}"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(plan["qaMode"], false);
+    assert_eq!(plan["openQuestionCount"], 1);
+
+    let qa_plan = expect_status(
+        send_json(
+            &app,
+            "PUT",
+            "/api/v1/plan/qa-mode",
+            Some(&session),
+            Some(json!({ "date": date, "enabled": true })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(qa_plan["qaMode"], true);
+    assert_eq!(qa_plan["openQuestionCount"], 1);
+    assert!(
+        qa_plan["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["id"] == plan_item_id)
+    );
+    let restored = expect_status(
+        send_json(
+            &app,
+            "PUT",
+            "/api/v1/plan/qa-mode",
+            Some(&session),
+            Some(json!({ "enabled": false })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(restored["qaMode"], false);
+    assert!(
+        restored["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["id"] == plan_item_id)
+    );
+
+    let attempt = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/learning-questions/{question_id}/attempts"),
+            Some(&session),
+            Some(json!({ "note": "补上依赖并重新测试" })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(attempt["attempts"].as_array().unwrap().len(), 1);
+
+    let materials = expect_status(
+        send_json(
+            &app,
+            "PUT",
+            &format!("/api/v1/learning-questions/{question_id}/materials"),
+            Some(&session),
+            Some(json!({ "refs": [] })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(materials["materialRefs"].as_array().unwrap().is_empty());
+
+    let resolved = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/learning-questions/{question_id}/resolve"),
+            Some(&session),
+            Some(json!({
+                "answerExplanation": "清理函数在依赖变化前或卸载时执行。",
+                "verificationQuestion": "说明清理函数在什么时机运行。",
+                "verificationNote": "我已经能独立复述。",
+                "independentlyVerified": true,
+            })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(resolved["status"], "resolved");
+    assert!(resolved["resolvedAt"].is_string());
+
+    expect_error(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/learning-questions/{question_id}/resolve"),
+            Some(&session),
+            Some(json!({ "answerExplanation": "再次解决" })),
+        )
+        .await,
+        StatusCode::CONFLICT,
+        "question_already_resolved",
+    )
+    .await;
+
+    let overview = expect_status(
+        send_json(
+            &app,
+            "GET",
+            "/api/v1/learning-questions?status=resolved",
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(overview["evidence"].as_array().unwrap().len(), 1);
+    assert_eq!(overview["evidence"][0]["kind"], "independent");
+    assert_eq!(overview["evidence"][0]["questionId"], question_id);
+
+    let reopened = expect_status(
+        send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/learning-questions/{question_id}/reopen"),
+            Some(&session),
+            Some(json!({})),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(reopened["status"], "open");
+    assert_eq!(reopened["attempts"][0]["note"], "补上依赖并重新测试");
+    assert!(reopened["resolvedAt"].is_null());
+
+    let plan_after = expect_status(
+        send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/plan?date={date}"),
+            Some(&session),
+            None,
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(plan_after["openQuestionCount"], 1);
+    assert!(
+        plan_after["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["id"] == plan_item_id)
+    );
+}

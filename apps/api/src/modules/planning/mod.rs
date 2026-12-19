@@ -9,8 +9,8 @@ mod repo;
 pub mod routes;
 mod service;
 
-pub use model::{CreatePlanItemRequest, PlanCapacity, PlanItem, PlanResponse};
+pub use model::{CreatePlanItemRequest, PlanCapacity, PlanItem, PlanResponse, SetQaModeRequest};
 pub use service::{
     cancel_plan_item, complete_planned_for_task_tx, create_plan_item, date_in_vacation, get_plan,
-    task_dependencies_met,
+    set_qa_mode, task_dependencies_met,
 };

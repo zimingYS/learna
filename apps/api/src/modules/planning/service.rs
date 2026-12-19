@@ -5,13 +5,15 @@ use uuid::Uuid;
 use crate::modules::availability;
 use crate::modules::practice;
 use crate::modules::projects::{self, ProjectRef, Task};
+use crate::modules::qa;
 use crate::shared::clock::current_learning_date;
 use crate::shared::error::{ServiceError, is_unique_violation};
 use crate::shared::id::new_id;
 use crate::shared::parse::parse_learning_date;
 
 use super::model::{
-    CreatePlanItemRequest, PlanCapacity, PlanItem, PlanResponse, ReviewLoad, UpdatePlanItemRequest,
+    CreatePlanItemRequest, PlanCapacity, PlanItem, PlanResponse, ReviewLoad, SetQaModeRequest,
+    UpdatePlanItemRequest,
 };
 use super::repo::{self, PlanItemRow};
 
@@ -143,13 +145,37 @@ pub async fn get_plan(
         estimated_minutes: review_minutes,
     };
 
+    let qa_mode = qa::qa_mode_for_date(pool, user_id, date).await?;
+    let open_question_count = qa::open_question_count(pool, user_id, project_id).await?;
+
     Ok(PlanResponse {
         date,
         items,
         capacity,
         overdue_items,
         review_load,
+        qa_mode,
+        open_question_count,
     })
+}
+
+pub async fn set_qa_mode(
+    pool: &PgPool,
+    user_id: Uuid,
+    timezone: &str,
+    request: SetQaModeRequest,
+) -> Result<PlanResponse, ServiceError> {
+    let today = current_date(timezone)?;
+    let date = match request.date.as_deref() {
+        Some(raw) => parse_learning_date(raw, "date")?,
+        None => today,
+    };
+    let enabled = request
+        .enabled
+        .ok_or_else(|| ServiceError::validation("enabled", "请明确是否切换答疑日"))?;
+    qa::set_qa_mode(pool, user_id, date, enabled).await?;
+    let date_text = date.format("%Y-%m-%d").to_string();
+    get_plan(pool, user_id, timezone, Some(&date_text), None).await
 }
 
 pub async fn create_plan_item(

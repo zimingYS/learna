@@ -9,7 +9,7 @@ use crate::config::AppConfig;
 use crate::infra::telemetry::attach_request_id;
 use crate::modules::{
     accounts, ai, attachments, automation, availability, focus, kb, mastery, planning, practice,
-    privacy, projects, records, reports, search, sharing, stats, tags, templates,
+    privacy, projects, qa, records, reports, search, sharing, stats, tags, templates,
 };
 
 /// Shared application state passed to route handlers.
@@ -52,6 +52,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(practice::routes::router())
         .merge(templates::routes::router())
         .merge(planning::routes::router())
+        .merge(qa::routes::router())
         .merge(focus::routes::router())
         .merge(records::routes::router())
         .merge(stats::routes::router())
