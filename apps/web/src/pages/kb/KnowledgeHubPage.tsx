@@ -18,6 +18,7 @@ import {
 import { DocumentDialog } from "../../features/kb/DocumentDialog";
 import { FolderDialog } from "../../features/kb/FolderDialog";
 import { FolderTree } from "../../features/kb/FolderTree";
+import { LibraryTabs } from "../../features/kb/LibraryTabs";
 import { formatDateTime } from "../../shared/lib/date";
 import { errorMessage } from "../../shared/lib/errors";
 import { ConfirmDialog } from "../../shared/ui/Modal";
@@ -166,8 +167,7 @@ export function KnowledgeHubPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="知识库"
-        title="公共知识库"
+        title="笔记"
         description="公共文档可被任意项目引用，项目文档仍归各自项目所有；这里也管理文档回收站与引用关系。"
         actions={
           <>
@@ -192,6 +192,7 @@ export function KnowledgeHubPage() {
           </>
         }
       />
+      <LibraryTabs />
 
       {treeQuery.isPending ? (
         <LoadingState label="正在加载公共知识库…" />

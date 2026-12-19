@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 export function PageHeader({
-  eyebrow = "Learna V0.5",
+  eyebrow,
   title,
   description,
   actions,
@@ -14,14 +14,18 @@ export function PageHeader({
   return (
     <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700">
-          {eyebrow}
-        </p>
-        <h1 className="mt-2 text-balance break-words text-3xl font-semibold leading-tight tracking-tight text-slate-950">
+        {eyebrow ? (
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">
+            {eyebrow}
+          </p>
+        ) : null}
+        <h1
+          className={`${eyebrow ? "mt-1.5" : ""} text-balance break-words text-[28px] font-semibold leading-[1.2] tracking-tight text-slate-900`}
+        >
           {title}
         </h1>
         {description ? (
-          <div className="mt-2 max-w-2xl text-pretty text-sm leading-6 text-slate-600">
+          <div className="mt-2 max-w-3xl text-pretty text-sm leading-6 text-slate-600">
             {description}
           </div>
         ) : null}

@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { formatDateTime } from "../../shared/lib/date";
 import { errorMessage } from "../../shared/lib/errors";
@@ -79,11 +79,29 @@ function resultPath(item: SearchResultItem): string {
 export function SearchPage() {
   const { user } = useAuth();
   const timezone = user?.timezone ?? "UTC";
-  const [input, setInput] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlQuery = searchParams.get("q")?.trim() ?? "";
+  const [input, setInput] = useState(urlQuery);
   const [types, setTypes] = useState<SearchEntityType[]>([]);
   const [projectId, setProjectId] = useState("");
   const [tagId, setTagId] = useState("");
-  const [applied, setApplied] = useState<AppliedSearch | null>(null);
+  const [applied, setApplied] = useState<AppliedSearch | null>(
+    urlQuery ? { q: urlQuery } : null,
+  );
+
+  useEffect(() => {
+    setInput(urlQuery);
+    if (!urlQuery) {
+      setApplied(null);
+      return;
+    }
+    setApplied((current) => ({
+      q: urlQuery,
+      types: current?.types,
+      projectId: current?.projectId,
+      tagId: current?.tagId,
+    }));
+  }, [urlQuery]);
 
   const projectsQuery = useQuery({
     queryKey: ["projects"],
@@ -109,9 +127,11 @@ export function SearchPage() {
     event.preventDefault();
     const query = input.trim();
     if (!query) {
+      setSearchParams({}, { replace: true });
       setApplied(null);
       return;
     }
+    setSearchParams({ q: query }, { replace: true });
     setApplied({
       q: query,
       types: types.length > 0 ? types : undefined,
@@ -121,6 +141,7 @@ export function SearchPage() {
   }
 
   function resetFilters() {
+    setSearchParams({}, { replace: true });
     setInput("");
     setTypes([]);
     setProjectId("");
@@ -164,6 +185,7 @@ export function SearchPage() {
               value={input}
               onChange={(event) => setInput(event.target.value)}
               maxLength={100}
+              enterKeyHint="search"
               placeholder="输入关键词，例如：复盘、函数、错题…"
               className={`${inputClass} pl-10`}
             />

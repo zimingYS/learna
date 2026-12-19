@@ -3,10 +3,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { errorMessage } from "../../shared/lib/errors";
 import { PageHeader } from "../../shared/ui/PageHeader";
+import { ReviewTabs } from "../../features/stats/ReviewTabs";
 import {
   cardClass,
+  inputClass,
   primaryButtonClass,
   secondaryButtonClass,
+  selectClass,
   smallButtonClass,
 } from "../../shared/ui/styles";
 import { Alert, EmptyState, ErrorState, LoadingState } from "../../shared/ui/states";
@@ -74,24 +77,25 @@ export function MasteryPage() {
         title="掌握度"
         description="以检验、自评和学习记录三类证据计算掌握度。未知不会被当作 0，完全掌握需要跨日客观检验。"
       />
+      <ReviewTabs />
       {actionError ? <Alert tone="error">{actionError}</Alert> : null}
 
       <section className={`${cardClass} p-5`}>
         <h2 className="text-base font-semibold">新增知识点</h2>
-        <div className="mt-4 flex flex-wrap items-end gap-3">
-          <label className="text-sm">
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+          <label className="block w-full text-sm sm:w-auto">
             <span className="mb-1 block text-slate-600">名称</span>
             <input
-              className="w-56 rounded-lg border border-slate-300 px-3 py-2"
+              className={`${inputClass} sm:w-56`}
               value={name}
               onChange={(event) => setName(event.target.value)}
               placeholder="例如：函数极限"
             />
           </label>
-          <label className="text-sm">
+          <label className="block w-full text-sm sm:w-auto">
             <span className="mb-1 block text-slate-600">描述</span>
             <input
-              className="w-80 rounded-lg border border-slate-300 px-3 py-2"
+              className={`${inputClass} sm:w-80`}
               value={description}
               onChange={(event) => setDescription(event.target.value)}
               placeholder="可选"
@@ -99,7 +103,7 @@ export function MasteryPage() {
           </label>
           <button
             type="button"
-            className={primaryButtonClass}
+            className={`${primaryButtonClass} w-full sm:w-auto`}
             disabled={createMutation.isPending || !name.trim()}
             onClick={() => createMutation.mutate()}
           >
@@ -111,11 +115,11 @@ export function MasteryPage() {
       <section className={`${cardClass} p-5`}>
         <h2 className="text-base font-semibold">录入证据</h2>
         <p className="mt-1 text-sm text-slate-600">自评用 S 渠道；正式检验用 T。证据只追加、不覆盖历史。</p>
-        <div className="mt-4 flex flex-wrap items-end gap-3">
-          <label className="text-sm">
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+          <label className="block w-full text-sm sm:w-auto">
             <span className="mb-1 block text-slate-600">知识点</span>
             <select
-              className="w-56 rounded-lg border border-slate-300 px-3 py-2"
+              className={`${selectClass} sm:w-56`}
               value={selectedId ?? ""}
               onChange={(event) => setSelectedId(event.target.value || null)}
             >
@@ -125,10 +129,10 @@ export function MasteryPage() {
               ))}
             </select>
           </label>
-          <label className="text-sm">
+          <label className="block w-full text-sm sm:w-auto">
             <span className="mb-1 block text-slate-600">渠道</span>
             <select
-              className="rounded-lg border border-slate-300 px-3 py-2"
+              className={`${selectClass} sm:w-32`}
               value={channel}
               onChange={(event) => setChannel(event.target.value)}
             >
@@ -136,10 +140,10 @@ export function MasteryPage() {
               <option value="T">检验 T</option>
             </select>
           </label>
-          <label className="text-sm">
+          <label className="block w-full text-sm sm:w-auto">
             <span className="mb-1 block text-slate-600">分数（0-100）</span>
             <input
-              className="w-28 rounded-lg border border-slate-300 px-3 py-2"
+              className={`${inputClass} sm:w-28`}
               type="number"
               min={0}
               max={100}
@@ -149,7 +153,7 @@ export function MasteryPage() {
           </label>
           <button
             type="button"
-            className={secondaryButtonClass}
+            className={`${secondaryButtonClass} w-full sm:w-auto`}
             disabled={evidenceMutation.isPending || !selectedId}
             onClick={() => evidenceMutation.mutate()}
           >
