@@ -8,6 +8,9 @@ pub struct ProjectRow {
     pub id: Uuid,
     pub name: String,
     pub description: String,
+    pub outcome: String,
+    pub current_level: String,
+    pub weekly_minutes: Option<i32>,
     pub status: String,
     pub ai_excluded: bool,
     pub project_type: String,
@@ -134,9 +137,9 @@ pub struct TaskFocusSumRow {
 
 pub async fn list_projects(pool: &PgPool, user_id: Uuid) -> Result<Vec<ProjectRow>, sqlx::Error> {
     sqlx::query_as::<_, ProjectRow>(
-        "SELECT id, user_id, name, description, status, ai_excluded, project_type, \
-                parent_project_id, start_date, due_date, priority, is_required, weight, \
-                template_id, template_version, created_at, updated_at \
+        "SELECT id, user_id, name, description, outcome, current_level, weekly_minutes, status, \
+                ai_excluded, project_type, parent_project_id, start_date, due_date, priority, \
+                is_required, weight, template_id, template_version, created_at, updated_at \
          FROM projects WHERE user_id = $1 ORDER BY updated_at DESC, id ASC",
     )
     .bind(user_id)
@@ -150,9 +153,9 @@ pub async fn find_project(
     project_id: Uuid,
 ) -> Result<Option<ProjectRow>, sqlx::Error> {
     sqlx::query_as::<_, ProjectRow>(
-        "SELECT id, user_id, name, description, status, ai_excluded, project_type, \
-                parent_project_id, start_date, due_date, priority, is_required, weight, \
-                template_id, template_version, created_at, updated_at \
+        "SELECT id, user_id, name, description, outcome, current_level, weekly_minutes, status, \
+                ai_excluded, project_type, parent_project_id, start_date, due_date, priority, \
+                is_required, weight, template_id, template_version, created_at, updated_at \
          FROM projects WHERE id = $1 AND user_id = $2",
     )
     .bind(project_id)
@@ -168,6 +171,9 @@ pub async fn insert_project(
     id: Uuid,
     name: &str,
     description: &str,
+    outcome: &str,
+    current_level: &str,
+    weekly_minutes: Option<i32>,
     project_type: &str,
     parent_project_id: Option<Uuid>,
     start_date: Option<NaiveDate>,
@@ -181,18 +187,22 @@ pub async fn insert_project(
 ) -> Result<ProjectRow, sqlx::Error> {
     sqlx::query_as::<_, ProjectRow>(
         "INSERT INTO projects \
-            (id, user_id, name, description, status, ai_excluded, project_type, parent_project_id, \
-             start_date, due_date, priority, is_required, weight, template_id, template_version, \
-             created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, 'active', false, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14) \
-         RETURNING id, user_id, name, description, status, ai_excluded, project_type, \
-                   parent_project_id, start_date, due_date, priority, is_required, weight, \
-                   template_id, template_version, created_at, updated_at",
+            (id, user_id, name, description, outcome, current_level, weekly_minutes, status, \
+             ai_excluded, project_type, parent_project_id, start_date, due_date, priority, \
+             is_required, weight, template_id, template_version, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'active', false, $8, $9, $10, $11, $12, $13, $14, \
+                 $15, $16, $17, $17) \
+         RETURNING id, user_id, name, description, outcome, current_level, weekly_minutes, status, \
+                   ai_excluded, project_type, parent_project_id, start_date, due_date, priority, \
+                   is_required, weight, template_id, template_version, created_at, updated_at",
     )
     .bind(id)
     .bind(user_id)
     .bind(name)
     .bind(description)
+    .bind(outcome)
+    .bind(current_level)
+    .bind(weekly_minutes)
     .bind(project_type)
     .bind(parent_project_id)
     .bind(start_date)
@@ -214,6 +224,9 @@ pub async fn update_project(
     id: Uuid,
     name: &str,
     description: &str,
+    outcome: &str,
+    current_level: &str,
+    weekly_minutes: Option<i32>,
     status: &str,
     ai_excluded: bool,
     project_type: &str,
@@ -226,18 +239,22 @@ pub async fn update_project(
     updated_at: DateTime<Utc>,
 ) -> Result<Option<ProjectRow>, sqlx::Error> {
     sqlx::query_as::<_, ProjectRow>(
-        "UPDATE projects SET name = $3, description = $4, status = $5, ai_excluded = $6, \
-                project_type = $7, parent_project_id = $8, start_date = $9, due_date = $10, \
-                priority = $11, is_required = $12, weight = $13, updated_at = $14 \
+        "UPDATE projects SET name = $3, description = $4, outcome = $5, current_level = $6, \
+                weekly_minutes = $7, status = $8, ai_excluded = $9, project_type = $10, \
+                parent_project_id = $11, start_date = $12, due_date = $13, priority = $14, \
+                is_required = $15, weight = $16, updated_at = $17 \
          WHERE id = $1 AND user_id = $2 \
-         RETURNING id, user_id, name, description, status, ai_excluded, project_type, \
-                   parent_project_id, start_date, due_date, priority, is_required, weight, \
-                   template_id, template_version, created_at, updated_at",
+         RETURNING id, user_id, name, description, outcome, current_level, weekly_minutes, status, \
+                   ai_excluded, project_type, parent_project_id, start_date, due_date, priority, \
+                   is_required, weight, template_id, template_version, created_at, updated_at",
     )
     .bind(id)
     .bind(user_id)
     .bind(name)
     .bind(description)
+    .bind(outcome)
+    .bind(current_level)
+    .bind(weekly_minutes)
     .bind(status)
     .bind(ai_excluded)
     .bind(project_type)

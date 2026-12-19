@@ -10,6 +10,9 @@ pub struct Project {
     pub id: Uuid,
     pub name: String,
     pub description: String,
+    pub outcome: String,
+    pub current_level: String,
+    pub weekly_minutes: Option<i32>,
     pub status: String,
     pub ai_excluded: bool,
     pub project_type: String,
@@ -235,6 +238,9 @@ pub struct SplitTaskResponse {
 pub struct CreateProjectRequest {
     pub name: Option<String>,
     pub description: Option<String>,
+    pub outcome: Option<String>,
+    pub current_level: Option<String>,
+    pub weekly_minutes: Option<i32>,
     pub project_type: Option<String>,
     pub parent_project_id: Option<Uuid>,
     pub start_date: Option<String>,
@@ -249,6 +255,10 @@ pub struct CreateProjectRequest {
 pub struct UpdateProjectRequest {
     pub name: Option<String>,
     pub description: Option<String>,
+    pub outcome: Option<String>,
+    pub current_level: Option<String>,
+    #[serde(default, deserialize_with = "crate::shared::serde_util::double_option")]
+    pub weekly_minutes: Option<Option<i32>>,
     pub status: Option<String>,
     pub ai_excluded: Option<bool>,
     pub project_type: Option<String>,

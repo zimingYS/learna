@@ -11,6 +11,11 @@ import { projectTypeLabels } from "./labels";
 
 const statuses: ProjectStatus[] = ["active", "paused", "completed", "archived"];
 
+function weeklyHoursFromMinutes(value: number | null): string {
+  if (value == null) return "";
+  return String(Math.round((value / 60) * 100) / 100);
+}
+
 export function ProjectEditDialog({
   open,
   project,
@@ -22,6 +27,11 @@ export function ProjectEditDialog({
 }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState(project.name);
+  const [outcome, setOutcome] = useState(project.outcome);
+  const [currentLevel, setCurrentLevel] = useState(project.currentLevel);
+  const [weeklyHours, setWeeklyHours] = useState(
+    weeklyHoursFromMinutes(project.weeklyMinutes),
+  );
   const [description, setDescription] = useState(project.description);
   const [status, setStatus] = useState<ProjectStatus>(project.status);
   const [aiExcluded, setAiExcluded] = useState(project.aiExcluded);
@@ -45,6 +55,9 @@ export function ProjectEditDialog({
       return;
     }
     setName(project.name);
+    setOutcome(project.outcome);
+    setCurrentLevel(project.currentLevel);
+    setWeeklyHours(weeklyHoursFromMinutes(project.weeklyMinutes));
     setDescription(project.description);
     setStatus(project.status);
     setAiExcluded(project.aiExcluded);
@@ -62,6 +75,10 @@ export function ProjectEditDialog({
     mutationFn: () =>
       updateProject(project.id, {
         name: name.trim(),
+        outcome: outcome.trim(),
+        currentLevel: currentLevel.trim(),
+        weeklyMinutes:
+          weeklyHours.trim() === "" ? null : Math.round(Number(weeklyHours) * 60),
         description: description.trim(),
         status,
         aiExcluded,
@@ -94,6 +111,21 @@ export function ProjectEditDialog({
     if (name.trim().length > 120) {
       setError("项目名称最多 120 个字符。");
       return;
+    }
+    if (outcome.trim().length > 1000) {
+      setError("目标成果最多 1000 个字符。");
+      return;
+    }
+    if (currentLevel.trim().length > 1000) {
+      setError("当前水平最多 1000 个字符。");
+      return;
+    }
+    if (weeklyHours.trim() !== "") {
+      const hours = Number(weeklyHours);
+      if (!Number.isFinite(hours) || hours < 0.5 || hours > 168) {
+        setError("每周可投入时间需在 0.5 到 168 小时之间。");
+        return;
+      }
     }
     if (description.trim().length > 5000) {
       setError("描述最多 5000 个字符。");
@@ -144,6 +176,61 @@ export function ProjectEditDialog({
           required
           className={inputClass}
         />
+      </div>
+      <div>
+        <label htmlFor="edit-project-outcome" className="mb-1.5 block text-sm font-medium text-slate-700">
+          目标成果（可选）
+        </label>
+        <textarea
+          id="edit-project-outcome"
+          value={outcome}
+          onChange={(event) => setOutcome(event.target.value)}
+          maxLength={1000}
+          rows={2}
+          placeholder="完成后能做成什么？"
+          className={textareaClass}
+        />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_11rem]">
+        <div>
+          <label htmlFor="edit-project-level" className="mb-1.5 block text-sm font-medium text-slate-700">
+            现在能独立做到（可选）
+          </label>
+          <textarea
+            id="edit-project-level"
+            value={currentLevel}
+            onChange={(event) => setCurrentLevel(event.target.value)}
+            maxLength={1000}
+            rows={2}
+            placeholder="当前起点与已有基础"
+            className={textareaClass}
+          />
+        </div>
+        <div>
+          <label htmlFor="edit-project-weekly" className="mb-1.5 block text-sm font-medium text-slate-700">
+            每周能投入
+          </label>
+          <div className="relative">
+            <input
+              id="edit-project-weekly"
+              type="number"
+              min={0.5}
+              max={168}
+              step={0.5}
+              inputMode="decimal"
+              value={weeklyHours}
+              onChange={(event) => setWeeklyHours(event.target.value)}
+              placeholder="未设置"
+              className={`${inputClass} pr-12`}
+            />
+            <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-slate-400">
+              小时/周
+            </span>
+          </div>
+          <p className="mt-1 text-xs leading-5 text-slate-500">
+            留空表示暂不设置；可填 0.5–168。
+          </p>
+        </div>
       </div>
       <div>
         <label htmlFor="edit-project-description" className="mb-1.5 block text-sm font-medium text-slate-700">

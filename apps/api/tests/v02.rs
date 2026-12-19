@@ -4551,3 +4551,62 @@ async fn v03_focus_pause_outcomes_idempotency_and_quick_record() {
             .expect("count quick records");
     assert_eq!(record_count, 1);
 }
+
+#[tokio::test]
+async fn v05_project_onboarding_profile_create_update_and_validation() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app(pool);
+    let session = register(&app, "project-onboarding").await;
+
+    let project = create_project(
+        &app,
+        &session,
+        json!({
+            "name": "Web 产品项目",
+            "outcome": "一年内独立交付一个 Web 产品",
+            "currentLevel": "能写 React 组件，缺少完整项目经验",
+            "weeklyMinutes": 540,
+        }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+    assert_eq!(project["outcome"], "一年内独立交付一个 Web 产品");
+    assert_eq!(project["currentLevel"], "能写 React 组件，缺少完整项目经验");
+    assert_eq!(project["weeklyMinutes"], 540);
+
+    let updated = expect_status(
+        send_json(
+            &app,
+            "PATCH",
+            &format!("/api/v1/projects/{project_id}"),
+            Some(&session),
+            Some(json!({
+                "outcome": "一年内独立交付两个 Web 产品",
+                "currentLevel": "能独立完成一个组件",
+                "weeklyMinutes": null,
+            })),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(updated["outcome"], "一年内独立交付两个 Web 产品");
+    assert_eq!(updated["currentLevel"], "能独立完成一个组件");
+    assert_eq!(updated["weeklyMinutes"], Value::Null);
+
+    let detail = project_detail(&app, &session, &project_id).await;
+    assert_eq!(detail["project"]["outcome"], "一年内独立交付两个 Web 产品");
+    assert_eq!(detail["project"]["weeklyMinutes"], Value::Null);
+
+    let invalid = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/projects/{project_id}"),
+        Some(&session),
+        Some(json!({ "weeklyMinutes": 0 })),
+    )
+    .await;
+    expect_error(invalid, StatusCode::BAD_REQUEST, "validation_error").await;
+}
