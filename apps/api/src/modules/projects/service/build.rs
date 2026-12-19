@@ -519,6 +519,7 @@ fn task_model(row: &TaskRow, snapshot: &Snapshot, priorities: &Priorities) -> Ta
         goal_id: row.goal_id,
         title: row.title.clone(),
         notes: row.notes.clone(),
+        resume_point: row.resume_point.clone(),
         completed_at: row.completed_at,
         priority: row.priority,
         estimated_minutes: row.estimated_minutes,

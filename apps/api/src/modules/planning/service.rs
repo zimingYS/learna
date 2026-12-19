@@ -384,6 +384,41 @@ pub async fn complete_plan_item(
     expand_plan_item(pool, user_id, row, current_date(timezone)?).await
 }
 
+/// Complete every planned item for a task as part of a focus-completion
+/// transaction, keeping plan-item events in sync with the task state.
+pub async fn complete_planned_for_task_tx(
+    connection: &mut sqlx::PgConnection,
+    user_id: Uuid,
+    task_id: Uuid,
+    completed_at: chrono::DateTime<Utc>,
+) -> Result<(), ServiceError> {
+    let rows =
+        repo::complete_planned_for_task_tx(connection, user_id, task_id, completed_at).await?;
+    for row in rows {
+        repo::insert_event_tx(
+            connection,
+            new_id(),
+            user_id,
+            row.id,
+            row.task_id,
+            "completed",
+            Some(row.planned_for),
+            None,
+            completed_at,
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+pub async fn task_dependencies_met(
+    pool: &PgPool,
+    user_id: Uuid,
+    task_id: Uuid,
+) -> Result<bool, ServiceError> {
+    Ok(repo::task_dependencies_met(pool, user_id, task_id).await?)
+}
+
 pub async fn cancel_plan_item(
     pool: &PgPool,
     user_id: Uuid,

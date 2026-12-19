@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { UserMenu } from "../../features/auth/UserMenu";
 import { NotificationCenter } from "../../features/automation/NotificationCenter";
+import { QuickRecordDialog } from "../../features/records/QuickRecordDialog";
 
 type NavigationIconName =
   | "home"
@@ -195,12 +196,20 @@ export function AppLayout() {
   const navigate = useNavigate();
   const { pathname } = location;
   const [searchText, setSearchText] = useState("");
+  const [quickRecordOpen, setQuickRecordOpen] = useState(false);
+  const [quickRecordToast, setQuickRecordToast] = useState<string | null>(null);
 
   useEffect(() => {
     if (pathname === "/search") {
       setSearchText(new URLSearchParams(location.search).get("q") ?? "");
     }
   }, [location.search, pathname]);
+
+  useEffect(() => {
+    if (!quickRecordToast) return;
+    const timer = window.setTimeout(() => setQuickRecordToast(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [quickRecordToast]);
 
   function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -336,15 +345,16 @@ export function AppLayout() {
               <NavIcon name="sparkles" />
             </Link>
             <NotificationCenter />
-            <Link
-              to="/records/new"
+            <button
+              type="button"
+              onClick={() => setQuickRecordOpen(true)}
               aria-label="记一笔"
               title="记一笔"
               className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-[10px] bg-emerald-600 px-3 text-sm font-semibold text-white shadow-sm transition-colors duration-150 hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 md:px-4"
             >
               <NavIcon name="edit" />
               <span className="hidden md:inline">记一笔</span>
-            </Link>
+            </button>
             <div className="md:hidden">
               <UserMenu variant="mobile" />
             </div>
@@ -381,6 +391,25 @@ export function AppLayout() {
           })}
         </div>
       </nav>
+
+      <QuickRecordDialog
+        open={quickRecordOpen}
+        onClose={() => setQuickRecordOpen(false)}
+        onSaved={(minutes) => {
+          setQuickRecordOpen(false);
+          setQuickRecordToast(`已记录 ${minutes} 分钟，可在今日档案查看。`);
+        }}
+      />
+
+      {quickRecordToast ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-x-4 bottom-24 z-50 mx-auto max-w-sm rounded-xl bg-slate-900 px-4 py-3 text-center text-sm font-medium text-white shadow-xl md:inset-x-auto md:bottom-6 md:left-auto md:right-6 md:mx-0 md:text-left"
+        >
+          {quickRecordToast}
+        </div>
+      ) : null}
     </div>
   );
 }

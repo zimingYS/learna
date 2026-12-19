@@ -839,6 +839,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/focus-sessions/{focusSessionId}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 暂停正在进行的专注 */
+        post: operations["pauseFocus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/focus-sessions/{focusSessionId}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 继续已暂停的专注 */
+        post: operations["resumeFocus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/focus-sessions/{focusSessionId}/complete": {
         parameters: {
             query?: never;
@@ -848,7 +882,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 完成专注并写入学习记录 */
+        /** 结束专注并按结果写入学习记录 */
         post: operations["completeFocus"];
         delete?: never;
         options?: never;
@@ -2593,6 +2627,7 @@ export interface components {
             effectivePriority: number;
             actualMinutes: number;
             dependsOnTaskIds: string[];
+            resumePoint: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -2798,6 +2833,7 @@ export interface components {
             totalMinutes: number;
             /** @enum {string} */
             createdVia?: "manual" | "ai_assisted";
+            requestId?: string;
             entries: components["schemas"]["RecordEntryInput"][];
         };
         UpdateRecordRequest: {
@@ -3332,12 +3368,17 @@ export interface components {
         FocusMode: "timer" | "pomodoro";
         /** @enum {string} */
         FocusStatus: "running" | "completed" | "cancelled";
+        /** @enum {string} */
+        FocusOutcome: "completed" | "continue" | "stuck" | "note_only" | "cancelled";
+        /** @enum {string} */
+        CompleteFocusOutcome: "completed" | "continue" | "stuck" | "note_only";
         FocusSession: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             taskId: string;
             taskTitle: string;
+            taskNotes: string;
             /** Format: uuid */
             projectId: string;
             projectName: string;
@@ -3346,10 +3387,16 @@ export interface components {
             /** Format: date-time */
             startedAt: string;
             /** Format: date-time */
+            pausedAt: string | null;
+            pausedSeconds: number;
+            elapsedSeconds: number | null;
+            outcome: components["schemas"]["FocusOutcome"] | null;
+            /** Format: date-time */
             endedAt: string | null;
             minutes: number | null;
             /** Format: uuid */
             recordId: string | null;
+            dependenciesMet: boolean;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -3366,6 +3413,12 @@ export interface components {
         CompleteFocusInput: {
             minutes?: number | null;
             note?: string | null;
+            requestId?: string;
+            outcome?: components["schemas"]["CompleteFocusOutcome"];
+            stopPoint?: string;
+            question?: string;
+            /** Format: uuid */
+            projectId?: string | null;
         };
         CompleteFocusResponse: {
             session: components["schemas"]["FocusSession"];
@@ -5308,6 +5361,58 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    pauseFocus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                focusSessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已暂停 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FocusSession"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    resumeFocus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                focusSessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已继续 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FocusSession"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     completeFocus: {
         parameters: {
             query?: never;
@@ -5323,7 +5428,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 已完成并生成记录 */
+            /** @description 已结束并生成记录 */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -71,6 +71,7 @@ pub struct RecordEntryInput {
 pub struct CreateRecordRequest {
     pub total_minutes: Option<i32>,
     pub created_via: Option<String>,
+    pub request_id: Option<String>,
     pub entries: Option<Vec<RecordEntryInput>>,
 }
 

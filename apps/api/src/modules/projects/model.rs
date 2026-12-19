@@ -152,6 +152,7 @@ pub struct Task {
     pub goal_id: Option<Uuid>,
     pub title: String,
     pub notes: String,
+    pub resume_point: String,
     pub completed_at: Option<DateTime<Utc>>,
     pub priority: Option<i16>,
     pub estimated_minutes: Option<i32>,

@@ -10,4 +10,7 @@ pub mod routes;
 mod service;
 
 pub use model::{CreatePlanItemRequest, PlanCapacity, PlanItem, PlanResponse};
-pub use service::{cancel_plan_item, create_plan_item, date_in_vacation, get_plan};
+pub use service::{
+    cancel_plan_item, complete_planned_for_task_tx, create_plan_item, date_in_vacation, get_plan,
+    task_dependencies_met,
+};

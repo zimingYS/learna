@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::modules::projects::{self, ProjectRef};
 use crate::shared::clock::learning_date_in_timezone;
-use crate::shared::error::{FieldError, ServiceError};
+use crate::shared::error::{FieldError, ServiceError, is_unique_violation};
 use crate::shared::id::new_id;
 use crate::shared::parse::parse_learning_date;
 
@@ -31,6 +31,25 @@ struct PreparedRecord {
     total_minutes: i32,
     created_via: String,
     entries: Vec<PreparedEntry>,
+}
+
+fn normalize_request_id(raw: Option<String>) -> Result<Option<String>, ServiceError> {
+    match raw {
+        None => Ok(None),
+        Some(value) => {
+            let value = value.trim().to_owned();
+            if value.is_empty() {
+                return Err(ServiceError::validation("requestId", "requestId 不能为空"));
+            }
+            if value.chars().count() > 128 {
+                return Err(ServiceError::validation(
+                    "requestId",
+                    "requestId 不能超过 128 个字符",
+                ));
+            }
+            Ok(Some(value))
+        }
+    }
 }
 
 fn prepare_record(
@@ -269,6 +288,14 @@ pub async fn create_record(
     timezone: &str,
     request: CreateRecordRequest,
 ) -> Result<Record, ServiceError> {
+    let request_id = normalize_request_id(request.request_id)?;
+    if let Some(request_id) = request_id.as_deref()
+        && let Some(record_id) =
+            repo::find_record_id_by_request_id(pool, user_id, request_id).await?
+    {
+        return load_record(pool, user_id, record_id).await;
+    }
+
     let prepared = prepare_record(
         request.total_minutes,
         request.entries,
@@ -285,17 +312,30 @@ pub async fn create_record(
     let mut transaction = pool.begin().await?;
     let archive_id =
         repo::ensure_archive_tx(&mut transaction, user_id, new_id(), archive_date, now).await?;
-    repo::insert_record_tx(
+    if let Err(error) = repo::insert_record_tx(
         &mut transaction,
         user_id,
         record_id,
         archive_id,
         prepared.total_minutes,
         &prepared.created_via,
+        request_id.as_deref(),
         now,
         now,
     )
-    .await?;
+    .await
+    {
+        if is_unique_violation(&error) {
+            transaction.rollback().await.ok();
+            if let Some(request_id) = request_id.as_deref()
+                && let Some(existing_id) =
+                    repo::find_record_id_by_request_id(pool, user_id, request_id).await?
+            {
+                return load_record(pool, user_id, existing_id).await;
+            }
+        }
+        return Err(ServiceError::Database(error));
+    }
 
     for entry in &prepared.entries {
         repo::insert_entry_tx(
@@ -523,6 +563,7 @@ pub async fn create_focus_record_tx(
     project_id: Uuid,
     content: String,
     minutes: i32,
+    request_id: Option<&str>,
     now: chrono::DateTime<Utc>,
 ) -> Result<Uuid, ServiceError> {
     if minutes <= 0 {
@@ -551,7 +592,7 @@ pub async fn create_focus_record_tx(
     let archive_id =
         repo::ensure_archive_tx(connection, user_id, new_id(), archive_date, now).await?;
     repo::insert_record_tx(
-        connection, user_id, record_id, archive_id, minutes, "manual", now, now,
+        connection, user_id, record_id, archive_id, minutes, "manual", request_id, now, now,
     )
     .await?;
     repo::insert_entry_tx(
@@ -626,6 +667,7 @@ pub async fn create_copied_record(
         archive_id,
         minutes,
         "manual",
+        None,
         now,
         now,
     )

@@ -70,6 +70,21 @@ pub async fn ensure_archive_tx(
     .await
 }
 
+pub async fn find_record_id_by_request_id(
+    pool: &PgPool,
+    user_id: Uuid,
+    request_id: &str,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT id FROM record_sessions \
+         WHERE user_id = $1 AND client_request_id = $2",
+    )
+    .bind(user_id)
+    .bind(request_id)
+    .fetch_optional(pool)
+    .await
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn insert_record_tx(
     connection: &mut PgConnection,
@@ -78,13 +93,15 @@ pub async fn insert_record_tx(
     archive_id: Uuid,
     total_minutes: i32,
     created_via: &str,
+    client_request_id: Option<&str>,
     occurred_at: DateTime<Utc>,
     now: DateTime<Utc>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO record_sessions \
-         (id, user_id, archive_id, total_minutes, occurred_at, created_via, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $7)",
+         (id, user_id, archive_id, total_minutes, occurred_at, created_via, \
+          client_request_id, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)",
     )
     .bind(id)
     .bind(user_id)
@@ -92,6 +109,7 @@ pub async fn insert_record_tx(
     .bind(total_minutes)
     .bind(occurred_at)
     .bind(created_via)
+    .bind(client_request_id)
     .bind(now)
     .execute(&mut *connection)
     .await?;

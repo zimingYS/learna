@@ -8,6 +8,8 @@ export type FocusMode = Schemas["FocusMode"];
 export type StartFocusInput = Schemas["StartFocusInput"];
 export type CompleteFocusInput = Schemas["CompleteFocusInput"];
 export type CompleteFocusResponse = Schemas["CompleteFocusResponse"];
+export type FocusOutcome = Schemas["FocusOutcome"];
+export type CompleteFocusOutcome = Schemas["CompleteFocusOutcome"];
 
 export async function getCurrentFocus(): Promise<FocusSession | null> {
   const response = await apiRequest<{ session: FocusSession | null }>(
@@ -21,6 +23,20 @@ export function startFocus(taskId: string, mode: FocusMode): Promise<FocusSessio
     method: "POST",
     body: { taskId, mode } satisfies StartFocusInput,
   });
+}
+
+export function pauseFocus(sessionId: string): Promise<FocusSession> {
+  return apiRequest<FocusSession>(
+    `/focus-sessions/${encodeURIComponent(sessionId)}/pause`,
+    { method: "POST" },
+  );
+}
+
+export function resumeFocus(sessionId: string): Promise<FocusSession> {
+  return apiRequest<FocusSession>(
+    `/focus-sessions/${encodeURIComponent(sessionId)}/resume`,
+    { method: "POST" },
+  );
 }
 
 export function completeFocus(
