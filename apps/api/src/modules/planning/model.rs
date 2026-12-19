@@ -11,6 +11,8 @@ pub struct PlanItem {
     pub planned_for: NaiveDate,
     pub status: String,
     pub completed_at: Option<DateTime<Utc>>,
+    /// Set while the user has chosen this item as the main task of its day.
+    pub pinned_at: Option<DateTime<Utc>>,
     /// True when the item is still planned for a date before the current learning date.
     pub overdue: bool,
     /// Whether all task dependencies are completed; completion of the item is blocked otherwise.

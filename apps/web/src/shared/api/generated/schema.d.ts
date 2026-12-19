@@ -245,6 +245,24 @@ export interface paths {
         patch: operations["updatePlanItem"];
         trace?: never;
     };
+    "/plan-items/{planItemId}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 把计划项设为当日主任务 */
+        post: operations["pinPlanItem"];
+        /** 取消计划项的当日主任务标记 */
+        delete: operations["unpinPlanItem"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/plan-items/{planItemId}/complete": {
         parameters: {
             query?: never;
@@ -2692,6 +2710,8 @@ export interface components {
             status: components["schemas"]["PlanItemStatus"];
             /** Format: date-time */
             completedAt: string | null;
+            /** Format: date-time */
+            pinnedAt: string | null;
             overdue: boolean;
             dependenciesMet: boolean;
             task: components["schemas"]["Task"];
@@ -4005,6 +4025,60 @@ export interface operations {
         };
         responses: {
             /** @description 已调整 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanItem"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    pinPlanItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planItemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已设为主任务 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanItem"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    unpinPlanItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planItemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已取消主任务 */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -70,6 +70,7 @@ async fn expand_plan_item(
         planned_for: row.planned_for,
         status: row.status.clone(),
         completed_at: row.completed_at,
+        pinned_at: row.pinned_at,
         overdue: row.status == "planned" && row.planned_for < current_date,
         dependencies_met,
         task,
@@ -209,6 +210,81 @@ pub async fn create_plan_item(
         now,
     )
     .await?;
+    transaction.commit().await?;
+
+    expand_plan_item(pool, user_id, row, current_date(timezone)?).await
+}
+
+pub async fn pin_plan_item(
+    pool: &PgPool,
+    user_id: Uuid,
+    timezone: &str,
+    plan_item_id: Uuid,
+) -> Result<PlanItem, ServiceError> {
+    let current = repo::find_plan_item(pool, user_id, plan_item_id)
+        .await?
+        .ok_or(ServiceError::NotFound)?;
+    if current.status != "planned" {
+        return Err(ServiceError::PlanItemNotEditable);
+    }
+    let today = current_date(timezone)?;
+    if current.planned_for < today {
+        return Err(ServiceError::conflict(
+            "plan_item_overdue",
+            "逾期计划需先移到今天，再设为今日主任务",
+        ));
+    }
+    if !repo::task_dependencies_met(pool, user_id, current.task_id).await? {
+        return Err(ServiceError::conflict(
+            "task_dependencies_incomplete",
+            "前置任务尚未完成，无法设为主任务",
+        ));
+    }
+
+    let now = Utc::now();
+    let mut transaction = pool.begin().await?;
+    let row = match repo::pin_plan_item_tx(
+        &mut transaction,
+        user_id,
+        plan_item_id,
+        current.planned_for,
+        now,
+    )
+    .await
+    {
+        Ok(Some(row)) => row,
+        Ok(None) => return Err(ServiceError::PlanItemNotEditable),
+        Err(error) if is_unique_violation(&error) => {
+            return Err(ServiceError::conflict(
+                "plan_item_pin_conflict",
+                "同一天只能有一项主任务，请刷新后重试",
+            ));
+        }
+        Err(error) => return Err(ServiceError::Database(error)),
+    };
+    transaction.commit().await?;
+
+    expand_plan_item(pool, user_id, row, today).await
+}
+
+pub async fn unpin_plan_item(
+    pool: &PgPool,
+    user_id: Uuid,
+    timezone: &str,
+    plan_item_id: Uuid,
+) -> Result<PlanItem, ServiceError> {
+    let current = repo::find_plan_item(pool, user_id, plan_item_id)
+        .await?
+        .ok_or(ServiceError::NotFound)?;
+    if current.status != "planned" {
+        return Err(ServiceError::PlanItemNotEditable);
+    }
+
+    let now = Utc::now();
+    let mut transaction = pool.begin().await?;
+    let row = repo::unpin_plan_item_tx(&mut transaction, user_id, plan_item_id, now)
+        .await?
+        .ok_or(ServiceError::PlanItemNotEditable)?;
     transaction.commit().await?;
 
     expand_plan_item(pool, user_id, row, current_date(timezone)?).await
