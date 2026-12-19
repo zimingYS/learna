@@ -1,80 +1,77 @@
-import { useState, type ReactNode } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { UserMenu } from "../../features/auth/UserMenu";
 import { NotificationCenter } from "../../features/automation/NotificationCenter";
-import { Modal } from "../../shared/ui/Modal";
-import { primaryButtonClass } from "../../shared/ui/styles";
 
 type NavigationIconName =
   | "home"
   | "folder"
-  | "target"
   | "book"
-  | "chart"
   | "library"
-  | "paperclip"
-  | "share"
-  | "layout"
-  | "search"
+  | "chart"
   | "sparkles"
-  | "sliders"
-  | "menu";
+  | "search"
+  | "edit";
 
 interface NavigationItem {
   to: string;
   label: string;
   icon: NavigationIconName;
-  end?: boolean;
+  active: (pathname: string) => boolean;
 }
 
-interface NavigationGroup {
-  title: string;
-  items: NavigationItem[];
+function matchesPrefix(pathname: string, base: string): boolean {
+  return pathname === base || pathname.startsWith(`${base}/`);
 }
 
-const navigationGroups: NavigationGroup[] = [
+const primaryNavigation: NavigationItem[] = [
   {
-    title: "学习",
-    items: [
-      { to: "/", label: "首页", icon: "home", end: true },
-      { to: "/projects", label: "项目", icon: "folder" },
-      { to: "/mastery", label: "掌握度", icon: "target" },
-      { to: "/practice", label: "练习", icon: "book" },
-      { to: "/stats", label: "统计", icon: "chart" },
-    ],
+    to: "/",
+    label: "今日",
+    icon: "home",
+    active: (pathname) =>
+      pathname === "/" || matchesPrefix(pathname, "/records"),
   },
   {
-    title: "内容",
-    items: [
-      { to: "/knowledge", label: "知识库", icon: "library" },
-      { to: "/attachments", label: "附件", icon: "paperclip" },
-      { to: "/sharing", label: "共享", icon: "share" },
-      { to: "/templates", label: "模板", icon: "layout" },
-      { to: "/search", label: "搜索", icon: "search" },
-    ],
+    to: "/projects",
+    label: "项目",
+    icon: "folder",
+    active: (pathname) =>
+      matchesPrefix(pathname, "/projects") || matchesPrefix(pathname, "/templates"),
   },
   {
-    title: "助手",
-    items: [{ to: "/ai", label: "AI", icon: "sparkles" }],
+    to: "/practice",
+    label: "复习",
+    icon: "book",
+    active: (pathname) => matchesPrefix(pathname, "/practice"),
   },
   {
-    title: "系统",
-    items: [{ to: "/settings", label: "设置", icon: "sliders" }],
+    to: "/knowledge",
+    label: "资料库",
+    icon: "library",
+    active: (pathname) =>
+      matchesPrefix(pathname, "/knowledge") ||
+      matchesPrefix(pathname, "/attachments") ||
+      matchesPrefix(pathname, "/sharing"),
+  },
+  {
+    to: "/stats",
+    label: "回顾",
+    icon: "chart",
+    active: (pathname) =>
+      matchesPrefix(pathname, "/stats") ||
+      matchesPrefix(pathname, "/mastery") ||
+      matchesPrefix(pathname, "/archives"),
   },
 ];
 
-const mobilePrimaryItems = navigationGroups
-  .flatMap((group) => group.items)
-  .filter((item) => ["/", "/projects", "/knowledge", "/ai"].includes(item.to));
-
-const navigationItems = navigationGroups.flatMap((group) => group.items);
-
-function matchesPath(pathname: string, item: NavigationItem): boolean {
-  return item.end
-    ? pathname === item.to
-    : pathname === item.to || pathname.startsWith(`${item.to}/`);
-}
+const assistantItem: NavigationItem = {
+  to: "/ai",
+  label: "AI 助手",
+  icon: "sparkles",
+  active: (pathname) => matchesPrefix(pathname, "/ai"),
+};
 
 const navigationIcons: Record<NavigationIconName, ReactNode> = {
   home: (
@@ -87,17 +84,17 @@ const navigationIcons: Record<NavigationIconName, ReactNode> = {
   folder: (
     <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l2 2.2h7.4A2.5 2.5 0 0 1 21 9.7v7.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z" />
   ),
-  target: (
-    <>
-      <circle cx="12" cy="12" r="8.5" />
-      <circle cx="12" cy="12" r="4" />
-      <circle cx="12" cy="12" r="0.8" fill="currentColor" stroke="none" />
-    </>
-  ),
   book: (
     <>
       <path d="M12 6.5C10 4.8 7.2 4.5 4 5v13c3.2-.5 6-.2 8 1.5 2-1.7 4.8-2 8-1.5V5c-3.2-.5-6-.2-8 1.5z" />
       <path d="M12 6.5v13" />
+    </>
+  ),
+  library: (
+    <>
+      <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H9v16H5.5A1.5 1.5 0 0 1 4 18.5z" />
+      <path d="M9 4h5.5A1.5 1.5 0 0 1 16 5.5v13a1.5 1.5 0 0 1-1.5 1.5H9" />
+      <path d="m17.5 5 3 15" />
     </>
   ),
   chart: (
@@ -108,30 +105,10 @@ const navigationIcons: Record<NavigationIconName, ReactNode> = {
       <path d="M22 20H2" />
     </>
   ),
-  library: (
+  sparkles: (
     <>
-      <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H9v16H5.5A1.5 1.5 0 0 1 4 18.5z" />
-      <path d="M9 4h5.5A1.5 1.5 0 0 1 16 5.5v13a1.5 1.5 0 0 1-1.5 1.5H9" />
-      <path d="m17.5 5 3 15" />
-    </>
-  ),
-  paperclip: (
-    <path d="m21 11.5-8.5 8.5a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9" />
-  ),
-  share: (
-    <>
-      <circle cx="18" cy="5" r="2.5" />
-      <circle cx="6" cy="12" r="2.5" />
-      <circle cx="18" cy="19" r="2.5" />
-      <path d="m8.2 10.8 7.6-4.4" />
-      <path d="m8.2 13.2 7.6 4.4" />
-    </>
-  ),
-  layout: (
-    <>
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <path d="M3 10h18" />
-      <path d="M9 10v10" />
+      <path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z" />
+      <path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" />
     </>
   ),
   search: (
@@ -140,30 +117,10 @@ const navigationIcons: Record<NavigationIconName, ReactNode> = {
       <path d="m20 20-4-4" />
     </>
   ),
-  sparkles: (
+  edit: (
     <>
-      <path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z" />
-      <path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" />
-    </>
-  ),
-  sliders: (
-    <>
-      <path d="M4 6h8" />
-      <path d="M17 6h3" />
-      <circle cx="14.5" cy="6" r="2" />
-      <path d="M4 12h3" />
-      <path d="M12 12h8" />
-      <circle cx="9.5" cy="12" r="2" />
-      <path d="M4 18h8" />
-      <path d="M17 18h3" />
-      <circle cx="14.5" cy="18" r="2" />
-    </>
-  ),
-  menu: (
-    <>
-      <path d="M4 7h16" />
-      <path d="M4 12h16" />
-      <path d="M4 17h16" />
+      <path d="M4 20h4l10-10a2.8 2.8 0 0 0-4-4L4 16v4Z" />
+      <path d="m13 7 4 4" />
     </>
   ),
 };
@@ -185,39 +142,76 @@ function NavIcon({ name }: { name: NavigationIconName }) {
   );
 }
 
-function navItemClass(isActive: boolean): string {
+function BrandMark({ className = "h-9 w-9" }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`flex shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-700 to-emerald-950 text-white shadow-sm ${className}`}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.6}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="h-[55%] w-[55%]"
+      >
+        <path d="M12 6.5C10.1 5 7.3 4.6 4.5 5v13c2.8-.4 5.6 0 7.5 1.5 1.9-1.5 4.7-1.9 7.5-1.5V5c-2.8-.4-5.6 0-7.5 1.5Z" />
+        <path d="M12 6.5v13" />
+      </svg>
+    </span>
+  );
+}
+
+function sidebarNavItemClass(isActive: boolean): string {
   return [
-    "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors",
-    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2",
+    "flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors duration-150",
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2",
     isActive
-      ? "bg-slate-900 text-white shadow-sm"
-      : "text-slate-600 hover:bg-slate-100 hover:text-slate-950",
+      ? "bg-emerald-100 text-emerald-900"
+      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
   ].join(" ");
 }
 
 function mobileNavItemClass(isActive: boolean): string {
   return [
-    "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] font-medium transition-colors",
-    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2",
+    "flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-medium transition-colors duration-150",
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2",
     isActive
-      ? "bg-slate-900 text-white shadow-sm"
+      ? "bg-emerald-100 text-emerald-900"
       : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
   ].join(" ");
 }
 
+const headerIconButtonClass =
+  "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-600 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2";
+
 const brandLinkClass =
-  "flex items-center gap-3 rounded-xl px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2";
+  "flex items-center gap-3 rounded-xl px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2";
 
 export function AppLayout() {
-  const { pathname } = useLocation();
-  const [moreOpen, setMoreOpen] = useState(false);
-  const moreActive = navigationItems.some(
-    (item) =>
-      !mobilePrimaryItems.includes(item) && matchesPath(pathname, item),
-  );
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { pathname } = location;
+  const [searchText, setSearchText] = useState("");
+
+  useEffect(() => {
+    if (pathname === "/search") {
+      setSearchText(new URLSearchParams(location.search).get("q") ?? "");
+    }
+  }, [location.search, pathname]);
+
+  function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const query = searchText.trim();
+    navigate(query ? `/search?q=${encodeURIComponent(query)}` : "/search");
+  }
+
+  const assistantActive = assistantItem.active(pathname);
 
   return (
-    <div className="min-h-screen text-slate-950">
+    <div className="min-h-screen text-slate-900">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-slate-900 focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
@@ -225,155 +219,168 @@ export function AppLayout() {
         跳到主要内容
       </a>
 
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-slate-200/90 bg-gradient-to-b from-white to-slate-50/80 px-4 py-6 md:flex">
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-slate-200/80 bg-white px-4 py-6 md:flex">
         <Link to="/" className={brandLinkClass}>
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-slate-800 to-slate-950 text-sm font-semibold text-white shadow-sm">
-            L
-          </span>
+          <BrandMark />
           <span>
-            <span className="block text-base font-semibold tracking-tight">
+            <span className="block text-base font-semibold tracking-tight text-slate-900">
               Learna
             </span>
-            <span className="block text-xs text-slate-500">V0.5 · 知识系统</span>
+            <span className="block text-xs text-slate-500">
+              每天知道从哪继续
+            </span>
           </span>
         </Link>
 
         <nav
-          className="mt-5 min-h-0 flex-1 space-y-4 overflow-y-auto pr-1"
+          className="mt-7 min-h-0 flex-1 overflow-y-auto pr-1"
           aria-label="主导航"
         >
-          {navigationGroups.map((group) => (
-            <div key={group.title}>
-              <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">
-                {group.title}
-              </p>
-              <div className="space-y-0.5">
-                {group.items.map((item) => (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    end={item.end}
-                    className={({ isActive }) => navItemClass(isActive)}
-                  >
-                    <NavIcon name={item.icon} />
-                    {item.label}
-                  </NavLink>
-                ))}
-              </div>
-            </div>
-          ))}
+          <div className="space-y-1">
+            {primaryNavigation.map((item) => {
+              const active = item.active(pathname);
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  aria-current={active ? "page" : undefined}
+                  className={sidebarNavItemClass(active)}
+                >
+                  <NavIcon name={item.icon} />
+                  {item.label}
+                </Link>
+              );
+            })}
+          </div>
+
+          <div className="mt-5 border-t border-slate-200/80 pt-4">
+            <Link
+              to={assistantItem.to}
+              aria-current={assistantActive ? "page" : undefined}
+              className={sidebarNavItemClass(assistantActive)}
+            >
+              <NavIcon name={assistantItem.icon} />
+              {assistantItem.label}
+            </Link>
+          </div>
         </nav>
 
-        <div className="mt-4 space-y-2">
-          <Link to="/records/new" className={`${primaryButtonClass} w-full`}>
-            记一笔
-          </Link>
-          <div className="flex items-center justify-between rounded-xl px-2 py-0.5">
-            <span className="text-xs text-slate-500">站内通知</span>
-            <NotificationCenter />
-          </div>
+        <div className="mt-4 border-t border-slate-200/80 pt-3">
+          <UserMenu variant="sidebar" />
         </div>
-        <UserMenu variant="sidebar" />
       </aside>
 
       <div className="min-w-0 md:pl-60">
-        <header className="sticky top-0 z-10 flex h-14 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur md:hidden">
-          <Link to="/" className={brandLinkClass}>
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-slate-800 to-slate-950 text-xs font-semibold text-white shadow-sm">
-              L
+        <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-slate-200/80 bg-white/85 px-3 backdrop-blur-md sm:px-6 md:gap-4 md:px-8">
+          <Link
+            to="/"
+            className="flex min-h-11 items-center gap-2 rounded-lg pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 md:hidden"
+            aria-label="Learna 首页"
+          >
+            <BrandMark className="h-8 w-8 rounded-lg" />
+            <span className="hidden text-[15px] font-semibold tracking-tight text-slate-900 min-[380px]:inline">
+              Learna
             </span>
-            <span className="text-base font-semibold tracking-tight">Learna</span>
           </Link>
-          <div className="flex items-center gap-2">
+
+          <form
+            role="search"
+            onSubmit={handleSearchSubmit}
+            className="relative hidden min-w-0 flex-1 md:block md:max-w-md"
+          >
+            <label htmlFor="global-search" className="sr-only">
+              搜索全部内容
+            </label>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.75}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-4-4" />
+            </svg>
+            <input
+              id="global-search"
+              type="search"
+              value={searchText}
+              onChange={(event) => setSearchText(event.target.value)}
+              maxLength={100}
+              placeholder="搜索项目、任务、笔记与记录…"
+              className="h-10 w-full rounded-[10px] border border-slate-200 bg-slate-50/80 pl-10 pr-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-emerald-600 focus:bg-white focus:ring-2 focus:ring-emerald-600/15"
+            />
+          </form>
+
+          <div className="ml-auto flex items-center gap-0.5 sm:gap-1">
+            <Link
+              to="/search"
+              className={`${headerIconButtonClass} md:hidden`}
+              aria-label="搜索全部内容"
+              title="搜索"
+            >
+              <NavIcon name="search" />
+            </Link>
+            <Link
+              to={assistantItem.to}
+              aria-current={assistantActive ? "page" : undefined}
+              aria-label={assistantItem.label}
+              title={assistantItem.label}
+              className={`${headerIconButtonClass} ${
+                assistantActive ? "bg-emerald-100 text-emerald-900" : ""
+              }`}
+            >
+              <NavIcon name="sparkles" />
+            </Link>
             <NotificationCenter />
             <Link
               to="/records/new"
-              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+              aria-label="记一笔"
+              title="记一笔"
+              className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-[10px] bg-emerald-600 px-3 text-sm font-semibold text-white shadow-sm transition-colors duration-150 hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 md:px-4"
             >
-              记一笔
+              <NavIcon name="edit" />
+              <span className="hidden md:inline">记一笔</span>
             </Link>
-            <UserMenu variant="mobile" />
+            <div className="md:hidden">
+              <UserMenu variant="mobile" />
+            </div>
           </div>
         </header>
 
         <main
           id="main-content"
           tabIndex={-1}
-          className="mx-auto w-full max-w-6xl px-4 pb-28 pt-6 outline-none sm:px-6 md:px-8 md:pb-12 md:pt-10"
+          className="mx-auto w-full max-w-6xl px-4 pb-28 pt-6 outline-none sm:px-6 md:px-8 md:pb-12 md:pt-8"
         >
           <Outlet />
         </main>
       </div>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200/90 bg-white/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-10px_28px_-18px_rgba(15,23,42,0.28)] backdrop-blur-sm md:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200/80 bg-white/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-10px_28px_-18px_rgba(18,35,30,0.28)] backdrop-blur-sm md:hidden"
         aria-label="主要导航"
       >
-        <div className="mx-auto flex max-w-lg items-stretch gap-1">
-          {mobilePrimaryItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) => mobileNavItemClass(isActive)}
-            >
-              <NavIcon name={item.icon} />
-              <span>{item.label}</span>
-            </NavLink>
-          ))}
-          <button
-            type="button"
-            onClick={() => setMoreOpen(true)}
-            aria-haspopup="dialog"
-            aria-expanded={moreOpen}
-            className={mobileNavItemClass(moreActive)}
-          >
-            <NavIcon name="menu" />
-            <span>更多</span>
-          </button>
+        <div className="mx-auto grid max-w-lg grid-cols-5 gap-1">
+          {primaryNavigation.map((item) => {
+            const active = item.active(pathname);
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                aria-current={active ? "page" : undefined}
+                className={mobileNavItemClass(active)}
+              >
+                <NavIcon name={item.icon} />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
         </div>
       </nav>
-
-      <Modal
-        open={moreOpen}
-        title="全部功能"
-        description="快速前往 Learna 的各个模块。"
-        onClose={() => setMoreOpen(false)}
-        size="md"
-      >
-        <div className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3">
-          {navigationGroups.map((group) => (
-            <div key={group.title}>
-              <p className="mb-1.5 px-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">
-                {group.title}
-              </p>
-              <div className="space-y-0.5">
-                {group.items.map((item) => (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    end={item.end}
-                    onClick={() => setMoreOpen(false)}
-                    className={({ isActive }) => navItemClass(isActive)}
-                  >
-                    <NavIcon name={item.icon} />
-                    {item.label}
-                  </NavLink>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-        <div className="mt-4 border-t border-slate-100 pt-4">
-          <Link
-            to="/records/new"
-            onClick={() => setMoreOpen(false)}
-            className={`${primaryButtonClass} w-full`}
-          >
-            记一笔
-          </Link>
-        </div>
-      </Modal>
     </div>
   );
 }

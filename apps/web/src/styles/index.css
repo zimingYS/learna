@@ -1,13 +1,42 @@
 @import "tailwindcss";
 
 @theme {
+  /* Green-tinted neutral rail: 正文 #1C342E, 内容底白, 浅底 #F5F8F6. */
+  --color-slate-50: #f5f8f6;
+  --color-slate-100: #edf3ef;
+  --color-slate-200: #dceae3;
+  --color-slate-300: #c5d8ce;
+  --color-slate-400: #9db5aa;
+  --color-slate-500: #738d82;
+  --color-slate-600: #556e64;
+  --color-slate-700: #3f574e;
+  --color-slate-800: #2d4239;
+  --color-slate-900: #1c342e;
+  --color-slate-950: #12231e;
+
+  /* Brand rail: 主操作 #086149, 选中 #DEF1E8. */
+  --color-emerald-50: #f0f7f3;
+  --color-emerald-100: #def1e8;
+  --color-emerald-200: #bfe2d3;
+  --color-emerald-300: #94cab6;
+  --color-emerald-400: #61aa92;
+  --color-emerald-500: #328c72;
+  --color-emerald-600: #086149;
+  --color-emerald-700: #07513d;
+  --color-emerald-800: #064232;
+  --color-emerald-900: #053629;
+  --color-emerald-950: #02281e;
+
+  /* 待答疑底色. */
+  --color-amber-50: #fff7ea;
+
   --shadow-sm:
-    0 1px 2px 0 rgb(15 23 42 / 0.04),
-    0 8px 20px -14px rgb(15 23 42 / 0.16);
+    0 1px 2px 0 rgb(18 35 30 / 0.04),
+    0 8px 20px -14px rgb(18 35 30 / 0.16);
   --shadow-md:
-    0 2px 6px -2px rgb(15 23 42 / 0.06),
-    0 16px 30px -18px rgb(15 23 42 / 0.22);
-  --shadow-2xl: 0 24px 64px -24px rgb(15 23 42 / 0.28);
+    0 2px 6px -2px rgb(18 35 30 / 0.06),
+    0 16px 30px -18px rgb(18 35 30 / 0.22);
+  --shadow-2xl: 0 24px 64px -24px rgb(18 35 30 / 0.28);
 }
 
 html {
@@ -17,26 +46,26 @@ html {
 
 @layer base {
   :where(a, button, input, select, textarea, summary):focus-visible {
-    outline: 2px solid #10b981;
+    outline: 2px solid #086149;
     outline-offset: 2px;
   }
 
   ::selection {
-    background: rgb(16 185 129 / 0.18);
-    color: #020617;
+    background: #def1e8;
+    color: #12231e;
   }
 
   input[type="checkbox"],
   input[type="radio"],
   input[type="range"],
   progress {
-    accent-color: #059669;
+    accent-color: #086149;
   }
 }
 
 @layer components {
   .l-select {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%2364748b' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%23556e64' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
     background-position: right 0.75rem center;
     background-repeat: no-repeat;
     background-size: 1rem 1rem;
@@ -49,7 +78,7 @@ html {
     height: 0.875rem;
     appearance: none;
     place-content: center;
-    border: 1px solid #cbd5e1;
+    border: 1px solid #c5d8ce;
     border-radius: 0.25rem;
     background-color: #ffffff;
     transition:
@@ -68,8 +97,8 @@ html {
   }
 
   .l-chip-check:checked {
-    border-color: #059669;
-    background-color: #059669;
+    border-color: #086149;
+    background-color: #086149;
   }
 
   .l-chip-check:checked::before {
@@ -101,11 +130,11 @@ body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
-  background-color: #f8fafc;
+  background-color: #f5f8f6;
   background-image:
-    radial-gradient(60rem 32rem at 100% -6%, rgb(16 185 129 / 0.065), transparent 65%),
-    radial-gradient(48rem 28rem at 0% 0%, rgb(15 23 42 / 0.035), transparent 70%);
-  color: #0f172a;
+    radial-gradient(60rem 32rem at 100% -6%, rgb(8 97 73 / 0.06), transparent 65%),
+    radial-gradient(48rem 28rem at 0% 0%, rgb(28 52 46 / 0.03), transparent 70%);
+  color: #1c342e;
   font-family:
     "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui,
     sans-serif;

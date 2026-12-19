@@ -11,6 +11,7 @@ import {
   type PlanAdjustment,
 } from "../../features/stats/api";
 import { ProjectMinutesChart } from "../../features/stats/ProjectMinutesChart";
+import { ReviewTabs } from "../../features/stats/ReviewTabs";
 import { formatMinutes } from "../../shared/lib/date";
 import { errorMessage } from "../../shared/lib/errors";
 import { MetricCard } from "../../shared/ui/MetricCard";
@@ -19,7 +20,6 @@ import { EmptyState, ErrorState, LoadingState } from "../../shared/ui/states";
 import { ProgressBar } from "../../shared/ui/StatusBadge";
 import {
   cardClass,
-  primaryButtonClass,
   secondaryButtonClass,
   smallButtonClass,
 } from "../../shared/ui/styles";
@@ -151,13 +151,20 @@ export function StatsPage() {
   });
 
   if (statsQuery.isPending) {
-    return <LoadingState label="正在汇总学习数据…" />;
+    return (
+      <div className="space-y-6">
+        <PageHeader title="回顾" description="口径统一的学习时长、计划完成与目标进度。" />
+        <ReviewTabs />
+        <LoadingState label="正在汇总学习数据…" />
+      </div>
+    );
   }
 
   if (statsQuery.isError) {
     return (
-      <div className="space-y-4">
-        <PageHeader title="统计" description="口径统一的学习时长、计划完成与目标进度。" />
+      <div className="space-y-6">
+        <PageHeader title="回顾" description="口径统一的学习时长、计划完成与目标进度。" />
+        <ReviewTabs />
         <ErrorState
           message={errorMessage(statsQuery.error)}
           onRetry={() => void statsQuery.refetch()}
@@ -174,19 +181,14 @@ export function StatsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="反馈"
-        title="统计"
+        title="回顾"
         description={
           <>
             账户时区 {overview.timezone} · 4:00 切日，实时汇总学习时长、计划完成与稳定性、目标进度。
           </>
         }
-        actions={
-          <Link to="/records/new" className={primaryButtonClass}>
-            记一笔
-          </Link>
-        }
       />
+      <ReviewTabs />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
@@ -247,11 +249,6 @@ export function StatsPage() {
             <EmptyState
               title="这个周期还没有学习记录"
               description="记录一次学习后，这里会按项目显示时长分摊。"
-              action={
-                <Link to="/records/new" className={secondaryButtonClass}>
-                  记一笔
-                </Link>
-              }
             />
           ) : (
             <>

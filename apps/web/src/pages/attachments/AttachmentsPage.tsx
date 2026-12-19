@@ -19,6 +19,7 @@ import {
 import { listProjects } from "../../features/projects/api";
 import { formatDateTime } from "../../shared/lib/date";
 import { errorMessage } from "../../shared/lib/errors";
+import { LibraryTabs } from "../../features/kb/LibraryTabs";
 import { FormModal, ConfirmDialog } from "../../shared/ui/Modal";
 import { PageHeader } from "../../shared/ui/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../../shared/ui/states";
@@ -140,13 +141,13 @@ export function AttachmentsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="知识系统"
-        title="附件库"
+        title="附件"
         description="统一存放学习资料、笔记附件与导出文件；一个文件只保存一份，可关联到项目、任务、记录条目、文档版本或对话。P0 附件不进入 AI 与共享。"
       />
+      <LibraryTabs />
 
       <form onSubmit={handleUpload} className={`${cardClass} space-y-4`}>
-        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_13rem_10rem_9rem_auto] md:items-end">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,13rem)_minmax(0,10rem)_minmax(0,9rem)_auto] lg:items-end">
           <label className="block text-sm font-medium text-slate-700">
             选择文件
             <input

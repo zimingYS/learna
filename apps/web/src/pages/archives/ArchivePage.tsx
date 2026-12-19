@@ -7,12 +7,12 @@ import { EntityTags } from "../../features/tags/EntityTags";
 import { addDays, formatMinutes, formatTime } from "../../shared/lib/date";
 import { errorMessage } from "../../shared/lib/errors";
 import { PageHeader } from "../../shared/ui/PageHeader";
+import { ReviewTabs } from "../../features/stats/ReviewTabs";
 import { EmptyState, ErrorState, LoadingState } from "../../shared/ui/states";
 import { AiExcludedBadge } from "../../shared/ui/StatusBadge";
 import {
   cardClass,
   inputClass,
-  primaryButtonClass,
   secondaryButtonClass,
   smallButtonClass,
 } from "../../shared/ui/styles";
@@ -83,15 +83,10 @@ export function ArchivePage() {
     return (
       <div className="space-y-6">
         <PageHeader
-          eyebrow="每日档案"
           title="每日档案"
           description="按账户学习时区 4:00 切日，查看当天所有项目的学习记录。"
-          actions={
-            <Link to="/records/new" className={primaryButtonClass}>
-              记一笔
-            </Link>
-          }
         />
+        <ReviewTabs />
         {datePicker}
         <ErrorState
           message={
@@ -112,15 +107,10 @@ export function ArchivePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="每日档案"
         title="每日档案"
         description="按账户学习时区 4:00 切日，查看当天所有项目的学习记录。"
-        actions={
-          <Link to="/records/new" className={primaryButtonClass}>
-            记一笔
-          </Link>
-        }
       />
+      <ReviewTabs />
       {datePicker}
 
       {archiveQuery.isPending ? (
@@ -149,11 +139,6 @@ export function ArchivePage() {
             <EmptyState
               title="这一天还没有学习记录"
               description="把今天学到的内容记下来，它们会按学习日和项目整理进这里。"
-              action={
-                <Link to="/records/new" className={primaryButtonClass}>
-                  记一笔
-                </Link>
-              }
             />
           ) : (
             <div className="space-y-4">

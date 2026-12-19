@@ -20,6 +20,7 @@ import {
 } from "../../features/sharing/api";
 import { formatDateTime, formatMinutes } from "../../shared/lib/date";
 import { errorMessage } from "../../shared/lib/errors";
+import { LibraryTabs } from "../../features/kb/LibraryTabs";
 import { PageHeader } from "../../shared/ui/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../../shared/ui/states";
 import {
@@ -165,10 +166,10 @@ export function SharingPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="知识系统"
         title="共享与导出"
         description="把学习记录条目显式共享给同账户的其他项目，或导出 ZIP 留存。共享是引用而非复制；被共享条目不可为 P0，来源变为 P0 时自动不可用。"
       />
+      <LibraryTabs />
 
       <div className={`${cardClass} flex flex-wrap items-end gap-3`}>
         <label className="block text-sm font-medium text-slate-700">

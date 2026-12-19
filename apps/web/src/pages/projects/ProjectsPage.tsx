@@ -20,6 +20,7 @@ import {
   badgeClass,
   cardClass,
   primaryButtonClass,
+  secondaryButtonClass,
   smallButtonClass,
 } from "../../shared/ui/styles";
 
@@ -115,9 +116,14 @@ export function ProjectsPage() {
         title="项目"
         description="用项目承载一段学习：项目可以有阶段、目标、任务、记录与知识库。子项目用于拆开较大的学习主题。"
         actions={
-          <button type="button" onClick={() => setCreateOpen(true)} className={primaryButtonClass}>
-            新建项目
-          </button>
+          <>
+            <Link to="/templates" className={secondaryButtonClass}>
+              模板
+            </Link>
+            <button type="button" onClick={() => setCreateOpen(true)} className={primaryButtonClass}>
+              新建项目
+            </button>
+          </>
         }
       />
 

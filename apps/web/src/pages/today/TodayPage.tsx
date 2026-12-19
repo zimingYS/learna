@@ -279,19 +279,6 @@ export function TodayPage() {
             ? `${user.displayName}，当前学习日为 ${today}（${user.timezone}）。`
             : undefined
         }
-        actions={
-          <>
-            <Link to="/records/new" className={primaryButtonClass}>
-              记一笔
-            </Link>
-            <Link to="/projects" className={secondaryButtonClass}>
-              项目
-            </Link>
-            <Link to="/templates" className={secondaryButtonClass}>
-              模板
-            </Link>
-          </>
-        }
       />
 
       {statsQuery.isPending ? (
@@ -472,9 +459,6 @@ export function TodayPage() {
                 <div className="mt-4 flex flex-wrap gap-2">
                   <Link to={`/archives/${today}`} className={primaryButtonClass}>
                     查看今日档案
-                  </Link>
-                  <Link to="/records/new" className={secondaryButtonClass}>
-                    记一笔
                   </Link>
                 </div>
               </>
