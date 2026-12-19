@@ -10,14 +10,17 @@ import {
   completePlanItem,
   getPlan,
   pinPlanItem,
+  setQaMode,
   unpinPlanItem,
   updatePlanItem,
   type PlanItem,
 } from "../../features/planning/api";
+import { listQuestions } from "../../features/qa/api";
 import { getArchive } from "../../features/records/api";
 import { getOverviewStats } from "../../features/stats/api";
 import { addDays, formatMinutes, formatTime } from "../../shared/lib/date";
 import { errorMessage } from "../../shared/lib/errors";
+import { Modal } from "../../shared/ui/Modal";
 import { PageHeader } from "../../shared/ui/PageHeader";
 import { Alert, EmptyState, ErrorState, LoadingState } from "../../shared/ui/states";
 import {
@@ -125,6 +128,8 @@ export function TodayPage() {
   const [arrangeMode, setArrangeMode] = useState<AddPlanMode>("existing");
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [qaPreviewOpen, setQaPreviewOpen] = useState(false);
+  const [qaError, setQaError] = useState<string | null>(null);
   const [preferredMode, setPreferredMode] =
     useState<FocusMode>(readStoredFocusMode);
 
@@ -147,6 +152,11 @@ export function TodayPage() {
     queryKey: ["focus", "current"],
     queryFn: getCurrentFocus,
     refetchInterval: 60_000,
+    enabled: Boolean(today),
+  });
+  const openQuestionsQuery = useQuery({
+    queryKey: ["qa", "open"],
+    queryFn: () => listQuestions({ status: "open" }),
     enabled: Boolean(today),
   });
 
@@ -208,10 +218,25 @@ export function TodayPage() {
     onError: (caught) => setActionError(errorMessage(caught)),
   });
 
+  const qaModeAction = useMutation({
+    mutationFn: (enabled: boolean) => setQaMode(today, enabled),
+    onSuccess: async () => {
+      setQaError(null);
+      setQaPreviewOpen(false);
+      await Promise.all([
+        refreshPlanQueries(),
+        queryClient.invalidateQueries({ queryKey: ["qa"] }),
+      ]);
+    },
+    onError: (caught) => setQaError(errorMessage(caught)),
+  });
+
   if (!today) {
     return <LoadingState label="正在确定当前学习日…" />;
   }
 
+  const qaMode = planQuery.data?.qaMode ?? false;
+  const openQuestions = openQuestionsQuery.data?.questions ?? [];
   const items = planQuery.data?.items ?? [];
   const overdueItems = planQuery.data?.overdueItems ?? [];
   const capacity = planQuery.data?.capacity;
@@ -746,14 +771,118 @@ export function TodayPage() {
       <PageHeader
         title="今日"
         description={user ? `${user.displayName}，今天是 ${today}。` : undefined}
+        actions={
+          qaMode ? undefined : (
+            <button
+              type="button"
+              disabled={planQuery.isPending}
+              onClick={() => {
+                setQaError(null);
+                setQaPreviewOpen(true);
+              }}
+              className={secondaryButtonClass}
+            >
+              今天只答疑
+            </button>
+          )
+        }
       />
 
       {actionError ? <Alert>{actionError}</Alert> : null}
+      {qaError && !qaPreviewOpen ? <Alert>{qaError}</Alert> : null}
 
-      {renderMainSection()}
+      {qaMode ? null : renderMainSection()}
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <section className={cardClass}>
+        {qaMode ? (
+          <section className={cardClass} data-qa-day="true">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-medium text-emerald-800">
+                  答疑日
+                </span>
+                <h2 className="mt-2 text-lg font-semibold text-slate-950">今天只处理疑问</h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  任务安排临时收起，原计划和已学记录不会改变；到期复习卡仍保留。
+                </p>
+              </div>
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                disabled={qaModeAction.isPending}
+                onClick={() => qaModeAction.mutate(false)}
+              >
+                恢复学习计划
+              </button>
+            </div>
+
+            {activeFocus ? (
+              <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-sm text-slate-700">
+                你正在专注：<span className="font-medium">{activeFocus.taskTitle}</span>
+                ，不会被自动结束。
+                <a href="#today-focus" className="ml-1 font-medium text-sky-700 hover:underline">
+                  回到专注 →
+                </a>
+              </div>
+            ) : null}
+
+            <div className="mt-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-slate-900">待解决疑问</h3>
+                <Link to="/questions" className="text-sm font-medium text-emerald-700 hover:underline">
+                  打开待答疑 →
+                </Link>
+              </div>
+              {openQuestionsQuery.isLoading ? (
+                <div className="mt-3">
+                  <LoadingState label="加载待解决疑问…" />
+                </div>
+              ) : openQuestionsQuery.isError ? (
+                <p className="mt-3 text-sm text-rose-700">疑问暂时读取失败，稍后再试。</p>
+              ) : openQuestions.length === 0 ? (
+                <p className="mt-3 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-4 text-sm text-slate-500">
+                  当前没有待解决的疑问，可以继续复习或恢复学习计划。
+                </p>
+              ) : (
+                <ul className="mt-3 space-y-2">
+                  {openQuestions.slice(0, 5).map((question) => (
+                    <li key={question.id}>
+                      <Link
+                        to={`/questions?focus=${question.id}`}
+                        className="block rounded-xl border border-slate-200 px-4 py-3 text-sm transition-colors hover:border-emerald-300 hover:bg-emerald-50/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+                      >
+                        <span className="block font-medium text-slate-900">{question.question}</span>
+                        <span className="mt-1 block text-xs text-slate-500">
+                          {question.projectName}
+                          {question.taskTitle ? ` · ${question.taskTitle}` : ""}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {openQuestions.length > 5 ? (
+                <p className="mt-2 text-xs text-slate-500">还有 {openQuestions.length - 5} 个疑问，进入待答疑查看全部。</p>
+              ) : null}
+            </div>
+
+            {reviewLoad ? (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-sm text-slate-700">
+                <span>
+                  今日复习包：到期 {reviewLoad.due} 张 · 逾期 {reviewLoad.overdue} 张 · 可学新卡{" "}
+                  {reviewLoad.newAvailable} 张 · 预计 {reviewLoad.estimatedMinutes} 分钟
+                </span>
+                <Link to="/practice" className="font-medium text-sky-700 hover:underline">
+                  去复习 →
+                </Link>
+              </div>
+            ) : null}
+            <p className="mt-3 text-xs leading-5 text-slate-500">
+              只答疑不会修改任务截止日期，也不会伪造复习结果；结束后可以恢复原学习计划。
+            </p>
+          </section>
+        ) : null}
+        <section className={qaMode ? "hidden" : cardClass}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold text-slate-950">今日安排</h2>
@@ -1028,6 +1157,64 @@ export function TodayPage() {
           查看回顾 →
         </Link>
       </section>
+
+      <Modal
+        open={qaPreviewOpen}
+        title="进入答疑日？"
+        description="先集中处理卡住的问题；原来的学习安排不会被删除或改动。"
+        size="sm"
+        onClose={() => setQaPreviewOpen(false)}
+        footer={
+          <>
+            <button type="button" className={secondaryButtonClass} onClick={() => setQaPreviewOpen(false)}>
+              取消
+            </button>
+            <button
+              type="button"
+              className={primaryButtonClass}
+              disabled={qaModeAction.isPending}
+              onClick={() => qaModeAction.mutate(true)}
+            >
+              {qaModeAction.isPending ? "进入中…" : "进入答疑日"}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-sm text-slate-700">
+          <ul className="space-y-2">
+            <li>
+              保留 <span className="font-semibold text-slate-900">{openQuestions.length}</span> 个待解决疑问
+            </li>
+            <li>
+              临时收起今天的{" "}
+              <span className="font-semibold text-slate-900">
+                {plannedItems.length + overdueItems.length + doneItems.length}
+              </span>{" "}
+              项任务安排
+            </li>
+            <li>
+              保留到期复习{" "}
+              <span className="font-semibold text-slate-900">
+                {reviewLoad ? reviewLoad.due + reviewLoad.overdue : 0}
+              </span>{" "}
+              张
+            </li>
+          </ul>
+          {activeFocus ? (
+            <p className="rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-2 text-xs leading-5 text-slate-600">
+              进行中的专注「{activeFocus.taskTitle}」不会被自动结束，你仍可以继续专注。
+            </p>
+          ) : null}
+          <p className="text-xs leading-5 text-slate-500">
+            确认前不会写入任何变动；取消后保持原学习计划。恢复计划后，已完成的专注与学习记录仍在。
+          </p>
+          {qaError ? (
+            <p role="alert" className="text-sm text-rose-700">
+              {qaError}
+            </p>
+          ) : null}
+        </div>
+      </Modal>
 
       <AddPlanDialog
         open={arrangeOpen}

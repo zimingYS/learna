@@ -18,6 +18,7 @@ import { NotFoundPage } from "../pages/NotFoundPage";
 import { PracticePage } from "../pages/practice/PracticePage";
 import { ProjectDetailPage } from "../pages/projects/ProjectDetailPage";
 import { ProjectsPage } from "../pages/projects/ProjectsPage";
+import { QuestionsPage } from "../pages/questions/QuestionsPage";
 import { RecordEditorPage } from "../pages/records/RecordEditorPage";
 import { SearchPage } from "../pages/search/SearchPage";
 import { SettingsPage } from "../pages/settings/SettingsPage";
@@ -60,6 +61,7 @@ export const router = createBrowserRouter([
         element: <KnowledgeDocumentPage />,
       },
       { path: "mastery", element: <MasteryPage /> },
+      { path: "questions", element: <QuestionsPage /> },
       { path: "practice", element: <PracticePage /> },
       { path: "ai", element: <AiChatPage /> },
       { path: "ai/sessions/:sessionId", element: <AiChatPage /> },

@@ -23,6 +23,13 @@ export function getPlan(input: {
   return apiRequest<PlanResponse>(`/plan${query ? `?${query}` : ""}`);
 }
 
+export function setQaMode(date: string, enabled: boolean): Promise<PlanResponse> {
+  return apiRequest<PlanResponse>("/plan/qa-mode", {
+    method: "PUT",
+    body: { date, enabled },
+  });
+}
+
 export function createPlanItem(taskId: string, plannedFor: string): Promise<PlanItem> {
   return apiRequest<PlanItem>("/plan-items", {
     method: "POST",

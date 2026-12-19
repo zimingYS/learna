@@ -23,6 +23,11 @@ export function ReviewTabs() {
       label: "掌握度",
       active: pathname === "/mastery" || pathname.startsWith("/mastery/"),
     },
+    {
+      to: "/questions",
+      label: "待答疑",
+      active: pathname === "/questions" || pathname.startsWith("/questions/"),
+    },
   ];
 
   return <SectionTabs label="回顾分区" tabs={tabs} />;

@@ -53,6 +53,15 @@ pub struct PlanResponse {
     pub capacity: PlanCapacity,
     pub overdue_items: Vec<PlanItem>,
     pub review_load: ReviewLoad,
+    pub qa_mode: bool,
+    pub open_question_count: i64,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetQaModeRequest {
+    pub date: Option<String>,
+    pub enabled: Option<bool>,
 }
 
 #[derive(Debug, Default, Deserialize)]

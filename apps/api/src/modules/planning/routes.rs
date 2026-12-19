@@ -1,6 +1,6 @@
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::routing::{get, patch, post};
+use axum::routing::{get, patch, post, put};
 use axum::{Extension, Json, Router};
 use serde::Deserialize;
 
@@ -11,7 +11,9 @@ use crate::shared::error::ApiError;
 use crate::shared::http::ApiJson;
 use crate::shared::parse::parse_uuid;
 
-use super::model::{CreatePlanItemRequest, PlanItem, PlanResponse, UpdatePlanItemRequest};
+use super::model::{
+    CreatePlanItemRequest, PlanItem, PlanResponse, SetQaModeRequest, UpdatePlanItemRequest,
+};
 use super::service;
 
 #[derive(Debug, Default, Deserialize)]
@@ -24,6 +26,7 @@ struct PlanQuery {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/plan", get(get_plan))
+        .route("/plan/qa-mode", put(set_qa_mode))
         .route("/plan-items", post(create_plan_item))
         .route(
             "/plan-items/{plan_item_id}",
@@ -63,6 +66,23 @@ async fn get_plan(
     .await
     .map_err(|error| error.into_api_error(request_id.as_str()))?;
 
+    Ok(Json(response))
+}
+
+async fn set_qa_mode(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    current_user: CurrentUser,
+    ApiJson(request): ApiJson<SetQaModeRequest>,
+) -> Result<Json<PlanResponse>, ApiError> {
+    let response = service::set_qa_mode(
+        state.pool(),
+        current_user.user.id,
+        &current_user.user.timezone,
+        request,
+    )
+    .await
+    .map_err(|error| error.into_api_error(request_id.as_str()))?;
     Ok(Json(response))
 }
 

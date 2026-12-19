@@ -15,6 +15,7 @@ pub mod planning;
 pub mod practice;
 pub mod privacy;
 pub mod projects;
+pub mod qa;
 pub mod records;
 pub mod reports;
 pub mod search;

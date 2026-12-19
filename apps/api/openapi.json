@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Learna API",
-    "version": "0.5.0",
-    "description": "Learna V0.5 REST API 契约（知识体系与内容管理：公共/项目知识库、不可变版本与引用批注、统一附件与提取文本、档案共享/复制/ZIP 导出、搜索与 AI 上下文扩展）。V0.5 新增接口的响应模型目前以通用对象占位，字段级契约见前端领域类型与 Rust 模型。"
+    "version": "0.6.0",
+    "description": "Learna V0.6 REST API 契约（答疑日、待解决疑问、尝试记录、资料引用、能力证据与项目成果引导）。"
   },
   "servers": [
     {
@@ -99,6 +99,10 @@
     {
       "name": "Sharing",
       "description": "档案共享、批注、显式复制与 ZIP 导出"
+    },
+    {
+      "name": "Questions",
+      "description": "待解决疑问、尝试记录与能力证据"
     }
   ],
   "paths": {
@@ -9219,6 +9223,390 @@
           }
         }
       }
+    },
+    "/plan/qa-mode": {
+      "put": {
+        "tags": [
+          "Planning"
+        ],
+        "operationId": "setQaMode",
+        "summary": "切换某学习日为答疑日或普通学习日",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetQaModeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "更新后的当日计划",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/learning-questions": {
+      "get": {
+        "tags": [
+          "Questions"
+        ],
+        "operationId": "listQuestions",
+        "summary": "列出疑问、尝试记录与能力证据",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "resolved"
+              ]
+            }
+          },
+          {
+            "name": "projectId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "疑问与能力证据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QaOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Questions"
+        ],
+        "operationId": "createQuestion",
+        "summary": "创建待解决疑问（可带来源任务与资料引用）",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateQuestionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "已创建的疑问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Question"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/learning-questions/{question_id}/attempts": {
+      "post": {
+        "tags": [
+          "Questions"
+        ],
+        "operationId": "addQuestionAttempt",
+        "summary": "追加一次尝试记录",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddQuestionAttemptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已更新的疑问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Question"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/learning-questions/{question_id}/materials": {
+      "put": {
+        "tags": [
+          "Questions"
+        ],
+        "operationId": "updateQuestionMaterials",
+        "summary": "更新疑问的资料引用",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateQuestionMaterialsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已更新的疑问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Question"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/learning-questions/{question_id}/resolve": {
+      "post": {
+        "tags": [
+          "Questions"
+        ],
+        "operationId": "resolveQuestion",
+        "summary": "解决疑问，可记录验证题/验证说明并写入能力证据",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveQuestionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已解决的疑问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Question"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/learning-questions/{question_id}/reopen": {
+      "post": {
+        "tags": [
+          "Questions"
+        ],
+        "operationId": "reopenQuestion",
+        "summary": "重新打开已解决的疑问（保留能力证据）",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已重新打开的疑问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Question"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10344,7 +10732,9 @@
           "date",
           "items",
           "capacity",
-          "overdueItems"
+          "overdueItems",
+          "qaMode",
+          "openQuestionCount"
         ],
         "properties": {
           "date": {
@@ -10368,6 +10758,12 @@
           },
           "reviewLoad": {
             "$ref": "#/components/schemas/V04ReviewLoad"
+          },
+          "qaMode": {
+            "type": "boolean"
+          },
+          "openQuestionCount": {
+            "type": "integer"
           }
         }
       },
@@ -13426,6 +13822,374 @@
             "format": "date-time"
           },
           "sourceAvailable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MaterialRef": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "projectId",
+          "version",
+          "location"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "kb_document",
+              "attachment"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "location": {
+            "type": "string"
+          }
+        }
+      },
+      "MaterialRefInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "kb_document",
+              "attachment"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "location": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "QuestionAttempt": {
+        "type": "object",
+        "required": [
+          "id",
+          "note",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "note": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Question": {
+        "type": "object",
+        "required": [
+          "id",
+          "projectId",
+          "projectName",
+          "taskId",
+          "taskTitle",
+          "question",
+          "attemptedMethods",
+          "status",
+          "answerExplanation",
+          "verificationQuestion",
+          "verificationNote",
+          "materialRefs",
+          "attempts",
+          "createdAt",
+          "updatedAt",
+          "resolvedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "taskTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "question": {
+            "type": "string"
+          },
+          "attemptedMethods": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "resolved"
+            ]
+          },
+          "answerExplanation": {
+            "type": "string"
+          },
+          "verificationQuestion": {
+            "type": "string"
+          },
+          "verificationNote": {
+            "type": "string"
+          },
+          "materialRefs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaterialRef"
+            }
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionAttempt"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resolvedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "AbilityEvidence": {
+        "type": "object",
+        "required": [
+          "id",
+          "projectId",
+          "projectName",
+          "taskId",
+          "questionId",
+          "kind",
+          "description",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "questionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "independent",
+              "recall"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "QaOverview": {
+        "type": "object",
+        "required": [
+          "questions",
+          "evidence"
+        ],
+        "properties": {
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Question"
+            }
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AbilityEvidence"
+            }
+          }
+        }
+      },
+      "CreateQuestionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "projectId",
+          "question"
+        ],
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "question": {
+            "type": "string"
+          },
+          "attemptedMethods": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "materialRefs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaterialRefInput"
+            }
+          }
+        }
+      },
+      "AddQuestionAttemptRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "note"
+        ],
+        "properties": {
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "UpdateQuestionMaterialsRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "refs"
+        ],
+        "properties": {
+          "refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaterialRefInput"
+            }
+          }
+        }
+      },
+      "ResolveQuestionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "answerExplanation"
+        ],
+        "properties": {
+          "answerExplanation": {
+            "type": "string"
+          },
+          "verificationQuestion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verificationNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "independentlyVerified": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SetQaModeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
             "type": "boolean"
           }
         }

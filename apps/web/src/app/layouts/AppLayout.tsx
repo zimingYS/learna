@@ -63,7 +63,8 @@ const primaryNavigation: NavigationItem[] = [
     active: (pathname) =>
       matchesPrefix(pathname, "/stats") ||
       matchesPrefix(pathname, "/mastery") ||
-      matchesPrefix(pathname, "/archives"),
+      matchesPrefix(pathname, "/archives") ||
+      matchesPrefix(pathname, "/questions"),
   },
 ];
 
