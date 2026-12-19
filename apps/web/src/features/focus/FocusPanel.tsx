@@ -101,7 +101,7 @@ export function FocusPanel() {
           <span className={`${badgeClass} bg-white text-slate-600`}>未开始</span>
         </div>
         <p className="mt-2 text-xs leading-5 text-slate-600">
-          在今日计划或项目任务中点击「计时 / 番茄」，完成后会在这里写入一条学习记录；取消专注不会写入记录。
+          在今日计划或项目任务中点击「开始专注」，完成后会在这里写入一条学习记录；取消专注不会写入记录。
         </p>
         {lastRecordMinutes != null ? (
           <p className="mt-2 text-xs text-emerald-700">
@@ -131,7 +131,7 @@ export function FocusPanel() {
         </p>
       </div>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-[160px_1fr_auto] sm:items-end">
+      <div className="mt-4 grid gap-3">
         <div>
           <label htmlFor="focus-minutes" className="mb-1 block text-xs font-medium text-slate-600">
             记录分钟数（默认按实际用时）
@@ -163,7 +163,7 @@ export function FocusPanel() {
           type="button"
           onClick={() => completeMutation.mutate(session)}
           disabled={completeMutation.isPending}
-          className={primaryButtonClass}
+          className={`${primaryButtonClass} w-full`}
         >
           {completeMutation.isPending ? "保存中…" : "完成并记一笔"}
         </button>

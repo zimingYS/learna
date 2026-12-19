@@ -318,6 +318,7 @@ const schemas = {
       "plannedFor",
       "status",
       "completedAt",
+      "pinnedAt",
       "task",
       "project",
       "createdAt",
@@ -328,6 +329,7 @@ const schemas = {
       plannedFor: date,
       status: s("PlanItemStatus"),
       completedAt: nullableDateTime,
+      pinnedAt: nullableDateTime,
       task: s("Task"),
       project: s("ProjectRef"),
       createdAt: dateTime,
@@ -1006,6 +1008,30 @@ const paths = {
       responses: {
         204: { description: "已取消" },
         ...errors(401, 403, 404, 409),
+      },
+    },
+  },
+  "/plan-items/{planItemId}/pin": {
+    post: {
+      tags: ["Planning"],
+      operationId: "pinPlanItem",
+      summary: "把计划项设为当日主任务",
+      security: security.csrf,
+      parameters: [idParam("planItemId")],
+      responses: {
+        200: ok("已设为主任务", s("PlanItem")),
+        ...errors(400, 401, 403, 404, 409),
+      },
+    },
+    delete: {
+      tags: ["Planning"],
+      operationId: "unpinPlanItem",
+      summary: "取消计划项的当日主任务标记",
+      security: security.csrf,
+      parameters: [idParam("planItemId")],
+      responses: {
+        200: ok("已取消主任务", s("PlanItem")),
+        ...errors(400, 401, 403, 404, 409),
       },
     },
   },

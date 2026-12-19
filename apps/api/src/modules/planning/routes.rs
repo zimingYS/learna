@@ -33,6 +33,10 @@ pub fn router() -> Router<AppState> {
             "/plan-items/{plan_item_id}/complete",
             post(complete_plan_item),
         )
+        .route(
+            "/plan-items/{plan_item_id}/pin",
+            post(pin_plan_item).delete(unpin_plan_item),
+        )
 }
 
 async fn get_plan(
@@ -109,6 +113,44 @@ async fn complete_plan_item(
     let plan_item_id = parse_uuid(&plan_item_id, "planItemId")
         .map_err(|error| error.into_api_error(request_id.as_str()))?;
     let item = service::complete_plan_item(
+        state.pool(),
+        current_user.user.id,
+        &current_user.user.timezone,
+        plan_item_id,
+    )
+    .await
+    .map_err(|error| error.into_api_error(request_id.as_str()))?;
+    Ok(Json(item))
+}
+
+async fn pin_plan_item(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    current_user: CurrentUser,
+    Path(plan_item_id): Path<String>,
+) -> Result<Json<PlanItem>, ApiError> {
+    let plan_item_id = parse_uuid(&plan_item_id, "planItemId")
+        .map_err(|error| error.into_api_error(request_id.as_str()))?;
+    let item = service::pin_plan_item(
+        state.pool(),
+        current_user.user.id,
+        &current_user.user.timezone,
+        plan_item_id,
+    )
+    .await
+    .map_err(|error| error.into_api_error(request_id.as_str()))?;
+    Ok(Json(item))
+}
+
+async fn unpin_plan_item(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    current_user: CurrentUser,
+    Path(plan_item_id): Path<String>,
+) -> Result<Json<PlanItem>, ApiError> {
+    let plan_item_id = parse_uuid(&plan_item_id, "planItemId")
+        .map_err(|error| error.into_api_error(request_id.as_str()))?;
+    let item = service::unpin_plan_item(
         state.pool(),
         current_user.user.id,
         &current_user.user.timezone,

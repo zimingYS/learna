@@ -4056,3 +4056,179 @@ async fn v05_archive_readonly_and_p0_share_rejected() {
     )
     .await;
 }
+
+#[tokio::test]
+async fn v02_plan_item_pin_is_exclusive_and_guards() {
+    let Some(pool) = test_pool().await else {
+        return;
+    };
+    let app = test_app(pool);
+    let session = register(&app, "pin").await;
+    let project_id_tag = Uuid::now_v7();
+
+    let project = create_project(
+        &app,
+        &session,
+        json!({ "name": format!("V02 pin {project_id_tag}") }),
+    )
+    .await;
+    let project_id = project["id"].as_str().unwrap().to_owned();
+
+    let task_a = create_task(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "Pin A", "estimatedMinutes": 10 }),
+    )
+    .await;
+    let task_a_id = task_a["id"].as_str().unwrap().to_owned();
+
+    let task_b = create_task(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "Pin B", "dependsOnTaskIds": [task_a_id] }),
+    )
+    .await;
+    let task_b_id = task_b["id"].as_str().unwrap().to_owned();
+
+    let task_c = create_task(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "Pin C", "estimatedMinutes": 10 }),
+    )
+    .await;
+    let task_c_id = task_c["id"].as_str().unwrap().to_owned();
+
+    let plan_a = create_plan_item(&app, &session, &task_a_id, session.today).await;
+    let plan_a_id = plan_a["id"].as_str().unwrap().to_owned();
+    let plan_b = create_plan_item(&app, &session, &task_b_id, session.today).await;
+    let plan_b_id = plan_b["id"].as_str().unwrap().to_owned();
+    let plan_c = create_plan_item(&app, &session, &task_c_id, session.today).await;
+    let plan_c_id = plan_c["id"].as_str().unwrap().to_owned();
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/plan-items/{plan_b_id}/pin"),
+        Some(&session),
+        None,
+    )
+    .await;
+    expect_error(
+        response,
+        StatusCode::CONFLICT,
+        "task_dependencies_incomplete",
+    )
+    .await;
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/plan-items/{plan_a_id}/pin"),
+        Some(&session),
+        None,
+    )
+    .await;
+    let pinned_a = expect_status(response, StatusCode::OK).await;
+    assert!(pinned_a["pinnedAt"].is_string());
+
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/plan?date={}", session.today),
+        Some(&session),
+        None,
+    )
+    .await;
+    let plan = expect_status(response, StatusCode::OK).await;
+    assert_eq!(plan["items"][0]["id"], plan_a_id);
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/plan-items/{plan_c_id}/pin"),
+        Some(&session),
+        None,
+    )
+    .await;
+    expect_status(response, StatusCode::OK).await;
+
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/plan?date={}", session.today),
+        Some(&session),
+        None,
+    )
+    .await;
+    let plan = expect_status(response, StatusCode::OK).await;
+    assert!(find_by_id(&plan["items"], &plan_a_id)["pinnedAt"].is_null());
+    assert!(find_by_id(&plan["items"], &plan_c_id)["pinnedAt"].is_string());
+    assert_eq!(plan["items"][0]["id"], plan_c_id);
+
+    let response = send_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/plan-items/{plan_c_id}/pin"),
+        Some(&session),
+        None,
+    )
+    .await;
+    let unpinned = expect_status(response, StatusCode::OK).await;
+    assert!(unpinned["pinnedAt"].is_null());
+
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/plan-items/{plan_a_id}/pin"),
+        Some(&session),
+        None,
+    )
+    .await;
+    expect_status(response, StatusCode::OK).await;
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/plan-items/{plan_a_id}/complete"),
+        Some(&session),
+        None,
+    )
+    .await;
+    expect_status(response, StatusCode::OK).await;
+
+    let response = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/plan?date={}", session.today),
+        Some(&session),
+        None,
+    )
+    .await;
+    let plan = expect_status(response, StatusCode::OK).await;
+    let a_done = find_by_id(&plan["items"], &plan_a_id);
+    assert_eq!(a_done["status"], "done");
+    assert!(a_done["pinnedAt"].is_null());
+
+    let task_overdue = create_task(
+        &app,
+        &session,
+        &project_id,
+        json!({ "title": "Pin overdue" }),
+    )
+    .await;
+    let task_overdue_id = task_overdue["id"].as_str().unwrap().to_owned();
+    let yesterday = session.today - Duration::days(1);
+    let overdue_item = create_plan_item(&app, &session, &task_overdue_id, yesterday).await;
+    let overdue_item_id = overdue_item["id"].as_str().unwrap().to_owned();
+    let response = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/plan-items/{overdue_item_id}/pin"),
+        Some(&session),
+        None,
+    )
+    .await;
+    expect_error(response, StatusCode::CONFLICT, "plan_item_overdue").await;
+}

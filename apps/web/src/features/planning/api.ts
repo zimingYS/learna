@@ -43,6 +43,18 @@ export function completePlanItem(planItemId: string): Promise<PlanItem> {
   });
 }
 
+export function pinPlanItem(planItemId: string): Promise<PlanItem> {
+  return apiRequest<PlanItem>(`/plan-items/${encodeURIComponent(planItemId)}/pin`, {
+    method: "POST",
+  });
+}
+
+export function unpinPlanItem(planItemId: string): Promise<PlanItem> {
+  return apiRequest<PlanItem>(`/plan-items/${encodeURIComponent(planItemId)}/pin`, {
+    method: "DELETE",
+  });
+}
+
 export function cancelPlanItem(planItemId: string): Promise<void> {
   return apiRequest<void>(`/plan-items/${encodeURIComponent(planItemId)}`, {
     method: "DELETE",

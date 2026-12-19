@@ -9,6 +9,7 @@ pub struct PlanItemRow {
     pub planned_for: NaiveDate,
     pub status: String,
     pub completed_at: Option<DateTime<Utc>>,
+    pub pinned_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -19,7 +20,7 @@ pub async fn find_plan_item(
     plan_item_id: Uuid,
 ) -> Result<Option<PlanItemRow>, sqlx::Error> {
     sqlx::query_as::<_, PlanItemRow>(
-        "SELECT id, task_id, planned_for, status, completed_at, created_at, updated_at \
+        "SELECT id, task_id, planned_for, status, completed_at, pinned_at, created_at, updated_at \
          FROM plan_items WHERE id = $1 AND user_id = $2",
     )
     .bind(plan_item_id)
@@ -34,7 +35,7 @@ pub async fn find_planned_for_task(
     task_id: Uuid,
 ) -> Result<Option<PlanItemRow>, sqlx::Error> {
     sqlx::query_as::<_, PlanItemRow>(
-        "SELECT id, task_id, planned_for, status, completed_at, created_at, updated_at \
+        "SELECT id, task_id, planned_for, status, completed_at, pinned_at, created_at, updated_at \
          FROM plan_items \
          WHERE task_id = $1 AND user_id = $2 AND status = 'planned'",
     )
@@ -50,10 +51,12 @@ pub async fn list_plan_items_for_date(
     date: NaiveDate,
 ) -> Result<Vec<PlanItemRow>, sqlx::Error> {
     sqlx::query_as::<_, PlanItemRow>(
-        "SELECT id, task_id, planned_for, status, completed_at, created_at, updated_at \
+        "SELECT id, task_id, planned_for, status, completed_at, pinned_at, created_at, updated_at \
          FROM plan_items \
          WHERE user_id = $1 AND planned_for = $2 AND status IN ('planned', 'done') \
-         ORDER BY CASE status WHEN 'planned' THEN 0 ELSE 1 END, created_at ASC, id ASC",
+         ORDER BY CASE status WHEN 'planned' THEN 0 ELSE 1 END, \
+                  CASE WHEN pinned_at IS NULL THEN 1 ELSE 0 END, \
+                  pinned_at DESC NULLS LAST, created_at ASC, id ASC",
     )
     .bind(user_id)
     .bind(date)
@@ -68,9 +71,10 @@ pub async fn complete_in_tx(
     completed_at: DateTime<Utc>,
 ) -> Result<Option<PlanItemRow>, sqlx::Error> {
     sqlx::query_as::<_, PlanItemRow>(
-        "UPDATE plan_items SET status = 'done', completed_at = $3, updated_at = $3 \
+        "UPDATE plan_items SET status = 'done', completed_at = $3, pinned_at = NULL, \
+                updated_at = $3 \
          WHERE id = $1 AND user_id = $2 AND status = 'planned' \
-         RETURNING id, task_id, planned_for, status, completed_at, created_at, updated_at",
+         RETURNING id, task_id, planned_for, status, completed_at, pinned_at, created_at, updated_at",
     )
     .bind(plan_item_id)
     .bind(user_id)
@@ -90,7 +94,7 @@ pub async fn insert_plan_item_tx(
     sqlx::query_as::<_, PlanItemRow>(
         "INSERT INTO plan_items (id, user_id, task_id, planned_for, status, created_at, updated_at) \
          VALUES ($1, $2, $3, $4, 'planned', $5, $5) \
-         RETURNING id, task_id, planned_for, status, completed_at, created_at, updated_at",
+         RETURNING id, task_id, planned_for, status, completed_at, pinned_at, created_at, updated_at",
     )
     .bind(id)
     .bind(user_id)
@@ -109,9 +113,9 @@ pub async fn update_planned_for_tx(
     updated_at: DateTime<Utc>,
 ) -> Result<Option<PlanItemRow>, sqlx::Error> {
     sqlx::query_as::<_, PlanItemRow>(
-        "UPDATE plan_items SET planned_for = $3, updated_at = $4 \
+        "UPDATE plan_items SET planned_for = $3, pinned_at = NULL, updated_at = $4 \
          WHERE id = $1 AND user_id = $2 AND status = 'planned' \
-         RETURNING id, task_id, planned_for, status, completed_at, created_at, updated_at",
+         RETURNING id, task_id, planned_for, status, completed_at, pinned_at, created_at, updated_at",
     )
     .bind(plan_item_id)
     .bind(user_id)
@@ -128,7 +132,7 @@ pub async fn cancel_planned_tx(
     updated_at: DateTime<Utc>,
 ) -> Result<bool, sqlx::Error> {
     let result = sqlx::query(
-        "UPDATE plan_items SET status = 'cancelled', updated_at = $3 \
+        "UPDATE plan_items SET status = 'cancelled', pinned_at = NULL, updated_at = $3 \
          WHERE id = $1 AND user_id = $2 AND status = 'planned'",
     )
     .bind(plan_item_id)
@@ -175,7 +179,7 @@ pub async fn list_overdue_planned(
     before: NaiveDate,
 ) -> Result<Vec<PlanItemRow>, sqlx::Error> {
     sqlx::query_as::<_, PlanItemRow>(
-        "SELECT id, task_id, planned_for, status, completed_at, created_at, updated_at \
+        "SELECT id, task_id, planned_for, status, completed_at, pinned_at, created_at, updated_at \
          FROM plan_items \
          WHERE user_id = $1 AND status = 'planned' AND planned_for < $2 \
          ORDER BY planned_for ASC, created_at ASC, id ASC",
@@ -202,6 +206,56 @@ pub async fn planned_minutes_for_date(
     .fetch_one(pool)
     .await?;
     Ok(minutes)
+}
+
+/// Make `plan_item_id` the only pinned planned item of `planned_for` for the
+/// user. Returns `None` when the target is not an editable planned item.
+pub async fn pin_plan_item_tx(
+    connection: &mut PgConnection,
+    user_id: Uuid,
+    plan_item_id: Uuid,
+    planned_for: NaiveDate,
+    updated_at: DateTime<Utc>,
+) -> Result<Option<PlanItemRow>, sqlx::Error> {
+    sqlx::query(
+        "UPDATE plan_items SET pinned_at = NULL \
+         WHERE user_id = $1 AND planned_for = $2 AND status = 'planned' \
+           AND pinned_at IS NOT NULL AND id <> $3",
+    )
+    .bind(user_id)
+    .bind(planned_for)
+    .bind(plan_item_id)
+    .execute(&mut *connection)
+    .await?;
+
+    sqlx::query_as::<_, PlanItemRow>(
+        "UPDATE plan_items SET pinned_at = $3, updated_at = $3 \
+         WHERE id = $1 AND user_id = $2 AND status = 'planned' \
+         RETURNING id, task_id, planned_for, status, completed_at, pinned_at, created_at, updated_at",
+    )
+    .bind(plan_item_id)
+    .bind(user_id)
+    .bind(updated_at)
+    .fetch_optional(&mut *connection)
+    .await
+}
+
+pub async fn unpin_plan_item_tx(
+    connection: &mut PgConnection,
+    user_id: Uuid,
+    plan_item_id: Uuid,
+    updated_at: DateTime<Utc>,
+) -> Result<Option<PlanItemRow>, sqlx::Error> {
+    sqlx::query_as::<_, PlanItemRow>(
+        "UPDATE plan_items SET pinned_at = NULL, updated_at = $3 \
+         WHERE id = $1 AND user_id = $2 AND status = 'planned' \
+         RETURNING id, task_id, planned_for, status, completed_at, pinned_at, created_at, updated_at",
+    )
+    .bind(plan_item_id)
+    .bind(user_id)
+    .bind(updated_at)
+    .fetch_optional(&mut *connection)
+    .await
 }
 
 pub async fn task_dependencies_met(
