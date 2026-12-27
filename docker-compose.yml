@@ -6,7 +6,7 @@ x-api-build: &api-build
 
 services:
   postgres:
-    image: postgres:18
+    image: postgres:19
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-learna}
       POSTGRES_USER: ${POSTGRES_USER:-learna}
